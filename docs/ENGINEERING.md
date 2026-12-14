@@ -12,9 +12,9 @@ The prototype in `prototype/` is exempt; it's throwaway.
 - **Prefer the AWS way (P18).** Before adding a dependency or writing a feature ourselves, use the managed AWS service if one does the job (Cognito, SES, S3, KMS). A deviation needs a stated reason in an ADR.
 
 ## 1. Shape of the code
-- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy ("Only for"), the Next Step, What fits now, Giving and Reopening Steps, Merge, Retiring a Thing, the AI cost cap. Tested exhaustively.
+- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy ("Only for"), the next step, the "for you" marker, Giving and Reopening steps, Combine, Retiring, the KeyDate rules, the AI cost cap. Tested exhaustively.
 - **Edges are thin.** React components and Amplify handlers translate between the outside world and the domain core, and contain no business rules.
-- **Glossary words everywhere.** Types, functions, files and tests use the words in `GLOSSARY.md` (`Step`, not `Task`; `Member`, not `User`). A new concept gets a glossary entry first.
+- **Glossary words everywhere.** Types, functions, files and tests use the words in `GLOSSARY.md` (`Step`, not `Task` or `Job`; `Project`, not `Topic`; `Idea` for something captured and `Note` for one entry in a Project's Notes; `Member`, not `User`; `KeyDate`, not `Date` or `Event`). Internal terms (Thing, Briefing, Suggestion, Fact) are fine in code but never on screen. A new concept gets a glossary entry first.
 - **Deep modules.** A small interface over a lot of behaviour. Don't split a module just to make files shorter.
 - **Server enforces privacy.** "Only for" is applied in the data access rules and the Lambda layer, never only by hiding things in the UI.
 
@@ -59,7 +59,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 ## 6. AI
 - All AI calls go through **one interface** in the domain core, which the Lambda implements. Tests use a fake.
 - AI output is untrusted input: parse and validate it, and render it as plain text.
-- AI only ever creates **Suggestions**. Nothing it returns becomes a Fact without a Member accepting it.
+- AI only ever creates **Suggestions**. Nothing it returns becomes a `Fact` (Info on screen) without a Member accepting it ("Looks right").
 - Every call logs its token cost. The cost cap is enforced in code before the call.
 - The **eval set** (`evals/`, about 30 cases) is run whenever a prompt changes, not in CI.
 - The app must pass its end-to-end tests with the AI switched off.
@@ -72,7 +72,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - Every bug fix comes with a test that fails on the old code.
 - Prove each new test can fail.
 - **Domain core: ≥90% line and branch coverage.** No coverage target for the UI layers.
-- Playwright end-to-end tests cover the phone's five actions, plus privacy (a private item never reaches a Member it isn't Only for, including one who joined later).
+- Playwright end-to-end tests cover the phone's actions (spec §5), plus privacy (a private item never reaches a Member it isn't Only for, including one who joined later).
 
 ## 8. Errors and security
 - A user-initiated action that fails shows a plain-language error. Never only a console log.

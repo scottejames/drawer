@@ -9,6 +9,8 @@ A shared family "drawer": capture needs in one sentence, always see the next sma
 - Open questions: [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md)
 - Parked ideas: [docs/LATER.md](docs/LATER.md)
 - Decisions: [docs/adr/](docs/adr/)
+- Design rounds: [docs/rounds/](docs/rounds/)
+- How Claude and its agents work here: [CLAUDE.md](CLAUDE.md)
 
 ## Status
 Stage 1: clickable prototype (`prototype/`), fake data, no backend.

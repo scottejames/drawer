@@ -9,6 +9,7 @@ How to work:
 - Take screenshots and actually look at them (Read the PNG) before deciding what to tap. Act only on what is visible; don't use knowledge of the code.
 - Stay in character: energy level, time available, mood, what you'd realistically bother doing. Sam on a bad day abandons things that need more than two taps of thinking.
 - Play each scenario across simulated days, noting what you'd have done in real life where the prototype can't do it.
+- **No happy paths.** If the scenario lists twists (see `docs/scenarios-nonlinear.md`), hit every one, over at least three sittings, with realistic amounts of data (20+ lines where the scenario allows). Say which real moment you are in (in a shop, on hold, late at night). Report what the screen *cannot hold*, not only what is awkward. A run that only tries the simple case does not count.
 
 Return your full report as your final message (the lead saves it to `.sim-output/<round>/<persona>.md`; subagents may not be able to write report files). For each scenario answer:
 - Where did I hesitate, and why?

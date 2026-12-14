@@ -10,3 +10,5 @@ For each screen and variant, list:
 - glossary words misused or missing.
 
 Be blunt and specific. Don't suggest new features; suggest removals and simplifications. Return your full report as your final message (the lead saves it), starting with a 10-line summary.
+
+- **No happy paths.** If the scenario lists twists (see `docs/scenarios-nonlinear.md`), hit every one, over at least three sittings, with realistic amounts of data (20+ lines where the scenario allows). Say which real moment you are in (in a shop, on hold, late at night). Report what the screen *cannot hold*, not only what is awkward. A run that only tries the simple case does not count.

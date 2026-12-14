@@ -43,3 +43,5 @@ Also flag:
 7. **The top 5 changes**, ranked by how much clutter each removes.
 
 Don't propose new features. Your job is removal, plainer words and clearer order. You may not edit any file outside `.sim-output/ux/`.
+
+- **No happy paths.** If the scenario lists twists (see `docs/scenarios-nonlinear.md`), hit every one, over at least three sittings, with realistic amounts of data (20+ lines where the scenario allows). Say which real moment you are in (in a shop, on hold, late at night). Report what the screen *cannot hold*, not only what is awkward. A run that only tries the simple case does not count.

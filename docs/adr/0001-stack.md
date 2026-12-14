@@ -17,5 +17,5 @@
 - **Self-hosting on forge**: free and private, but family members away from home need it to be reliable, and keeping it up becomes Scott's job.
 
 ## Consequences
-- iOS web push needs the app installed to the home screen. That's acceptable, since push is used only for Event heads-ups.
+- iOS web push needs the app installed to the home screen. That's acceptable, since push is used only for Date heads-ups.
 - Exact AWS services (database choice, auth provider) will be chosen in stage 2, once the prototype has settled the data shape.
