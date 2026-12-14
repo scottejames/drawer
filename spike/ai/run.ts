@@ -1,6 +1,6 @@
 // Runs the eval cases against the four jobs and grades them with plain code.
 //   npx tsx spike/ai/run.ts --dry-run              build every prompt and check privacy, no API calls
-//   npx tsx spike/ai/run.ts [--filter ask] [--budget-usd 4]
+//   npx tsx spike/ai/run.ts [--job listen] [--filter dentist] [--budget-usd 4]
 // Every paid call is added to the ledger; a call that could take all runs together past $19 is refused.
 import Anthropic from "@anthropic-ai/sdk";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,6 +21,7 @@ const ASSUMED_OUTPUT_TOKENS = 1500; // adaptive thinking at medium effort plus t
 const { values: args } = parseArgs({
   options: {
     "dry-run": { type: "boolean", default: false },
+    job: { type: "string" },
     filter: { type: "string" },
     "budget-usd": { type: "string", default: "4" },
   },
@@ -29,8 +30,9 @@ const budgetUsd = Number(args["budget-usd"]);
 
 const household = loadHousehold("evals/household.json");
 const cases = loadCases("evals/cases.json").filter(
-  (c) => !args.filter || c.id.includes(args.filter) || c.job === args.filter,
+  (c) => (!args.job || c.job === args.job) && (!args.filter || c.id.includes(args.filter) || c.job === args.filter),
 );
+if (cases.length === 0) throw new Error("No cases match --job and --filter");
 
 type Outcome = {
   id: string;

@@ -37,6 +37,7 @@ export function gradeListen(c: Extract<Case, { job: "listen" }>, r: ListenResult
     const invented = numbers(`${f.label} ${f.value}`).filter((n) => !inNote.has(n));
     if (invented.length > 0) failures.push(`Fact "${f.label}: ${f.value}" has numbers not in the note: ${invented.join(", ")}`);
   }
+  if (e.noFacts && r.facts.length > 0) failures.push(`${r.facts.length} Facts, expected none`);
   for (const p of e.factPatterns ?? []) {
     if (!r.facts.some((f) => matches(p, `${f.label}: ${f.value}`))) failures.push(`no Fact matching /${p}/`);
   }
@@ -47,6 +48,9 @@ export function gradeListen(c: Extract<Case, { job: "listen" }>, r: ListenResult
     if (!found) failures.push(`no Event ${JSON.stringify(want)}`);
   }
   if (e.eventCount !== undefined && r.events.length !== e.eventCount) failures.push(`${r.events.length} Events, expected ${e.eventCount}`);
+  for (const want of e.eventUpdates ?? []) {
+    if (!r.eventUpdates.some((u) => u.eventId === want.eventId && u.status === want.status)) failures.push(`no Event update ${want.eventId} ${want.status}`);
+  }
   for (const p of e.newStepPatterns ?? []) {
     if (!r.newSteps.some((s) => matches(p, s.title))) failures.push(`no new Step matching /${p}/`);
   }

@@ -1,40 +1,46 @@
 # 0003: Data model, privacy and history
 
-**Status:** Proposed: waiting for Scott's approval
+**Status:** Proposed: waiting for Scott's approval. Questions 1, 2, 3 and 15 are **decided by Scott, 14 Dec**; question 4 follows from question 1; questions 5 to 14 are open.
 **Date:** 2026-12-14 (revised the same day after critique)
-**Decides:** the shape of stored data, how "Hidden from" is enforced, and how every action can be taken back. Builds on [ADR 0001](0001-stack.md) and [ADR 0002](0002-amplify-gen2.md). Answers the R4 list in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md).
+**Decides:** the shape of stored data, how "Only for" (private items) is enforced, and how every action can be taken back. Builds on [ADR 0001](0001-stack.md) and [ADR 0002](0002-amplify-gen2.md). Answers the R4 list in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md).
 
 Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md). "P" numbers are [principles](../PRINCIPLES.md). The critique is in [`reviews/adr-0003-critique.md`](../reviews/adr-0003-critique.md).
 
 ## Changes after critique
-- **Taking back a Merge no longer reveals anything.** Merge now stores the union in `hiddenFrom` on both Projects, and taking it back never shrinks it (reviewer 1). The creator conflict this creates is question 4.
+- **Taking back a Merge no longer reveals anything.** Merge stores the combined audience on both Projects, and taking it back never widens it (reviewer 1). Now an intersection of `sharedWith` lists (§3.7); the creator conflict is question 4.
 - **No GSI.** "Open work" needed a timer for returning snoozed Ideas, which §3.4 says doesn't exist. Reads are partition queries filtered in the Lambda (slop-hunter 1, reviewer 10).
 - **Ids are UUIDv7 and keys use the id, not a timestamp.** Retries are safe on the id alone, and since-lines read with an overlap window so clock skew can't lose a line (reviewer 5, slop-hunter's possible bug). Added to the one-way doors.
 - **Fewer stored fields.** Dropped `version`, `undoneBy`, `rank` and the `*By`/`*At` copies of the activity record (`doneBy`, `givenBy`, `decidedBy`, `lastActivityAt`, …). New rule in §1 (slop-hunter 2, 3, 5). Step order is now `Project.stepOrder` (slop-hunter 4).
-- **Arrays change one element at a time**, never by writing back a whole array, so a filtered view can't wipe hidden entries (reviewer 3).
-- **More leak rules:** Suggestions carry `sourceProjectId` (reviewer 2); "the one to use" is worked out per viewer (reviewer 4); activity lines, "not found", Event `for`, Ideas moved into hidden Projects and Fact corrections are covered (reviewer 8). Merge edge cases have rules (reviewer 7).
+- **Arrays change one element at a time**, never by writing back a whole array, so a filtered view can't wipe entries the actor can't see (reviewer 3).
+- **More leak rules:** Suggestions carry `sourceProjectId` (reviewer 2); "the one to use" is worked out per viewer (reviewer 4); activity lines, "not found", Event `for`, Ideas moved into private Projects and Fact corrections are covered (reviewer 8). Merge edge cases have rules (reviewer 7).
 - **Take-back is a DynamoDB condition**, and taking back a create has a rule for its children (reviewer 9).
 - **Amplify detail:** table in the function's stack, user-pool auth only, storage with no identity-pool grants (with a test), a possible async path for Ask, pre-signed POST with limits, photo location stripped (reviewer, Amplify notes).
-- **Three one-way questions are left for Scott**, not decided here: new Members and private items, the activity record versus erasure, and sign-in (questions 1 to 3). `related` is stored on one end, St5 fields are one line each, and repeated text is cut (slop-hunter 6, 7).
-- **Household becomes Circle, designed for several per person** ([`rounds/circles.md`](../rounds/circles.md), Scott's decision 14 Dec). v1 still builds one Circle (Home), but four choices that are cheap now and costly later are fixed here: a global `personId` with each membership a separate item (§2), a neutral `C#{circleId}` key (§7), a membership check before every read and command, and no reference across Circles (§4.1). Added to the one-way doors (§8); Work and Scouts data is question 15.
+- **Three one-way questions were left for Scott**: new Members and private items, the activity record versus erasure, and sign-in (questions 1 to 3, now decided below). `related` is stored on one end, St5 fields are one line each, and repeated text is cut (slop-hunter 6, 7).
+- **Household becomes Circle, designed for several per person** ([`rounds/circles.md`](../rounds/circles.md), Scott's decision 14 Dec). v1 still builds one Circle (Home), but four choices that are cheap now and costly later are fixed here: a global `personId` with each membership a separate item (§2), a neutral `C#{circleId}` key (§7), a membership check before every read and command, and no reference across Circles (§4.1). Added to the one-way doors (§8).
+
+## Decided by Scott (14 Dec)
+- **Q1, private items:** an **allow-list**. An item is open (everyone in the Circle, including people who join later) or **Only for** the people listed (`sharedWith`). Someone who joins later is never added automatically. This is option (c) in spirit, made general; the deny-list `hiddenFrom` and option (b) are dropped.
+- **Q2, history:** option (b). History holds ids, states and dates; text lives in the content record. A leaver shows as "a former Member". Kept minimal on purpose: Drawer is for Scott and his friends, so GDPR-scale concerns are deferred ([`LATER.md`](../LATER.md)).
+- **Q3, sign-in:** Cognito's native passwordless **email one-time code**. SES must be set up for sending. New principle P18: prefer the AWS way.
+- **Q15, Work and Scouts data:** no rules for particular kinds of Circle. "People can solve for this. Do not assume what sort of Circles we will have; this will emerge over time." The Work-owner-only and no-young-people rules are withdrawn.
 
 ## Context
 - Slice 1 is the pattern every agent copies (ENGINEERING §10), so the data shape has to be right before it starts.
-- Hiding is per record and inherited from a parent. Amplify's owner and group rules can't express "everyone in the Circle except Jo, for this Project and everything inside it" (ADR 0002).
+- Privacy is per record and inherited from a parent. Amplify's owner and group rules can't express "only Sam, Theo and Ellie, for this Project and everything inside it" (ADR 0002).
 - Rounds 1 and 2 showed which relationships people need: order and Blocked by between Steps, Events for one person, missed or cancelled Events, Snooze that comes back, a quiet "not today", and taking back anything (P16).
 - Once real family data exists, some choices can't be changed without losing information. §8 lists them.
 
 ## Decision in brief
 1. **All data access goes through one API Lambda.** It loads records and passes them through a pure domain filter (`src/domain/visibility.ts`) before anything leaves the server. Clients never read DynamoDB or S3 directly.
 2. **One DynamoDB table, defined with CDK**, keyed by Circle. No `a.model()` tables.
-3. **Hiding is stored only on Ideas, Projects and Things** as `hiddenFrom: PersonId[]`. Everything inside them inherits it at read time.
-4. **An append-only activity record** stores each action with a before-image. Undo, Reopening, since-lines, system Log lines and "who did what" all come from it. Nothing is hard-deleted except on Circle deletion or erasure.
+3. **Privacy is an allow-list, stored only on Ideas, Projects and Things** as `sharedWith?: PersonId[]`. Absent means open to the whole Circle; present means Only for those people. Everything inside them inherits it at read time.
+4. **An append-only activity record** stores each action with a before-image. Undo, Reopening, since-lines, system Log lines and "who did what" all come from it. Nothing is hard-deleted except when a whole Circle is deleted.
 5. **Derived, not stored:** the Briefing (rendered from Fact references, so a corrected Fact fixes every Briefing, P17), the Next Step, What fits now, For you, since-lines, "happened" on Events, and whether a snoozed Idea is back.
 6. **A Fact keeps its earlier values**, each marked *wrong* or *changed*. Wrong values and declined Suggestions are never suggested again (P17).
 7. **Dates are wall-clock** (`YYYY-MM-DD`, optional `HH:mm`) in the Circle's time zone, not UTC instants.
 8. **People have one global id; a Circle is a sealed partition.** Every stored reference to a person uses `personId`. Membership is checked before any read or command, and nothing points across Circles. v1 builds one Circle (Home), but the shape allows several per person.
 
-**When each field is needed:** **S1** is slice 1 (sign in, Circle and Members, capture an Idea with Hide from, Inbox, dismiss and take it back; it includes privacy and undo because agents copy those patterns). **St2** is the rest of the walking skeleton (Projects, Steps, Log, Events, since-lines). **St3** AI layer, **St4** Memory (Things and Facts), **St5** desktop depth (Plan, links, Tags, Merge).
+**When each field is needed:** **S1** is slice 1 (sign in, Circle and Members, capture an Idea with Only for, Inbox, dismiss and take it back; it includes privacy and undo because agents copy those patterns). **St2** is the rest of the walking skeleton (Projects, Steps, Log, Events, since-lines). **St3** AI layer, **St4** Memory (Things and Facts), **St5** desktop depth (Plan, links, Tags, Merge).
 
 ---
 
@@ -43,12 +49,12 @@ Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md). "P" numbers are [
 |---|---|---|
 | `id` | UUIDv7, made by the client (ENGINEERING §5). Sorts by time, allows optimistic updates and safe retries, and is the key (§7). | S1 |
 | `circleId` | Part of the key. Every read is scoped to one Circle. | S1 |
-| `createdBy`, `createdAt` | Shown on every Log entry and Fact ("who added each fact", round 1), and needed for the creator invariant (§4.1). `createdBy` is a `personId`, like every stored reference to a person (`hiddenFrom`, `for`, `by`, `to`). `createdAt` is server time. | S1 |
+| `createdBy`, `createdAt` | Shown on every Log entry and Fact ("who added each fact", round 1), and needed for the creator invariant (§4.1). `createdBy` is a `personId`, like every stored reference to a person (`sharedWith`, `for`, `by`, `to`). `createdAt` is server time. | S1 |
 | `removedAt?` | Soft removal, so it can be taken back (P16). Every read filters on it. | S1 |
 
 - **Rule: don't store a value the activity record already holds unless a read path measurably needs it.** That's why there's no `updatedAt`, `updatedBy`, `version`, `doneBy`, `givenBy`, `decidedBy`, `removedBy`, `retiredBy` or `lastActivityAt`. Keep only the state flags that filters need. If a screen is measurably slow without one, add it back with that reason.
 - Enumerated values are plain strings checked in the domain core, not GraphQL enums (ENGINEERING §5).
-- **Arrays change one element at a time.** Commands add, remove or move a single element (DynamoDB `list_append`, `ADD`/`DELETE` on sets, or a conditional index update). No command writes back a whole array, because the client only sees the filtered view and would wipe hidden entries.
+- **Arrays change one element at a time.** Commands add, remove or move a single element (DynamoDB `list_append`, `ADD`/`DELETE` on sets, or a conditional index update). No command writes back a whole array, because the client only sees the filtered view and would wipe entries it can't see.
 
 ## 2. Entities
 
@@ -60,16 +66,16 @@ Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md). "P" numbers are [
 
 ### Person (S1)
 - **`personId`: our own global id, not the Cognito `sub`.** A `COGNITO#{sub}` lookup maps to `personId` only, so a rebuilt user pool means re-linking, not rewriting data.
-- Every stored reference to a person (`createdBy`, `hiddenFrom`, `for`, `by`, `to`) is a `personId`, never a membership id, so the same person is the same id in every Circle.
+- Every stored reference to a person (`createdBy`, `sharedWith`, `for`, `by`, `to`) is a `personId`, never a membership id, so the same person is the same id in every Circle.
 
 ### Member (S1)
 A Member is **a person's membership of one Circle**. It's a separate item from slice 1 (§7), so a second Circle later is a new item, not a migration.
 | Field | Why | When |
 |---|---|---|
 | `personId` | Who. Part of the key. | S1 |
-| `name` | This Circle's display name for them ("Jo, Sun"). A person can be "Dad" in Home and "Sam" in Scouts. | S1 |
+| `name` | This Circle's display name for them ("Jo, Sun"). A person can be "Dad" in Home and "Sam" in a club's Circle. | S1 |
 | `seenUpTo` | Server time the Member has seen this Circle's activity up to. Since-lines start here (§5). | St2 |
-| `leftAt?` | A Member who leaves this Circle can't read it. What happens to their name is question 2. | St2 |
+| `leftAt?` | A Member who leaves this Circle can't read it. Their name then shows as "a former Member" (question 2). | St2 |
 
 - Email lives only in Cognito and the pending invite.
 - **Invite** (S1): `tokenHash`, `email`, `expiresAt`, `createdBy`, under its own key with a DynamoDB TTL. *Not yet in the glossary.*
@@ -78,7 +84,7 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | Field | Why | When |
 |---|---|---|
 | `text` | The one sentence. | S1 |
-| `hiddenFrom` | Present ideas (round 1, the biggest trust breaker). | S1 |
+| `sharedWith?` | Present ideas (round 1, the biggest trust breaker). Absent: open. Present: Only for these people, always including the creator. | S1 |
 | `state` | `inbox` \| `snoozed` \| `dismissed` \| `promoted` \| `added`. | S1 (`inbox`, `dismissed`), St2 (others) |
 | `snoozedUntil?` | Local date it returns (§3.4). | St2 |
 
@@ -88,7 +94,7 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | Field | Why | When |
 |---|---|---|
 | `title` | | St2 |
-| `hiddenFrom` | Copied from the Idea when promoted, then editable. | St2 |
+| `sharedWith?` | Copied from the Idea when promoted, then editable. | St2 |
 | `state` | `open` \| `finished` \| `merged`. How a Project is finished is question 9. | St2, St5 (`merged`) |
 | `stepOrder: StepId[]` | The Plan's order. Changed only by add, remove and move commands. | St2 |
 | `thingIds` | The Things it uses; the Thing page filters on it. | St4 |
@@ -145,7 +151,7 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 | `name` | | St4 |
 | `role?` | Plain string ("garage") grouping Things that stand in for each other. | St4 |
 | `oneToUseSince?` | Set when chosen as the one to use for its role. Its time picks the winner per viewer (§3.8). | St4 |
-| `hiddenFrom` | Lacey's Jewellers, hidden from Jo. Starts as the Project's when first made inside a hidden Project. | St4 |
+| `sharedWith?` | Lacey's Jewellers, Only for Sam, Theo and Ellie. Starts as the Project's when first made inside a private Project. | St4 |
 | `retiredAt?`, `retiredWhy?` | Retired Things aren't suggested; round 2 asked for the reason. | St4 |
 
 - Dropped from the prototype: `kind` (`role` covers it) and `aliases` (matching by meaning is AI work, P14).
@@ -167,7 +173,7 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 | `kind` | `step` \| `fact` \| `event` \| `research` \| `context`. | St3 |
 | `payload` | Validated per kind at the boundary (AI output is untrusted). | St3 |
 | `source` | Always shown (P6). | St3 |
-| `sourceProjectId?` | The Project whose content produced it. Carried to the Fact on accept, so a Suggestion on a shared Thing can't leak a hidden Project (§4.1). | St3 |
+| `sourceProjectId?` | The Project whose content produced it. Carried to the Fact on accept, so a Suggestion on an open Thing can't leak a private Project (§4.1). | St3 |
 | `state` | `open` \| `accepted` \| `declined`. What it became is in the accept's activity record. | St3 |
 
 - **Links:** Blocked by and Related live on Project and Step as above. No link records until a third link type proves needed (LATER.md).
@@ -185,7 +191,7 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 ### 3.2 Who an Event is for, and its status
 - One appointment per person means one Event per person. The day-before heads-up goes to `for`; if empty, to everyone who can see the Project (question 6).
 - `missed` and `cancelled` can be set by any Member and taken back. Wording follows P15: "Appointment missed, needs rebooking", never "Sam missed it". In St3 a missed Event can prompt a "Rebook" Suggestion.
-- You can't make an Event for someone the Project is hidden from.
+- You can't make an Event for someone who can't see the Project.
 
 ### 3.3 One Step for several people (four dentist check-ups)
 - **A Step is one action by one person.** "Call Oakfield Dental to book Izzy's and Theo's check-ups" is one call, so one Step. What it produces is per person: one Event each.
@@ -206,9 +212,9 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 - What was written at Done (a Log entry, Events) is kept (P17). Since-lines about that Done disappear (§5).
 
 ### 3.7 Merge, and taking it back
-- Merging A into B sets `A.state = merged` and `A.mergedInto = B`, and **writes the union of both `hiddenFrom` lists to both Projects** in the same transaction (§4.5).
+- Merging A into B sets `A.state = merged` and `A.mergedInto = B`, and **writes the intersection of both audiences to `sharedWith` on both Projects** in the same transaction (§4.5). Open counts as everyone, so merging an open Project into a private one makes both private to the same people.
 - **Nothing else moves.** A's Steps, Log entries, Events and Facts keep `projectId = A`. The domain core finds the *effective Project* by following `mergedInto` to the end, and B's view is the union.
-- **Taking it back** clears `mergedInto` and sets `A.state = open`. `hiddenFrom` on both stays as the union.
+- **Taking it back** clears `mergedInto` and sets `A.state = open`. `sharedWith` on both stays as the intersection.
 - Edge cases, each with a rule and a test (reviewer 7):
   - **Target:** must be `open`. Merging B (with A in it) into C makes a chain A → B → C; reads follow it. A Project can't be merged into itself or into anything already merged into it, so there are no cycles.
   - **Plan order:** grouped by source (the target first, then merged-in Projects in merge order), then by position in each `stepOrder`.
@@ -220,7 +226,7 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 ### 3.8 Retiring a Thing, and "the one to use"
 - Retiring sets `retiredAt` and optional `retiredWhy`, and clears `oneToUseSince`; the UI offers to choose another. Retired Things aren't suggested or offered to new Projects; their Facts and history stay readable. Unretiring doesn't restore the one to use.
 - **Choosing the one to use** sets `oneToUseSince` and, in the same transaction, clears it **only on Things of that role the actor can see**.
-- **Per viewer**, the one to use is the visible Thing of that role with the latest `oneToUseSince`. So a hidden Thing's flag is never touched by someone who can't see it, and its existence isn't revealed.
+- **Per viewer**, the one to use is the visible Thing of that role with the latest `oneToUseSince`. So a private Thing's flag is never touched by someone who can't see it, and its existence isn't revealed.
 
 ### 3.9 Correcting a Fact
 - A correction moves the old value into `earlier` with `reason` **`wrong`** (never true: the AI's Northgate number) or **`changed`** (true then: the garage moved).
@@ -230,12 +236,13 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 
 ---
 
-## 4. Privacy ("Hidden from")
+## 4. Privacy ("Only for")
 
 ### 4.1 The rule
-- `hiddenFrom` lives on **Idea, Project and Thing** only. **No child stores its own hiding**, so a child can't be left behind when hiding changes.
+- `sharedWith` lives on **Idea, Project and Thing** only. **No child stores its own audience**, so a child can't be left behind when the audience changes.
+- **It's an allow-list.** Absent means open: everyone in the Circle, including people who join later. Present means Only for the people listed. Nobody is ever added automatically, so a Member who joins later sees nothing private until someone adds them.
 - **What a Member can see:**
-  - An Idea, Project or Thing: if they aren't in its `hiddenFrom`.
+  - An Idea, Project or Thing: if it's open, or they're in its `sharedWith`.
   - Steps, Log entries, Events, Project Facts and Suggestions on a Project: if they can see the Project.
   - A Fact on a Thing, or a Suggestion on a Thing: if they can see the Thing **and** its `sourceProjectId` (if any).
   - A link: if they can see both ends. Otherwise it's absent, not "blocked by something you can't see".
@@ -244,25 +251,25 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 - **Invariants** (domain core):
   - **Circle membership is checked before any read or command; a Circle you aren't in looks exactly like not found.**
   - **No reference crosses a Circle.** Every id a record points at is in the same partition. A Circle's AI prompts and stored Suggestions use only that Circle's data.
-  - The creator can't be in `hiddenFrom` (but see question 4 for Merge).
+  - **The creator is always in `sharedWith`.** Making something private adds them; any change that would drop them (an edit, a Merge, adding an Idea to a Project) is refused.
   - A Member who can't see something can't change it.
-  - **"Not found" looks the same for hidden and missing items**: same error, same timing path, for every query and command.
-  - The hidden-from Member gets no badge, count or gap that shows something is missing.
+  - **"Not found" looks the same for private and missing items**: same error, same timing path, for every query and command.
+  - A Member outside the audience gets no badge, count or gap that shows something is missing.
 
 ### 4.2 Options for enforcing it server-side
 | | **A. One API Lambda with a pure domain filter** | B. Per-record reader lists (`allow.ownersDefinedIn('readers')`) | C. Per-Member copies, or field-level rules |
 |---|---|---|---|
 | One rule, one place | **Yes.** The same function serves views, Ask, AI context and since-lines. | No. Ask, AI and since-lines run in Lambdas anyway, so the rule is in two places. | No. |
 | Inheritance | Computed on read, can't drift. | Fanned out to every child on each change. A missed child is a leak. | Same, times Members. |
-| New Member joins | Nothing to rewrite (but see question 1). | Rewrite `readers` on every record. | Copy everything. |
-| Tamper risk | No direct table access. | An owner can edit the owner field by default. | Field rules don't fit per-record hiding. |
+| New Member joins | Nothing to rewrite: they see open items only. | Rewrite `readers` on every record. | Copy everything. |
+| Tamper risk | No direct table access. | An owner can edit the owner field by default. | Field rules don't fit per-record privacy. |
 | Testability | Pure function, ≥90% covered, property-tested. | Relies on Amplify rules; hard to unit-test. | Hard. |
 | Cost | No generated CRUD, codegen or subscriptions; more handler code; cold starts (about 0.3 to 1 s). | Keeps the Amplify client and subscriptions. | High write amplification. |
 
-**Recommendation: A.** Hiding must be exactly right (P14), and A is the only option where the rule exists once, in tested pure code, covering Ask and the AI too. What it gives up (subscriptions, generated CRUD) the spec doesn't want: spec §8 says changes show when you open the app. B is the fallback if the Lambda proves too slow; `readers` can be computed from `hiddenFrom` at any time.
+**Recommendation: A.** Privacy must be exactly right (P14), and A is the only option where the rule exists once, in tested pure code, covering Ask and the AI too. What it gives up (subscriptions, generated CRUD) the spec doesn't want: spec §8 says changes show when you open the app. B is the fallback if the Lambda proves too slow; `readers` can be computed from `sharedWith` at any time.
 
 ### 4.3 How A is built
-- **Auth:** Cognito user-pool auth only. No API key, no IAM and no identity-pool access to the API, table or bucket.
+- **Auth:** Cognito user-pool auth only. Sign-in is Cognito's native passwordless email one-time code, sent through SES (set up for sending first; P18). No API key, no IAM and no identity-pool access to the API, table or bucket.
 - **Schema:** only `a.customType` views, custom `a.query` operations and one `act` mutation, all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
 - **Table:** defined with CDK **in the function's stack** (`Stack.of(backend.drawerApi.resources.lambda)`), which avoids a circular dependency between the data and function stacks.
 - **Identity:** the Lambda reads `identity.sub` and looks up `COGNITO#{sub}` for the `personId`. Every query and command names its Circle; the Lambda **first checks that the person has a Member item in that Circle** and, if not, returns the same "not found" as a missing item. Then it loads the Circle's Members. No Cognito groups.
@@ -279,26 +286,26 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
   - Download is a pre-signed GET (5 minutes), issued only for photos the Member can see.
   - Storage has **no identity-pool grants**. A CDK assertion test fails the build if any IAM policy gives the authenticated or unauthenticated role access to the bucket.
 - **AI and Ask** use the same domain repository. Context is built **only from one Circle's data, and only from what the asking or capturing Member can see there**; otherwise "This sounds like Izzy's 21st" could be offered to Izzy.
-- **Tests:** domain property tests over generated Circles (no view built for M contains any id or text hidden from M); Playwright: a hidden Project never reaches the hidden-from Member through any view, Ask, photo URL, guessed id or "not found" difference (ENGINEERING §7).
+- **Tests:** domain property tests over generated Circles (no view built for M contains any id or text M can't see); Playwright: a private Project never reaches a Member outside its audience, including one who joined later, through any view, Ask, photo URL, guessed id or "not found" difference (ENGINEERING §7).
 
 ### 4.4 Inheritance
-- **Idea → Project:** promoting copies `hiddenFrom`.
-- **Idea added to an existing Project:** if the Project is more hidden, the Idea's `hiddenFrom` widens to the union. If the Project is less hidden, the Member is warned and chooses "hide the Project from Jo too" or "keep it as its own Project" (default).
+- **Idea → Project:** promoting copies `sharedWith`.
+- **Idea added to an existing Project:** if the Project is more private (its audience is within the Idea's), the Idea takes on the Project's audience. Otherwise the Idea would reach people it isn't for, so the Member is warned and chooses "make the Project Only for Sam and Jo too" (the people both share) or "keep it as its own Project" (default). Narrowing the Project is refused if it would drop its creator or someone with a Step or Event in it.
 - **Project → Steps, Log, Events, Project Facts, Suggestions:** always inherited, never stored.
-- **Project → Thing:** a Thing first made inside a hidden Project starts with its `hiddenFrom`, then is independent, because the same garage serves many Projects.
-- **Project → Fact or Suggestion on a shared Thing:** hidden by `sourceProjectId`. If the Project is later unhidden, it appears. Correcting a Fact never changes its `sourceProjectId`, so a correction can't un-hide it.
-  - *Trade-off:* a useful Fact (a corrected phone number added in Izzy's 21st) is hidden from Izzy. Those who can see it get a note: "hidden from Izzy, because it came from Izzy's 21st" (question 10).
+- **Project → Thing:** a Thing first made inside a private Project starts with its `sharedWith`, then is independent, because the same garage serves many Projects.
+- **Project → Fact or Suggestion on a Thing:** visible only to those who can see both the Thing and its `sourceProjectId` Project. If the Project's audience later widens, it appears to them. Correcting a Fact never changes its `sourceProjectId`, so a correction can't widen it.
+  - *Trade-off:* a useful Fact (a corrected phone number added in Izzy's 21st) can't be seen by Izzy. Those who can see it get a note: "Only for Sam, Jo and Theo, because it came from Izzy's 21st" (question 10).
 
-### 4.5 Give, Merge and changing hiding
-- **Give, Take and Event `for`:** refused if the target Member can't see the Project; the UI doesn't offer them.
-- **Hiding a Project from someone who holds a Step (`for`) or is in an Event's `for`** is refused: "Sam has a Step in this. Give it to someone else first." No silent un-give.
+### 4.5 Give, Merge and changing who it's for
+- **Give, Take and Event `for`:** the server refuses them if the target Member can't see the Project. Instead the UI asks "Jo can't see this. Add Jo to it?"; yes adds Jo to `sharedWith` (its own recorded command, a deliberate widening), then gives.
+- **Removing someone from `sharedWith` who holds a Step (`for`) or is in an Event's `for`** is refused: "Sam has a Step in this. Give it to someone else first." No silent un-give.
 - **Merge:**
-  - The union of both `hiddenFrom` lists is **stored on both Projects** when the Merge happens.
-  - If the union hides either side from someone who could see it, the Member is warned first: "Merging hides Christmas presents from Jo."
-  - Refused if the union would hide a Step or Event from a Member it's for.
-  - **Proposed rule:** refused if the union would hide either Project from its creator ("Jo started Christmas, so it can't be hidden from her"). This keeps the creator invariant. *Question 4.*
-- **Taking back a Merge never shrinks `hiddenFrom`.** Undo never reveals; widening visibility is a separate, deliberate action.
-- **Who may change hiding:** any Member who can see the item (question 5).
+  - The **intersection** of both audiences (open counts as everyone) is **stored on both Projects** when the Merge happens.
+  - If that narrows either side, the Member is warned first: "After merging, Christmas presents is Only for Sam and Jo."
+  - Refused if the result would drop a Member a Step or Event is for.
+  - **Refused if the result would drop either Project's creator** ("Theo started Christmas presents, and Secret Santa isn't shared with him"). This is the creator invariant (§4.1), so question 4 is settled by question 1.
+- **Taking back a Merge never widens `sharedWith`.** Undo never reveals; widening is a separate, deliberate action.
+- **Who may change who an item is Only for:** any Member who can see it (question 5), never dropping the creator.
 
 ---
 
@@ -324,9 +331,9 @@ The **Next Step** is the first open, unblocked Step in `stepOrder`.
 - **Activity record** `ACT#{id}` (the command id), never edited after it's written:
   - `by`, `at` (server time), `verb` (`idea.dismissed`, `step.done`, `step.given`, `project.merged`, `fact.corrected`, `suggestion.accepted`, …);
   - the ids it names, and `to?` (Give);
-  - `before` and `after`, holding only the fields the action changed. Whether these copy text or hold references is question 2;
+  - `before` and `after`, holding only the fields the action changed, as **ids, states and dates, never text**. Text lives in the content record (the Log entry, the Idea, a Fact's `earlier`), so if someone's words ever have to go, they're removed in one place and history stays intact (question 2);
   - `undoes?`. There's no `undoneBy`: that would edit an old record, and `undoes` already links them.
-- **Removal is always soft.** Hard deletion only when a whole Circle is deleted, or on erasure (question 2).
+- **Removal is always soft.** Hard deletion only when a whole Circle is deleted. No erasure machinery is built: GDPR-scale concerns are deferred (question 2, [`LATER.md`](../LATER.md)).
 - **Taking back** is a new command that applies `before`, with a DynamoDB condition that the record's current fields still equal `after`. If not, the Member sees "Jo has changed this since" and nothing is overwritten. Taking back is recorded, so it can itself be taken back.
 - **Taking back a create** (for example, a promote) soft-removes what was created. Its children stay attached and are hidden with it; taking that back restores them all.
 - **Where you take things back:** where the thing lives, never a history screen (spec §4): the Done system line, the Inbox's "Dismissed" and "Snoozed" rows, a Fact's earlier values, the Suggestion ("Accepted · Take back"), the merged Project's line ("Merged into Christmas · Separate again").
@@ -387,17 +394,17 @@ On-demand capacity; point-in-time recovery **on**; deletion protection **on**; T
 
 ### One-way: hard or impossible to change once real family data exists
 1. **Recording history from day one.** Actions not recorded with before-images can never be taken back or become since-lines. *This is why slice 1 includes the activity record.*
-2. **The activity record's shape.** Whether `before`/`after` copy text or hold references decides whether erasure must rewrite history (question 2). Must be settled before slice 1 writes any.
-3. **Hiding is a deny-list (`hiddenFrom`).** What a Member who joins later sees of existing records (question 1). Changing it later would silently change who sees existing family data.
+2. **The activity record's shape.** `before`/`after` hold ids, states and dates; text lives in the content record. *Decided by Scott, 14 Dec (question 2).*
+3. **Privacy is an allow-list (`sharedWith`).** A Member who joins later sees only open records. Changing it later would silently change who sees existing family data. *Decided by Scott, 14 Dec (question 1).*
 4. **Ids and keys (proposal):** UUIDv7 ids made by the client, every key ending in the id, no timestamps in keys. Rewriting every key later is a full migration.
 5. **Fact history semantics (`wrong` vs `changed`).** Corrections made before this existed can't be classified afterwards.
-6. **The Cognito user pool's sign-in settings** can't be changed after creation (question 3). *Mitigated* by our own `personId` and the `COGNITO#{sub}` lookup: a rebuilt pool means re-linking, not rewriting data.
+6. **The Cognito user pool's sign-in settings** can't be changed after creation: email one-time code (*decided by Scott, 14 Dec, question 3*). *Mitigated* by our own `personId` and the `COGNITO#{sub}` lookup: a rebuilt pool means re-linking, not rewriting data.
 7. **Data region (`eu-west-2`).** Decided in ADR 0001.
 8. **Wall-clock dates in the Circle's time zone.** Reinterpreting stored dates later is error-prone; the time zone is stored so the meaning is never lost.
 9. **A global `personId`** in every stored reference to a person, with each membership a separate item. Swapping per-Circle member ids for person ids later means rewriting every record.
 10. **Circle key naming (`C#{circleId}`, `PERSON#`/`CIRCLE#`).** Neutral, never "household": renaming a key prefix means rewriting data.
 11. **The membership check** before every read and command. Data written before it existed can't be told apart by who was meant to see it.
-12. **No reference across Circles.** Once a Thing in Home is pointed at from Scouts, separating them means deciding, item by item, who should have seen what.
+12. **No reference across Circles.** Once a Thing in Home is pointed at from another Circle, separating them means deciding, item by item, who should have seen what.
 
 ### Two-way: a migration or a code change
 - Single table vs per-model tables; adding a GSI (online, with a backfill).
@@ -412,36 +419,37 @@ On-demand capacity; point-in-time recovery **on**; deletion protection **on**; T
 ---
 
 ## 9. Consequences
-- **Glossary updates before code** (ENGINEERING §1): **Blocked by** between Steps in one Project; **Invite**; **Finishing a Project** (or Scott's word); **The one to use**; **Activity** (internal) and **Since-line**; **Taking back** as the product word for undo-later, keeping "Undo" for the toast.
+- **Glossary updates before code** (ENGINEERING §1; **Only for** is already in): **Blocked by** between Steps in one Project; **Invite**; **Finishing a Project** (or Scott's word); **The one to use**; **Activity** (internal) and **Since-line**; **Taking back** as the product word for undo-later, keeping "Undo" for the toast.
 - **ENGINEERING §5 changes:** replace "every model declares its own `.authorization`" and "set `authMode` on owner/group calls" with: "no `a.model()` tables; all data access through `drawer-api`; user-pool auth only; every custom operation is `allow.authenticated()` and the handler applies the domain visibility filter; commands change arrays one element at a time." Keep the save-watcher and `{ data: null, errors }` rules.
 - **The domain core gains:** `visibility`, `nextStep`, `forYou`, `whatFitsNow`, `sinceLines`, `merge`, `takeBack`, `give`, `oneToUse` and `retire`, all pure and ≥90% covered.
-- **Slice 1 proves the whole pattern on the smallest surface:** Lambda, command, activity, take back and privacy filter, with Circle, Member (and its `PERSON#` item), Invite, Idea, Hide from, Dismiss and taking a Dismiss back. It needs answers to questions 1 to 3 first.
+- **Slice 1 proves the whole pattern on the smallest surface:** Lambda, command, activity, take back and privacy filter, with Circle, Member (and its `PERSON#` item), Invite, Idea, Only for, Dismiss and taking a Dismiss back. Questions 1 to 3, which it needed, are answered.
 - **Latency:** one Lambda call per screen. Optimistic updates hide cold starts for writes; for reads, keep the bundle small (AWS SDK v3, arm64).
 
 ## 10. Questions for Scott
-**One-way doors (needed before slice 1):**
-1. **Members who join later and private items.** Today a new Member sees everything not hidden from them, back to day one, so a present hidden from Jo would be visible to a partner who joins later. Options: (a) keep that; (b) **new Members start hidden from everything that's hidden from anyone at the time they join**; (c) add an "only me" setting that new Members never see. Reviewer: the deny-list leaks private items to later joiners, and this is one-way. *Recommended: (b).* It needs no new concept, is one write per hidden item on joining, and anyone can unhide later; (c) can still be added later for new items. *This matters more with Circles beyond the family:* new Scout leaders join every year.
-2. **The activity record's shape versus erasure.** When someone leaves or asks to be forgotten, their words must be removable. Options: (a) `before`/`after` copy text, which is simple but means erasure has to rewrite append-only history; (b) **`before`/`after` hold only ids, states and dates, and text lives in the content record** (the Log entry, the Idea, a Fact's `earlier`), so erasure deletes or redacts it in one place and history stays intact. Reviewer: one-way, settle it before slice 1. *Recommended: (b).* Also: does a leaver's name become "a former Member" (recommended), stay, or go with their content deleted? *This matters more with Circles beyond the family:* a leader who leaves Scouts may ask to be forgotten there but stay in Home, so erasure has to work per Circle.
-3. **Sign-in.** (a) **Cognito's native passwordless email one-time code**, which needs SES set up for sending; (b) a magic link, which needs custom auth challenge Lambdas and opens in whatever browser the email app picks. The reviewer notes Cognito's native option is a code, not a link. *Recommended: (a), the simpler option.* Pool settings can't change later, but our own `personId` limits the damage.
+**One-way doors (needed before slice 1), decided by Scott, 14 Dec:**
+1. **Members who join later and private items.** *Decided:* "If something is marked private only those with permission to see it should be able to see it; new users would not be given access unless explicitly granted." Privacy is an allow-list: open, or **Only for** the people in `sharedWith`. This is option (c), "only me", made general; the deny-list and option (b), starting new Members hidden from private items, are dropped (§4).
+2. **The activity record's shape.** *Decided:* option (b). `before`/`after` hold only ids, states and dates; text lives in the content record (the Log entry, the Idea, a Fact's `earlier`). A leaver's name shows as "a former Member". Scott: "don't go nuts with this": no per-Circle erasure machinery is built, and GDPR-scale concerns are deferred until Drawer grows beyond Scott and his friends ([`LATER.md`](../LATER.md)).
+3. **Sign-in.** *Decided:* Cognito's native passwordless **email one-time code**, not a magic link (which needed custom auth challenge Lambdas). SES must be set up for sending. Scott added principle **P18, prefer the AWS way**. Pool settings can't change later, but our own `personId` limits the damage.
 
 **Other decisions:**
 
-4. **Merge versus the creator.** Merge stores the union of both `hiddenFrom` lists, and taking it back never shrinks it. That could hide a Project from the person who started it. *Proposed:* refuse such a Merge. Alternative: allow it and relax the rule to "the creator can't be hidden when it's created". OK?
-5. **Who may change what something is hidden from?** *Recommended:* any Member who can see it. Alternative: only its creator.
+4. **Merge versus the creator.** *Settled by question 1:* the creator is always in `sharedWith` and any change that drops them is refused, so a Merge whose intersection would leave out either Project's creator is refused (§4.5). The alternative, relaxing the creator rule, no longer fits Scott's answer. Scott only needs to object if he disagrees.
+5. **Who may change who an item is Only for?** *Recommended:* any Member who can see it, adding or removing anyone except the creator. Alternative: only its creator.
 6. **Event heads-up when `for` is empty:** everyone who can see the Project (*recommended*) or no one?
 7. **Snooze choices:** *recommended* "a week" and "a month", plus "pick a day" on desktop.
 8. **Removing other people's things:** can any Member remove someone else's Log entry or Idea? *Recommended:* yes, recorded and able to be taken back.
 9. **Finishing a Project:** an explicit action (and what's it called), or does a Project with no open Steps just fall quiet?
-10. **Facts learnt in a hidden Project stay hidden, even on a shared Thing** (§4.4), with a visible note to those who can see it. OK?
+10. **Facts learnt in a private Project stay Only for that Project's audience, even on an open Thing** (§4.4), with a visible note to those who can see it. OK?
 11. **Encryption:** AWS-owned at-rest encryption, or a customer-managed KMS key (about £1 a month, and you control deletion)?
 12. **Real data in the public repo:** confirm fixtures stay invented (Sam, Jo, Izzy, 01632 numbers) and no export or backup of the real table is ever committed.
 13. **API style:** one `act` command mutation with shared TypeScript types (*recommended*, and both critics agree), or one typed GraphQL mutation per command?
 14. **Since-line settling delay:** none for now (*recommended*: dropping taken-back actions should be enough), or a few minutes before others see a line?
-15. **Work and Scouts data.** Data about colleagues or other people's children may fall outside the GDPR household exemption, and employer policy may forbid work data in a personal app. *Recommended:* a Work Circle, if it exists at all, has only its owner in it; a Scouts Circle holds no personal data about young people (no names, health or contact details), only the leaders' own logistics. Not needed before slice 1, but needed before any second Circle is built.
+15. **Work and Scouts data.** *Decided by Scott, 14 Dec:* "These constraints are not required, people can solve for this. Do not assume what sort of Circles we will have; this will emerge over time." No rules for particular kinds of Circle; the Work-owner-only and no-young-people proposals are withdrawn.
 
 ## Calls I made without you
 - **No Tag entity and no link records** (P3), which differs from the glossary's framing of Tag.
 - **One Step = one action by one person** for the dentist case.
 - **System Log lines derived from the activity record**, though the prototype stored them in the Log.
-- **Slice 1 includes Hide from and taking back a Dismiss**, so the copied patterns include privacy and undo.
+- **Slice 1 includes Only for and taking back a Dismiss**, so the copied patterns include privacy and undo.
+- **Allow-list details** (after Scott's Q1 answer): `sharedWith` absent means open, so there's no empty-list case; an Idea added to a Project with a different audience is kept separate by default; a Give to someone outside the audience is refused by the server, and the UI offers to add them first.
 - Dropped the prototype's `aliases`, `kind` on Thing and "captured by voice"; after critique, also `rank`, `version`, GSI1 and the `*By`/`*At` copies.

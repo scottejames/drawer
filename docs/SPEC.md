@@ -31,7 +31,7 @@ Built for this family first, but each family is a separate Circle from day one. 
 - **Briefing** → shown with each Step: the Facts needed to do it (number, address, reg, what was said last time).
 - **Thing** → something the Circle has a lasting relationship with. Holds **Facts**. Can be **retired** (old garage) so it stops being suggested.
 - **Suggestion** → anything the AI proposes (Steps, Facts, Events, structure, research). It's visibly marked and sourced, and becomes fact only when a Member accepts it.
-- **Private** → any Idea or Project can be hidden from chosen Members (e.g. Jo's present).
+- **Private** → any Idea, Project or Thing can be marked **Only for** chosen Members (e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added.
 - **Who did what** → every Log entry and accepted Fact shows who added it and when. There are no other history screens.
 
 ## 5. Phone (lean)
@@ -51,7 +51,7 @@ Everything the phone does, plus:
 - link, tag and **Merge** Projects;
 - review Suggestions in bulk;
 - look after memory: correct Facts and retire Things;
-- manage the Circle: invite Members and choose who private items are hidden from.
+- manage the Circle: invite Members and choose who private items are Only for.
 
 ## 7. AI: what it does and doesn't do
 Principle 14 applies: **AI for what it's good at, software for everything else.**
@@ -74,9 +74,9 @@ Rules:
 None by default. The only push is a heads-up the day before an **Event**. Changes made by others ("Jo found the reg") show when you open the app, with no pings.
 
 ## 9. Accounts and data
-- Sign-in by emailed magic link, no passwords. Members are invited by link.
+- Sign-in by an emailed one-time code (Cognito's own passwordless sign-in, so SES is set up for sending; P18), no passwords. Members are invited by link.
 - Anyone can be a full Member, wherever they live.
-- **v1 builds one Circle (Home), but the data model is designed for several per person** ([ADR 0003](adr/0003-data-model-and-privacy.md), [`rounds/circles.md`](rounds/circles.md)). Several Circles come after the family trial: gathered views across Circles, capture into your own Inbox with confirmation before an item reaches a shared Circle, busy blocks, and a Work Circle only its owner is in.
+- **v1 builds one Circle (Home), but the data model is designed for several per person** ([ADR 0003](adr/0003-data-model-and-privacy.md), [`rounds/circles.md`](rounds/circles.md)). Several Circles come after the family trial: gathered views across Circles, capture into your own Inbox with confirmation before an item reaches a shared Circle, and busy blocks. No rules are set for particular kinds of Circle; what Circles people make will emerge.
 - All data is encrypted at rest and kept in a UK/EU region. Members decide what's sensitive, and the app doesn't police content.
 
 ## 10. Tech (see [ADR 0001](adr/0001-stack.md))

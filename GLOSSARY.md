@@ -11,12 +11,16 @@ _Avoid_: the Brain, Family Brain (the working name until 2026-12-14)
 ## People
 
 **Circle**:
-A group of people sharing Projects, Things and memory. Each is shown by its own name, such as Home or Scouts. Everything belongs to one Circle and is visible to all its Members unless marked private. A person can be in more than one Circle.
+A group of people sharing Projects, Things and memory. Each is shown by its own name, such as Home or a club's. Everything belongs to one Circle and is open to all its Members, including people who join later, unless it is marked **Only for** some of them. A person can be in more than one Circle.
 _Avoid_: Household, drawer (the Drawer is only the app), Space, team, group, family account
 
 **Member**:
 A person's membership of a Circle. The same person can be a Member of several Circles, with a different name in each.
 _Avoid_: User (in product language), account
+
+**Only for**:
+Making an Idea, Project or Thing private: only the Members listed can see it and everything inside it ("Only for Sam and Jo"). Its creator is always included. Someone who joins the Circle later can't see it unless they are added. Anything not marked this way is open to the whole Circle.
+_Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 
 ## Work
 

@@ -7,11 +7,11 @@ React 19 + strict TypeScript + Vite on AWS Amplify Gen2 (Cognito passwordless em
 
 ## Why
 - It's the stack Scott already runs in an earlier project, so it follows the "consistent across machines" rule. Its guidelines already record Amplify's traps (errors that resolve rather than reject; authMode defaults).
-- Cognito's passwordless email sign-in covers the magic-link decision (Q25).
+- Cognito's passwordless email sign-in covers the no-passwords decision (Q25). Its native option is an emailed one-time code, not a magic link; Scott chose the code (ADR 0003 question 3, 14 Dec).
 
 ## Alternatives considered
 - Hand-built CDK (API Gateway + Lambda + DynamoDB): more control, much more plumbing.
 - SST or Next.js on AWS: no existing pattern for these in Scott's projects.
 
 ## Consequences
-- The "hidden from" privacy rule needs custom authorization (Lambda resolvers or a filtered access layer), because it's finer-grained than Amplify's owner and group rules. It's designed in the data-model ADR that Scott approves before slice 1.
+- The "Only for" privacy rule (first called "hidden from") needs custom authorization (Lambda resolvers or a filtered access layer), because it's finer-grained than Amplify's owner and group rules. It's designed in the data-model ADR that Scott approves before slice 1.

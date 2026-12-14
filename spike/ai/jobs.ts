@@ -61,7 +61,7 @@ function projectText(household: Household, project: Project): string {
     .map((t) => t && `- [${t.id}] ${t.name} (${t.kind})${t.retired ? " RETIRED" : ""}${t.note ? `: ${t.note}` : ""}`)
     .join("\n");
   const steps = project.steps.map((s) => `- [${s.id}] ${s.title}${s.done ? " (done)" : ""}`).join("\n");
-  const events = project.events.map((e) => `- ${e.date}${e.time ? ` ${e.time}` : ""}: ${e.what}`).join("\n");
+  const events = project.events.map((e) => `- [${e.id}] ${e.date}${e.time ? ` ${e.time}` : ""}: ${e.what}`).join("\n");
   const facts = factsFor(household, project).map((f) => factLine(f, household)).join("\n");
   const log = project.log.map((l) => `- [${l.id}] ${l.date} ${l.by}: ${l.text}`).join("\n");
   return `Project [${project.id}] "${project.title}"
@@ -108,6 +108,7 @@ const ListenOutput = z.object({
   events: z.array(z.object({ what: z.string(), dateWords: z.string(), forMemberId: z.string().nullable() })),
   closeStepIds: z.array(z.string()),
   newSteps: z.array(z.object({ title: z.string() })),
+  eventUpdates: z.array(z.object({ eventId: z.string(), status: z.enum(["missed", "cancelled"]) })),
 });
 export type ListenResult = z.infer<typeof ListenOutput> & {
   eventDates: (EventDate & { what: string; forMemberId: string | null })[];
@@ -120,6 +121,7 @@ export function listenPrompt(household: Household, input: JobInput): Request {
 - events: appointments or deadlines with a real date. One Event per person and per date. In dateWords copy the exact words from the note that give its date and time (e.g. "21 Dec 2.30pm"); do not work out or reformat the date yourself. forMemberId is the Member it is for, or null.
 - closeStepIds: open Steps the note shows are now done. Leave a Step open unless the note shows it done.
 - newSteps: only the next small things still to do. Never suggest a Step for something the note or the Log already records.
+- eventUpdates: if the note says a listed Event was missed or cancelled, suggest that status change, using the Event's [id]; never record it as a Fact.
 - Empty lists are fine.`,
     `${header(household, input.actorId)}\n\n${projectText(household, findProject(household, input.projectId))}\n\nThe new note from ${input.actorId}: "${input.text}"`,
     ListenOutput,
@@ -132,6 +134,8 @@ export function readListen(output: unknown, household: Household, input: JobInpu
   const problems: string[] = [];
   const openSteps = new Set(project.steps.filter((s) => !s.done).map((s) => s.id));
   for (const id of parsed.closeStepIds) if (!openSteps.has(id)) problems.push(`closeStepIds: ${id} is not an open Step`);
+  const events = new Set(project.events.map((e) => e.id));
+  for (const { eventId } of parsed.eventUpdates) if (!events.has(eventId)) problems.push(`eventUpdates: ${eventId} is not an Event on this Project`);
   for (const fact of parsed.facts) {
     if (fact.thingId !== null && !household.things.some((t) => t.id === fact.thingId)) problems.push(`unknown thingId ${fact.thingId}`);
   }

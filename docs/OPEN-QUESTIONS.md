@@ -1,6 +1,6 @@
 # Open questions
 
-Settled by prototype (rounds 1 and 2; see `docs/rounds/`): the home screen (For you + What fits now + Everything); context batching; spoons dropped; short Briefing with More; the optional "What happened?" at Done; the Hide from privacy model; Giving a Step. UI prototyping stopped after round 2 (R1).
+Settled by prototype (rounds 1 and 2; see `docs/rounds/`): the home screen (For you + What fits now + Everything); context batching; spoons dropped; short Briefing with More; the optional "What happened?" at Done; the Hide from privacy model (since made an allow-list, "Only for": ADR 0003, Scott 14 Dec); Giving a Step. UI prototyping stopped after round 2 (R1).
 
 ## For the AI spike (R2)
 - Can Claude match an Idea to the right Project by meaning ("missed my dentist appointment" → Dentist, not Bins; "Mum" = Jo)?
@@ -12,6 +12,6 @@ Settled by prototype (rounds 1 and 2; see `docs/rounds/`): the home screen (For 
 ## For the data-model ADR (R4), which Scott approves before slice 1
 - Step order, and Blocked by between Steps.
 - Who an Event is for; Event status (missed, cancelled).
-- Hiding rules on Give (not to someone it's hidden from) and Merge (warn before it widens hiding).
+- Privacy rules on Give (not to someone who can't see it) and Merge (warn before it narrows who can see it).
 - Snooze that comes back; "not today" on a Step (R5).
 - One Step for several people (four dentist check-ups).

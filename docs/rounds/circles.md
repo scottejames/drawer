@@ -33,3 +33,6 @@ Everything else can be added after the family trial and is two-way: the switcher
 3. Do Scout leaders trust that their data never reaches the family, and does Sam expect "what's the minibus reg?" to work from Home?
 
 Also found: spec §12 says "more than one Household" is in `LATER.md`, but it isn't.
+
+## Scott's decision (14 Dec, ADR 0003 question 15)
+"These constraints are not required, people can solve for this. Do not assume what sort of Circles we will have; this will emerge over time." The Work-owner-only and no-young-people rules above are not adopted. Work and Scouts stay here as the examples that started the riff, not as rules. Private items are now an allow-list, `sharedWith` ("Only for"), not `hiddenFrom` (question 1).

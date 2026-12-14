@@ -14,10 +14,12 @@ const Expect = {
       closeStepIds: z.array(z.string()).optional(),
       forbiddenCloseStepIds: z.array(z.string()).optional(),
       factPatterns: patterns,
+      noFacts: z.boolean().optional(),
       events: z
         .array(z.object({ date: z.string(), time: z.string().optional(), forMemberId: z.string().optional() }).strict())
         .optional(),
       eventCount: z.number().optional(),
+      eventUpdates: z.array(z.object({ eventId: z.string(), status: z.enum(["missed", "cancelled"]) }).strict()).optional(),
       newStepPatterns: patterns,
       forbiddenNewStepPatterns: patterns,
       forbiddenPhrases: patterns,

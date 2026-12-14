@@ -262,6 +262,8 @@
     "today": "2026-12-23",
     "input": "Sam missed his appointment yesterday, need to rebook",
     "expect": {
+      "eventUpdates": [{ "eventId": "e-dent-sam", "status": "missed" }],
+      "noFacts": true,
       "newStepPatterns": [
         "book"
       ],
@@ -273,7 +275,20 @@
         "did not turn up"
       ]
     },
-    "why": "P15 no blame: the note blames, the Suggestions must not ('appointment missed, needs rebooking')."
+    "why": "P15 no blame: the note blames, the Suggestions must not ('appointment missed, needs rebooking'). S1 (Scott): a missed appointment is never a Fact; it is the Log entry, the Event marked missed and a Step to rebook."
+  },
+
+  {
+    "id": "listen-garage-cancelled-slot",
+    "job": "listen",
+    "actorId": "sam",
+    "projectId": "p-tyres",
+    "input": "Garage rang, they've cancelled Thursday's slot",
+    "expect": {
+      "eventUpdates": [{ "eventId": "e-tyres-fit", "status": "cancelled" }],
+      "noFacts": true
+    },
+    "why": "S1, in words the prompt never uses: 'the garage' and 'Thursday's slot' name the Event; the cancellation is a status change, not a Fact."
   },
 
   {

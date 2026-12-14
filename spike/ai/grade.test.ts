@@ -7,7 +7,7 @@ import { NOT_IN_THE_DRAWER, type ListenResult } from "./jobs.ts";
 const base = { actorId: "sam", input: "", why: "" };
 const listenCase = (input: string): Extract<Case, { job: "listen" }> => ({ ...base, id: "l", job: "listen", input, projectId: "p", expect: {} });
 const listenResult = (value: string): ListenResult => ({
-  facts: [{ label: "Note", value, thingId: null }], events: [], closeStepIds: [], newSteps: [], eventDates: [],
+  facts: [{ label: "Note", value, thingId: null }], events: [], closeStepIds: [], newSteps: [], eventUpdates: [], eventDates: [],
 });
 
 test("a Listen Fact whose digits are all in the note passes, with thousands commas and leading zeros ignored", () => {
@@ -18,6 +18,20 @@ test("a Listen Fact with a number the note never gave fails", () => {
   const failures = gradeListen(listenCase("Paid for the panel"), listenResult("£85"));
   assert.equal(failures.length, 1);
   assert.match(failures[0] ?? "", /85/);
+});
+
+test("a Listen case fails when an expected Event status change is missing or different", () => {
+  const c = { ...listenCase("Sam missed it"), expect: { eventUpdates: [{ eventId: "e-1", status: "missed" as const }] } };
+  const result = (status: "missed" | "cancelled") => ({ ...listenResult("x"), facts: [], eventUpdates: [{ eventId: "e-1", status }] });
+  assert.deepEqual(gradeListen(c, result("missed")), []);
+  assert.equal(gradeListen(c, result("cancelled")).length, 1);
+  assert.equal(gradeListen(c, { ...result("missed"), eventUpdates: [] }).length, 1);
+});
+
+test("a Listen case that forbids Facts fails on any Fact", () => {
+  const c = { ...listenCase("Sam missed it"), expect: { noFacts: true } };
+  assert.deepEqual(gradeListen(c, { ...listenResult("x"), facts: [] }), []);
+  assert.equal(gradeListen(c, listenResult("missed")).length, 1);
 });
 
 const askCase = (found: boolean): Extract<Case, { job: "ask" }> => ({ ...base, id: "a", job: "ask", expect: { found } });

@@ -91,6 +91,17 @@
       ]
     },
     {
+      "id": "p-tyres", "title": "Winter tyres", "thingIds": ["car", "ridgeway"],
+      "steps": [
+        { "id": "s-tyres-book", "title": "Book Ridgeway Garage to fit winter tyres", "done": true },
+        { "id": "s-tyres-store", "title": "Find space in the shed for the summer tyres", "done": false }
+      ],
+      "events": [{ "id": "e-tyres-fit", "date": "2026-12-17", "time": "10:00", "what": "Winter tyres fitted at Ridgeway Garage" }],
+      "log": [
+        { "id": "log-tyres-1", "by": "jo", "date": "2026-12-12", "text": "Booked Ridgeway for Thursday the 17th at 10am to fit the winter tyres." }
+      ]
+    },
+    {
       "id": "p-xmas", "title": "Christmas presents", "thingIds": [],
       "steps": [
         { "id": "s-xmas-theo", "title": "Order Theo's book", "done": false },

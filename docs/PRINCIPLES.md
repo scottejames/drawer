@@ -36,3 +36,5 @@ Living list: add, sharpen or drop principles as we learn. Each one has a short r
    *Why:* if mistakes are permanent, people hesitate before every tap. (Round 1: Scott, the real user.)
 17. **The Drawer listens.** Anything someone has written (a Log note, "What happened?", a correction) is used. The app never asks for, or contradicts, something it has already been told.
    *Why:* round 2: every persona lost trust when the next Step asked for the cost they'd just typed, or a Briefing said "measure first" after they'd measured.
+18. **Prefer the AWS way.** Don't recreate a feature AWS already provides. Use the managed service (Cognito for sign-in, SES for email, S3 for files, KMS for keys) before writing our own, and deviate only with a stated reason in an ADR.
+   *Why:* a managed feature is already built, secured and looked after; our own copy is more code to write, test and get wrong. (Scott, 2026-12-14, choosing Cognito's email code over a hand-built magic link.)

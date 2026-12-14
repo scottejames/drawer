@@ -53,9 +53,12 @@ This is under the £20 cap. **Caveat:** the Ask prompt grows with the Household.
 5. The builder's calls (finished Projects are kept out of Match by code, a strict number check, and a changed no-blame example) are listed in its report and kept.
 
 ## Questions for Scott
-- **S1:** In `listen-missed-no-blame`, is a "missed" note a Fact at all? Recommendation: no. "Missed" belongs in the Log and as an Event status, and the case should forbid a Fact.
-- **S2:** Stay on Opus 5.5 for all four jobs? Recommendation: yes for now. It fits the cap. Revisit when latency is measured.
-- **S3:** Go ahead with the AI design as tested (Match, Listen, Ask, Brief, with code doing the hiding and dates)? Recommendation: yes.
+- **S1:** In `listen-missed-no-blame`, is a "missed" note a Fact at all? **Scott, 14 Dec: no.** "Missed" belongs in the Log and as an Event status, and the case should forbid a Fact.
+- **S2:** Stay on Opus 5.5 for all four jobs? **Scott, 14 Dec: yes.** Revisit when latency is measured.
+- **S3:** Go ahead with the AI design as tested (Match, Listen, Ask, Brief, with code doing the hiding and dates)? **Scott, 14 Dec: yes, as the basis for stage 2.**
+
+## Follow-up after S1 (14 Dec)
+Listen can now suggest a status change for an Event (missed or cancelled) and never records one as a Fact. Events now show their [id] in the prompt; they were missing it, the same bug as the Thing ids. A new case the prompt doesn't hint at was added ("Garage rang, they've cancelled Thursday's slot"). A Listen re-run passed **13/13** for $0.14. Total spend is now **$1.73**. There are 35 tests and 44 cases.
 
 ## Next
 Keep `evals/` as the start of the regression set (E10). `spike/ai/` is throwaway: delete it once its prompts and graders have moved into the real code.

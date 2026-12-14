@@ -6,16 +6,17 @@ The prototype in `prototype/` is exempt; it's throwaway.
 
 ## 0. Stack (ADR 0002)
 - React 19 + TypeScript (strict) + Vite, installable as a web app.
-- AWS Amplify Gen2: Cognito (passwordless email sign-in), Data (AppSync + DynamoDB), Lambda functions, S3 for photos. Region eu-west-2.
+- AWS Amplify Gen2: Cognito (passwordless email one-time code, sent through SES), Data (AppSync + DynamoDB), Lambda functions, S3 for photos. Region eu-west-2.
 - Anthropic SDK, **server-side only** (in a Lambda).
 - Vitest + React Testing Library + Playwright. oxlint.
+- **Prefer the AWS way (P18).** Before adding a dependency or writing a feature ourselves, use the managed AWS service if one does the job (Cognito, SES, S3, KMS). A deviation needs a stated reason in an ADR.
 
 ## 1. Shape of the code
-- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy ("hidden from"), the Next Step, What fits now, Giving and Reopening Steps, Merge, Retiring a Thing, the AI cost cap. Tested exhaustively.
+- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy ("Only for"), the Next Step, What fits now, Giving and Reopening Steps, Merge, Retiring a Thing, the AI cost cap. Tested exhaustively.
 - **Edges are thin.** React components and Amplify handlers translate between the outside world and the domain core, and contain no business rules.
 - **Glossary words everywhere.** Types, functions, files and tests use the words in `GLOSSARY.md` (`Step`, not `Task`; `Member`, not `User`). A new concept gets a glossary entry first.
 - **Deep modules.** A small interface over a lot of behaviour. Don't split a module just to make files shorter.
-- **Server enforces privacy.** "Hidden from" is applied in the data access rules and the Lambda layer, never only by hiding things in the UI.
+- **Server enforces privacy.** "Only for" is applied in the data access rules and the Lambda layer, never only by hiding things in the UI.
 
 ## 2. General principles
 - **The smallest thing that solves the named problem.** No speculative options, no config nobody asked for, no abstraction for a second use that doesn't exist yet.
@@ -27,7 +28,7 @@ The prototype in `prototype/` is exempt; it's throwaway.
 ## 3. Slop rules
 Each one is checked by the slop-hunter agent. Breaking one needs a stated reason in the PR.
 1. Prototype code is never copied into the real app.
-2. Every new dependency has one line of justification in the PR description.
+2. Every new dependency has one line of justification in the PR description, including why the AWS service doesn't do it (P18).
 3. No `utils`, `helpers` or `common` dumping grounds. Code lives with the concept it serves.
 4. No comments that restate the code.
 5. No dead code, no commented-out code, and no `TODO` without a matching task.
@@ -71,7 +72,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - Every bug fix comes with a test that fails on the old code.
 - Prove each new test can fail.
 - **Domain core: ≥90% line and branch coverage.** No coverage target for the UI layers.
-- Playwright end-to-end tests cover the phone's five actions, plus privacy (a hidden thing never reaches the hidden-from Member).
+- Playwright end-to-end tests cover the phone's five actions, plus privacy (a private item never reaches a Member it isn't Only for, including one who joined later).
 
 ## 8. Errors and security
 - A user-initiated action that fails shows a plain-language error. Never only a console log.
