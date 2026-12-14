@@ -1,0 +1,104 @@
+# Engineering guidelines
+
+Rules for writing Drawer's production code (stage 2 onwards). These are rules to follow, not a history. Adapted from the `CODING_GUIDELINES.md` of an earlier project of Scott's on the same stack. When a real bug or review finding shows a missing rule, add it here in the same change.
+
+The prototype in `prototype/` is exempt; it's throwaway.
+
+## 0. Stack (ADR 0002)
+- React 19 + TypeScript (strict) + Vite, installable as a web app.
+- AWS Amplify Gen2: Cognito (passwordless email sign-in), Data (AppSync + DynamoDB), Lambda functions, S3 for photos. Region eu-west-2.
+- Anthropic SDK, **server-side only** (in a Lambda).
+- Vitest + React Testing Library + Playwright. oxlint.
+
+## 1. Shape of the code
+- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy ("hidden from"), the Next Step, What fits now, Giving and Reopening Steps, Merge, Retiring a Thing, the AI cost cap. Tested exhaustively.
+- **Edges are thin.** React components and Amplify handlers translate between the outside world and the domain core, and contain no business rules.
+- **Glossary words everywhere.** Types, functions, files and tests use the words in `GLOSSARY.md` (`Step`, not `Task`; `Member`, not `User`). A new concept gets a glossary entry first.
+- **Deep modules.** A small interface over a lot of behaviour. Don't split a module just to make files shorter.
+- **Server enforces privacy.** "Hidden from" is applied in the data access rules and the Lambda layer, never only by hiding things in the UI.
+
+## 2. General principles
+- **The smallest thing that solves the named problem.** No speculative options, no config nobody asked for, no abstraction for a second use that doesn't exist yet.
+- **Write for the next reader.** Readable top to bottom without a debugger.
+- **Comments explain why, never what.**
+- **DRY is about knowledge, not text.** Code that looks alike but changes for different reasons stays separate.
+- **SOLID, adapted to functions and modules:** one reason to change; extend rather than edit call sites; implementations of a shape must be swappable; depend on the narrowest shape; components depend on hooks, not on `fetch` or the Amplify client.
+
+## 3. Slop rules
+Each one is checked by the slop-hunter agent. Breaking one needs a stated reason in the PR.
+1. Prototype code is never copied into the real app.
+2. Every new dependency has one line of justification in the PR description.
+3. No `utils`, `helpers` or `common` dumping grounds. Code lives with the concept it serves.
+4. No comments that restate the code.
+5. No dead code, no commented-out code, and no `TODO` without a matching task.
+6. No abstraction until there's a second real use.
+7. No defensive checks inside trusted code. Validate at the boundary (handler input, AI output, storage reads), and trust typed internal calls.
+8. No test that can't fail. Break the code, watch the test go red, then restore it.
+9. Glossary words for every name.
+10. No AI where software would do (principle 14). Dates, ordering, permissions and money are plain code.
+11. No silently swallowed errors: an empty `catch {}` needs a comment saying why.
+12. No `any`, no non-null `!` without a reason, and no relaxing tsconfig to get rid of an error.
+
+## 4. React and TypeScript
+- Strict mode, always (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`).
+- Function components and hooks only.
+- Optimistic local update, then reconcile with the server, for writes.
+- Guard double-submission with a `useRef` set on the first line of the handler.
+- Correct ARIA roles. Query in tests by role and label.
+- A context does one job, and its hook throws outside its provider.
+
+## 5. Amplify Gen2
+- Deny by default: every model declares its own `.authorization(...)`.
+- Set `authMode` explicitly on owner- or group-scoped client calls.
+- Amplify operations **resolve** with `{ data: null, errors }` on server errors. Every save goes through one save-watcher that surfaces failures. Test mocks use that shape.
+- Client-generated ids (`crypto.randomUUID()`) on create, for optimistic updates and idempotent retries.
+- Plain string fields over GraphQL enums for values that may change.
+- Secrets only as Amplify secrets, injected into Lambdas. Nothing secret in `import.meta.env`.
+
+## 6. AI
+- All AI calls go through **one interface** in the domain core, which the Lambda implements. Tests use a fake.
+- AI output is untrusted input: parse and validate it, and render it as plain text.
+- AI only ever creates **Suggestions**. Nothing it returns becomes a Fact without a Member accepting it.
+- Every call logs its token cost. The cost cap is enforced in code before the call.
+- The **eval set** (`evals/`, about 30 cases) is run whenever a prompt changes, not in CI.
+- The app must pass its end-to-end tests with the AI switched off.
+
+## 7. Testing
+- Test-first: red, green, refactor.
+- Test behaviour, not implementation (query by role, label or visible text).
+- Use real providers; mock only the network and auth edges.
+- A race guard gets a test that reproduces the race.
+- Every bug fix comes with a test that fails on the old code.
+- Prove each new test can fail.
+- **Domain core: ≥90% line and branch coverage.** No coverage target for the UI layers.
+- Playwright end-to-end tests cover the phone's five actions, plus privacy (a hidden thing never reaches the hidden-from Member).
+
+## 8. Errors and security
+- A user-initiated action that fails shows a plain-language error. Never only a console log.
+- A screen never says "nothing here" before its data has loaded.
+- No `dangerouslySetInnerHTML`.
+- Treat AI output, storage, URL params and uploads as untrusted.
+- **The repo is public:** no secrets, no real personal data, and no real family details in code, fixtures or docs.
+
+## 9. Pull requests and CI
+- **One vertical slice per PR, at most about 400 changed lines excluding tests.** Bigger means split.
+- CI (GitHub Actions) blocks a merge unless all of these pass:
+  - oxlint
+  - strict typecheck
+  - unit tests with domain-core coverage ≥90%
+  - Playwright end-to-end tests
+  - initial JS bundle ≤200 KB gzipped
+- main is protected: PRs only, CI green, signed commits. **Only Scott merges.**
+
+## 10. Agent rules
+The order for every PR:
+1. **builder** writes it test-first.
+2. **reviewer** (read-only) checks it against the spec, this doc and the glossary.
+3. **slop-hunter** (read-only) proposes cuts against §3.
+4. builder fixes the findings.
+5. **Scott** reads the tests and interfaces, then merges.
+
+- No agent merges, pushes to main, deploys or touches AWS without Scott's explicit OK in that round.
+- Agents copy the patterns of **slice 1**, which Scott pairs on. If a pattern seems wrong, raise it; don't quietly invent a variation.
+- Every round report and PR description includes a **"calls I made without you"** section.
+- Simulated users test at the end of each stage, against the deployed sandbox.

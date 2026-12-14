@@ -1,0 +1,38 @@
+# Design principles
+
+Living list: add, sharpen or drop principles as we learn. Each one has a short reason.
+
+1. **Next thing, not the whole thing.** Show the smallest useful next action, with everything needed to do it already there.
+   *Why:* looking at the whole job is what causes overwhelm.
+2. **Everything to hand.** Each Step comes with its Briefing, so you never have to go somewhere else (the log book, a website, an old email) to do it.
+   *Why:* hunting for the phone number is the friction that stops the call.
+3. **Every element earns its place.** Nothing appears on screen, and no field exists, without a clear reason tied to what the person is trying to get done right now. Default to hidden.
+   *Why:* too many fields make an ADHD brain shut down.
+4. **Structure serves the idea, never grit.** Capture is one sentence. Structure is added lightly, mostly by the AI, and never demanded up front.
+   *Why:* friction at capture means ideas never get written down.
+5. **Information, not stimulation.** No default due dates, no streaks, no nagging. Dates exist only where the real world has them (appointments, deadlines).
+   *Why:* dates and alerts are a stick to beat ADHD with.
+6. **AI suggests, people decide.** The AI can add Suggestions anywhere, but only a Member turns a Suggestion into fact. When the Drawer doesn't know, it says "not in the Drawer yet" rather than guess.
+   *Why:* the Drawer is only useful if it can be trusted.
+7. **Evidence before big decisions.** Settle big design choices by prototyping and feedback (including the simulated users), not by debate.
+   *Why:* we can't predict what will feel right; trying is cheaper than arguing.
+8. **Build only what has proved it's needed.** Promising extensions go on the Later list until there's evidence for them.
+   *Why:* every feature adds friction and upkeep.
+9. **Memory looks after itself.** Long-term memory (Things and Facts) builds up from Projects without people curating it, but bad or stale data is easy to correct or retire.
+   *Why:* nobody will maintain a database by hand.
+10. **Anyone can pick up the next Step.** By default whoever has the time and the spoons does it; assigning is optional.
+   *Why:* collaboration means one person can do the prep while another does the hard bit.
+11. **Phone is lean, desk is deep.** The phone is for capture and doing the next thing on the go; reorganising (merge, plans, cleanup) lives on desktop.
+
+12. **The human judges what's sensitive; the system protects all of it.** No content policing, but all data is encrypted at rest.
+
+13. **Done is done.** Finishing a Step is one tap with no follow-up questions. An optional "what happened?" line sits on the same screen for anyone who has something to record; ignoring it costs nothing.
+   *Why:* a prompt after every action is grit, but round 1 showed key information (appointment times, figures) was lost when there was nowhere to put it. Scott changed his Q15 answer on that evidence (2026-12-14).
+14. **AI for what it's good at, software for everything else.** AI turns messy words and photos into structure, does research and answers questions. Lists, links, dates, permissions and search are plain code. The app must work fully, just with less help, when the AI is off or capped.
+   *Why:* it's tempting to use AI as a crutch for weak design, and anything that has to be exactly right (dates, who can see what) should be deterministic.
+15. **No blame in the Drawer.** Record what happened, never who failed ("appointment missed, needs rebooking", not "Sam missed it").
+   *Why:* the Drawer is shared and lasts for years; anything that reads as a telling-off makes people avoid it. (Round 1: simulated users Sam and Izzy.)
+16. **Every action can be taken back.** Anything done by mistake (Done, dismiss, accept) can be undone later, not just in a few-second toast.
+   *Why:* if mistakes are permanent, people hesitate before every tap. (Round 1: Scott, the real user.)
+17. **The Drawer listens.** Anything someone has written (a Log note, "What happened?", a correction) is used. The app never asks for, or contradicts, something it has already been told.
+   *Why:* round 2: every persona lost trust when the next Step asked for the cost they'd just typed, or a Briefing said "measure first" after they'd measured.

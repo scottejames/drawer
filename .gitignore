@@ -1,0 +1,4 @@
+node_modules/
+.sim-output/
+*.log
+.env

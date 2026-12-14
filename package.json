@@ -1,0 +1,22 @@
+{
+  "name": "drawer",
+  "version": "1.0.0",
+  "description": "Drawer: a shared family memory that shows the next small step, with everything needed to do it.",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@types/node": "^26.6.12",
+    "playwright": "^1.57.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  },
+  "private": true
+}
