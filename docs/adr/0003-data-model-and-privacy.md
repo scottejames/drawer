@@ -321,9 +321,9 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
     1. hashes the token and reads `INVITE#{tokenHash}`;
     2. checks it exists, `expiresAt` is in the future (TTL deletes lazily, so this is checked, not assumed), and its `email` equals the signed-in person's verified Cognito email;
     3. takes the Circle from the invite's `circleId`, never from the request;
-    4. checks the name is free in that Circle (a quick read, for a friendly message; the transaction is what enforces it);
+    4. checks the name is free in that Circle (a quick read; the transaction is what enforces it). "That name's taken, pick another" is the one specific answer, and it can only be reached after steps 1 and 2 pass, so only the invited person, signed in with the invited email, ever sees it;
     5. writes in one transaction: delete the invite (condition: it still exists **and** `expiresAt` is after the handler's current time, so an invite can't be used in the moment it expires), create the `NAME#{name}` item (condition: `attribute_not_exists`, so two people joining at once can't take the same name), create the Person and `COGNITO#{sub}` if this person has none (condition: `attribute_not_exists`), the `MEMBER#` and `PERSON#` items (condition: not already a Member), and the activity record.
-  - **Every failure looks the same:** a missing, expired, used or other person's invite all give "This invite doesn't work. Ask for a new one." Nothing says which, so an invite link reveals nothing about the Circle.
+  - **Every invite failure looks the same:** a missing, expired, used or other person's invite all give "This invite doesn't work. Ask for a new one." Nothing says which, so an invite link reveals nothing about the Circle.
   - Every other read and command goes through the membership check as normal, including for someone who has just joined.
 - **Reads:** `projects`, `ideas`, `project`, `thing` and `ask`. Each returns a view already filtered and shaped for its screen. *(The `since` read went with since-lines, ADR 0006 D8.)*
 - **Ask:** AppSync times out at about 30 s. Plain search (St2) fits easily. If AI Ask (St3) doesn't, `ask` starts a job and the client fetches the answer with a second query when it's ready (no subscriptions). Decide in St3 from measurements.
