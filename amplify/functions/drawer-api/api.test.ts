@@ -232,6 +232,19 @@ describe("the act mutation", () => {
     expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now)).toEqual(notFound);
     expect(hidden.reads).toEqual(missing.reads);
   });
+
+  test("a command under another Member's recent activity id does the same reads as under an unused id", async () => {
+    const samsIdea = ideaBy(sam, 1, "deleted");
+    const samsDelete = { ...deleteOf(samsIdea, "unsorted", 10), id: commandId(10) };
+    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
+    const josDelete = (id: typeof samsDelete.id) => ({ type: "deleteIdea", id, circleId: home.id, ideaId: samsIdea.id });
+    const reused = fakeRepository(people, [snapshot]);
+    const unused = fakeRepository(people, [snapshot]);
+
+    expect(await answer(request("act", "sub-jo", { command: josDelete(samsDelete.id) }), reused, now)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: josDelete(commandId(99)) }), unused, now)).toEqual(notFound);
+    expect(reused.reads).toEqual(unused.reads);
+  });
 });
 
 describe("who is calling", () => {

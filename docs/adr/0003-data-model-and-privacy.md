@@ -285,7 +285,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - **No reference crosses a Circle.** Every id a record points at is in the same partition. A Circle's AI prompts and stored Suggestions use only that Circle's data.
   - **The creator is always in `sharedWith`.** Making something private adds them; any change that would drop them (an edit or a Combine) is refused.
   - A Member who can't see something can't change it.
-  - **"Not found" looks the same for private and missing items**: same error, same timing path, for every query and command.
+  - **"Not found" looks the same for private and missing items**: same error, same timing path, for every query and command. *One known exception, for an activity id reused as a command id within its 10 minutes: §4.3, "Order of checks".*
   - A Member outside the audience gets no badge, count or gap that shows something is missing.
 - **Choosing the audience** (Scott, 15 Dec, after round 10):
   - "Who can see this?" offers **Just me**, **Everyone**, or chosen people. *Just me* is `sharedWith = [creator]`; tapping it clears the others. Tapping a person starts a list of you plus them.
@@ -330,7 +330,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - **Writes:**
   - `act` takes one domain command (`{ id, type, … }`), validated at the boundary. The domain core decides whether it's allowed and returns the changes plus the activity record.
   - The handler writes it all in one `TransactWriteItems`. Each change carries a **DynamoDB condition that the fields it changes still equal `before`**, so two Members editing at once can't overwrite each other. This replaces `version`.
-  - **Order of checks** for `act` (joining has its own, above): (1) the membership check; (2) if `ACT#{id}` already exists and is the same caller's same command, it gets the same result (a safe retry); (3) the clock check (a command id more than 10 minutes from server time is refused, ADR 0006 D8); (4) the domain core decides. Any other command under a used id gets what an unused id would get, except "invalid" where that would be accepted, so the answer can't reveal someone else's activity (refined 15 Dec, after the PR #5 review). Creates are written with `attribute_not_exists(PK)`. The command id is the activity id (§6).
+  - **Order of checks** for `act` (joining has its own, above): (1) the membership check; (2) if `ACT#{id}` already exists and is the same caller's same command, it gets the same result (a safe retry); (3) the clock check (a command id more than 10 minutes from server time is refused, ADR 0006 D8); (4) the domain core decides. Any other command under a used id gets what an unused id would get, except "invalid" where that would be accepted. That leaves one case where a used id and an unused one answer differently: a recent id with a command that would be accepted. It isn't usable, as ids carry 74 random bits, are never shown to another Member, and the case works only within the 10-minute window (proposed 15 Dec after the PR #5 review, awaiting Scott; `src/domain/README.md` decision 16). Creates are written with `attribute_not_exists(PK)`. The command id is the activity id (§6).
   - *Trade-off:* one JSON command mutation loses per-operation GraphQL typing; the client shares the TypeScript command types from `src/domain/` instead (question 13).
 - **Photos:**
   - Upload is a **pre-signed POST** to `c/{circleId}/incoming/{id}` with a size limit (for example 10 MB) and image content types only.

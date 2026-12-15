@@ -46,7 +46,8 @@ export interface Accepted {
 /**
  * - `notFound`: not a Member, no such record, or one you can't see. All look the same.
  * - `changedSince`: the record has changed since; nothing is overwritten.
- * - `invalid`: the command breaks a rule (blank or over-long words, a clock far off, Undo of a capture).
+ * - `invalid`: the command breaks a rule (blank or over-long words, a clock far off, Undo of a capture,
+ *   or a command the rules would accept under an id that's already used).
  */
 export type Reason = "notFound" | "changedSince" | "invalid";
 
@@ -73,9 +74,11 @@ export function decide(command: Command, actor: PersonId, snapshot: CircleSnapsh
   if (!(Math.abs(timeOf(command.id) - Date.parse(now)) <= clockWindowMs)) return refused("invalid");
 
   const decision = decideByRules(command, { id: command.id, circleId: snapshot.circle.id, by: actor, at: now }, snapshot);
-  // Any other use of a used id gets the answer an unused id would, so it can't reveal that someone
-  // else's activity exists. Only "accepted" can't be given, as an id can't be written twice: a
-  // different command under a used id is a client bug, and refusing it means its words aren't lost silently.
+  // Any other use of a used id gets the answer an unused id would, except where that is "accepted":
+  // an id can't be written twice, and refusing means words aren't lost silently. So one case still
+  // tells a used id from an unused one: a recent id with a command the rules would accept. It isn't
+  // usable: ids carry 74 random bits, no Member is shown another's, and it works only within the
+  // clock window (decision 16, proposed).
   return done !== undefined && decision.outcome === "accepted" ? refused("invalid") : decision;
 }
 

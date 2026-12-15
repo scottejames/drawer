@@ -1,5 +1,6 @@
 // Test data only: an in-memory Repository with the same write conditions as the table.
-// The membership condition is tested on the real transaction in table.test.ts.
+// No test here exercises the membership condition (stillMember); it is tested on the real
+// transaction in table.test.ts.
 import type { Accepted, Activity, CircleId, CircleSnapshot, Idea, PersonId } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
