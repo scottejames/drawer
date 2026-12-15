@@ -1,0 +1,293 @@
+import { describe, expect, test, vi } from "vitest";
+import { decide, type Accepted, type CircleId, type Command, type Decision } from "../../../src/domain";
+import {
+  captureOf,
+  commandId,
+  deleteOf,
+  home,
+  homeWith,
+  ideaBy,
+  ideaId,
+  izzy,
+  jo,
+  kit,
+  now,
+  sam,
+  uuidv7At,
+} from "../../../src/domain/fixtures";
+import { answer } from "./api";
+import { fakeRepository } from "./fake-repository";
+
+const people = { "sub-sam": sam.personId, "sub-jo": jo.personId, "sub-izzy": izzy.personId, "sub-kit": kit };
+const notFound = { outcome: "refused", reason: "notFound" };
+const elsewhere = uuidv7At<CircleId>(Date.UTC(2026, 0, 3), 0);
+
+/** An AppSync Lambda payload, as Amplify's generated resolver sends it. */
+function request(fieldName: string, sub: string | undefined, args: Record<string, unknown> = {}) {
+  return { typeName: "Query", fieldName, arguments: args, identity: sub === undefined ? {} : { sub } };
+}
+
+const capture = (n: number, text: string, id = commandId(n)): Command => ({
+  type: "captureIdea",
+  id,
+  circleId: home.id,
+  ideaId: ideaId(n),
+  text,
+});
+
+describe("the ideas query", () => {
+  const samsOlder = ideaBy(sam, 1);
+  const samsNewer = ideaBy(sam, 2, "deleted");
+  const josIdea = ideaBy(jo, 3);
+  const repository = () => fakeRepository(people, [homeWith({ ideas: [samsOlder, josIdea, samsNewer] })]);
+
+  test("returns only the caller's own Ideas, in every state, newest first", async () => {
+    expect(await answer(request("ideas", "sub-sam", { circleId: home.id }), repository(), now)).toEqual({
+      outcome: "found",
+      ideas: [samsNewer, samsOlder],
+    });
+  });
+
+  test("never returns another Member's Idea", async () => {
+    expect(await answer(request("ideas", "sub-jo", { circleId: home.id }), repository(), now)).toEqual({
+      outcome: "found",
+      ideas: [josIdea],
+    });
+  });
+
+  test.each([
+    ["Kit, who was never a Member", "sub-kit", home.id],
+    ["Izzy, who has left", "sub-izzy", home.id],
+    ["someone signed in with no Person yet", "sub-nobody", home.id],
+    ["a Circle that doesn't exist", "sub-sam", elsewhere],
+    ["a Circle id that isn't an id", "sub-sam", "C#home"],
+  ])("%s gets the same notFound", async (_who, sub, circleId) => {
+    expect(await answer(request("ideas", sub, { circleId }), repository(), now)).toEqual(notFound);
+  });
+});
+
+describe("the circles query", () => {
+  const repository = () => fakeRepository(people, [homeWith()]);
+
+  test("lists the Circles the caller is a current Member of", async () => {
+    expect(await answer(request("circles", "sub-sam"), repository(), now)).toEqual([home]);
+  });
+
+  test.each([
+    ["Izzy, who has left", "sub-izzy"],
+    ["Kit, who was never a Member, so the app says to ask for an invite", "sub-kit"],
+    ["someone signed in with no Person yet", "sub-nobody"],
+  ])("is empty for %s", async (_who, sub) => {
+    expect(await answer(request("circles", sub), repository(), now)).toEqual([]);
+  });
+});
+
+describe("the act mutation", () => {
+  test("a capture writes the Idea and its activity, and the author then sees it", async () => {
+    const repository = fakeRepository(people, [homeWith()]);
+    const command = capture(1, " Fix the gate ");
+
+    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(repository.stored(home.id)).toEqual(
+      homeWith({
+        ideas: [{ ...ideaBy(sam, 1), createdAt: now, text: " Fix the gate " }],
+        activity: [{ id: command.id, circleId: home.id, by: sam.personId, at: now, verb: "idea.captured", ideaId: ideaId(1), after: { state: "unsorted" } }],
+      }),
+    );
+  });
+
+  test("Delete, then Undo, restores the Idea", async () => {
+    const idea = ideaBy(sam, 1);
+    const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
+    const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+    const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deletion.id };
+
+    expect(await answer(request("act", "sub-sam", { command: deletion }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted" }]);
+    expect(await answer(request("act", "sub-sam", { command: undo }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(repository.stored(home.id).ideas).toEqual([idea]);
+  });
+
+  test("a command sent as a JSON string is read too", async () => {
+    const repository = fakeRepository(people, [homeWith()]);
+    const command = JSON.stringify(capture(1, "Fix the gate"));
+    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+  });
+
+  test.each<[string, unknown]>([
+    ["no command", undefined],
+    ["an unknown type", { ...capture(1, "Fix the gate"), type: "promoteIdea" }],
+    ["blank words", capture(1, "  ")],
+  ])("%s is invalid and writes nothing", async (_what, command) => {
+    const repository = fakeRepository(people, [homeWith()]);
+    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({
+      outcome: "refused",
+      reason: "invalid",
+    });
+    expect(repository.writes).toBe(0);
+  });
+
+  describe("another Member's Idea looks exactly like a missing one", () => {
+    const samsIdea = ideaBy(sam, 1);
+    const samsDelete = deleteOf({ ...samsIdea, state: "deleted" }, "unsorted", 10);
+    const repository = () =>
+      fakeRepository(people, [homeWith({ ideas: [{ ...samsIdea, state: "deleted" }], activity: [samsDelete] })]);
+
+    test.each([
+      ["deleting Sam's Idea", { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: samsIdea.id }],
+      ["deleting an Idea that doesn't exist", { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: ideaId(99) }],
+      ["taking back Sam's Delete", { type: "takeBack", id: commandId(5), circleId: home.id, activityId: samsDelete.id }],
+      ["taking back an activity that doesn't exist", { type: "takeBack", id: commandId(5), circleId: home.id, activityId: commandId(99) }],
+      ["capturing into a Circle that doesn't exist", { ...capture(2, "Fix the gate"), circleId: elsewhere }],
+    ])("Jo %s: notFound, and nothing is written", async (_what, command) => {
+      const fake = repository();
+      expect(await answer(request("act", "sub-jo", { command }), fake, now)).toEqual(notFound);
+      expect(fake.writes).toBe(0);
+    });
+
+    test("Izzy, who has left, can't delete even her own Idea", async () => {
+      const izzysIdea = ideaBy(izzy, 2);
+      const fake = fakeRepository(people, [homeWith({ ideas: [izzysIdea] })]);
+      const command = { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: izzysIdea.id };
+      expect(await answer(request("act", "sub-izzy", { command }), fake, now)).toEqual(notFound);
+    });
+  });
+
+  describe("a retry (the same command sent again)", () => {
+    test("is accepted and writes nothing new", async () => {
+      const repository = fakeRepository(people, [homeWith()]);
+      const command = capture(1, "Fix the gate");
+
+      await answer(request("act", "sub-sam", { command }), repository, now);
+      expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+      expect(repository.writes).toBe(1);
+      expect(repository.stored(home.id).activity).toHaveLength(1);
+    });
+
+    test("that raced its first attempt: the write fails its condition, the reload finds the first, and it's accepted", async () => {
+      const repository = fakeRepository(people, [homeWith()]);
+      const command = capture(1, "Fix the gate");
+      // The first attempt lands after this one has loaded, so this one's write finds ACT# taken.
+      repository.beforeNextWrite = () => repository.land(accepted(decide(command, sam.personId, homeWith(), now)));
+
+      expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+      expect(repository.writes).toBe(1);
+      expect(repository.stored(home.id).activity).toHaveLength(1);
+    });
+  });
+
+  test("a real change by someone else in between: the condition fails, the reload decides changedSince, nothing is overwritten", async () => {
+    const idea = ideaBy(sam, 1);
+    const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
+    const fromPhone = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id } as const;
+    const fromDesk = { ...fromPhone, id: commandId(3) };
+    // The phone's Delete lands after the desk's has loaded the Idea, still unsorted.
+    repository.beforeNextWrite = () =>
+      repository.land(accepted(decide(fromPhone, sam.personId, homeWith({ ideas: [idea] }), now)));
+
+    expect(await answer(request("act", "sub-sam", { command: fromDesk }), repository, now)).toEqual({
+      outcome: "refused",
+      reason: "changedSince",
+    });
+    expect(repository.stored(home.id).activity.map((activity) => activity.id)).toEqual([fromPhone.id]);
+  });
+
+  test("keeps failing its condition: gives up after three attempts with changedSince", async () => {
+    const repository = fakeRepository(people, [homeWith()]);
+    repository.write = async () => {
+      repository.writes += 1;
+      return "conflict";
+    };
+    expect(await answer(request("act", "sub-sam", { command: capture(1, "Fix the gate") }), repository, now)).toEqual({
+      outcome: "refused",
+      reason: "changedSince",
+    });
+    expect(repository.writes).toBe(3);
+  });
+});
+
+describe("who is calling", () => {
+  const idea = ideaBy(sam, 1);
+  const repository = () => fakeRepository(people, [homeWith({ ideas: [idea], activity: [captureOf(idea, 10)] })]);
+  // Both kinds of caller can choose names, so each here is named as Sam's sub, to catch a handler reading them.
+  const iamCaller = {
+    accountId: "123456789012",
+    userArn: "arn:aws:iam::123456789012:user/sub-sam",
+    username: "sub-sam",
+    sourceIp: ["203.0.113.7"],
+    cognitoIdentityPoolId: null,
+    cognitoIdentityId: null,
+    cognitoIdentityAuthType: null,
+    cognitoIdentityAuthProvider: null,
+  };
+  const identityPoolCaller = {
+    ...iamCaller,
+    userArn: "arn:aws:sts::123456789012:assumed-role/authenticatedUserRole/CognitoIdentityCredentials",
+    cognitoIdentityPoolId: "eu-west-2:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    cognitoIdentityId: "sub-sam",
+    cognitoIdentityAuthType: "authenticated",
+  };
+
+  test.each([
+    ["an IAM caller", iamCaller],
+    ["an identity-pool caller", identityPoolCaller],
+  ])("%s, with no user-pool sub, is nobody and changes nothing", async (_who, identity) => {
+    const fake = repository();
+    const as = (fieldName: string, args: Record<string, unknown> = {}) => ({ fieldName, arguments: args, identity });
+    expect(await answer(as("ideas", { circleId: home.id }), fake, now)).toEqual(notFound);
+    expect(await answer(as("circles"), fake, now)).toEqual([]);
+    const command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+    expect(await answer(as("act", { command }), fake, now)).toEqual(notFound);
+    expect(fake.writes).toBe(0);
+    expect(fake.contentReads).toBe(0);
+  });
+});
+
+describe("membership is checked before any of the Circle's content is read", () => {
+  const samsIdea = ideaBy(sam, 1);
+  const samsCapture = captureOf(samsIdea, 10);
+  const repository = () => fakeRepository(people, [homeWith({ ideas: [samsIdea], activity: [samsCapture] })]);
+  const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: samsIdea.id };
+  const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: samsCapture.id };
+
+  test.each([
+    ["Izzy, who has left", "sub-izzy", home.id],
+    ["Kit, who was never a Member", "sub-kit", home.id],
+    ["a Circle that doesn't exist", "sub-sam", elsewhere],
+  ])("%s: Ideas, Delete and Undo answer notFound without reading any Idea or activity", async (_who, sub, circleId) => {
+    const fake = repository();
+    expect(await answer(request("ideas", sub, { circleId }), fake, now)).toEqual(notFound);
+    expect(await answer(request("act", sub, { command: { ...deletion, circleId } }), fake, now)).toEqual(notFound);
+    expect(await answer(request("act", sub, { command: { ...undo, circleId } }), fake, now)).toEqual(notFound);
+    expect(fake.contentReads).toBe(0);
+  });
+});
+
+describe("when something goes wrong", () => {
+  const generic = "Something went wrong. Try again.";
+
+  test("the caller gets one plain message, never the detail, which goes to the log", async () => {
+    const fake = fakeRepository(people, [homeWith()]);
+    fake.ideas = async () => {
+      throw new Error(`Stored IDEA#${ideaId(1)} has no readable text in arn:aws:dynamodb:eu-west-2:123456789012:table/T`);
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failed = answer(request("ideas", "sub-sam", { circleId: home.id }), fake, now);
+    await expect(failed).rejects.toThrow(generic);
+    await expect(failed).rejects.not.toThrow(/IDEA#|arn:/);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("no readable text") }));
+    log.mockRestore();
+  });
+
+  test("an operation the schema doesn't have gets the same plain message", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(answer(request("projects", "sub-sam"), fakeRepository(people, [homeWith()]), now)).rejects.toThrow(generic);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: "No operation projects" }));
+    log.mockRestore();
+  });
+});
+
+function accepted(decision: Decision): Accepted {
+  if (decision.outcome !== "accepted") throw new Error("The racing command should have been accepted");
+  return decision;
+}

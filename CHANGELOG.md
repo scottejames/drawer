@@ -2,6 +2,15 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: the drawer-api handler (15 Dec 2026)
+The server side of Ideas, in `amplify/functions/drawer-api/`. Tested against an in-memory store; nothing deployed.
+- **Reads:** `ideas` returns only your own Ideas, newest first; `circles` lists the Circles you're a current Member of (empty means "Ask someone for an invite"). Someone who isn't a Member, a Circle that doesn't exist and a malformed id all get the same "not found".
+- **Writes:** `act` reads the command at the boundary, loads only what it names, asks the core rules, and writes the changes and the activity in one transaction, each with its condition. If a condition fails it reloads and decides again, so a retry that raced its first attempt is answered as done, and a real change by someone else is "changed since".
+- **Who is calling:** only a signed-in person (a Cognito user-pool `sub`) is anyone; IAM and identity-pool callers are nobody. Membership is checked before any of a Circle's Ideas or activity is read. `joinCircle` has no handler until invites (PR 5).
+- **Errors:** a caller only ever sees the refusals above or "Something went wrong. Try again."; the detail goes to the log, never to the caller.
+- **Storage reads are checked:** a stored record that doesn't read as one fails the request instead of being trusted.
+- New dev dependencies: the AWS SDK's DynamoDB client and document client, for the table.
+
 ## Slice 1: core rules (15 Dec 2026)
 The pure domain core for Ideas, in `src/domain/` ([README](src/domain/README.md), with Scott's 15 accepted decisions).
 - **Ideas:** capture one (words kept as typed; blank or over 1,000 characters is refused), delete it, and take the Delete back, which restores the state it had before (Later stays Later). There is no Undo of a capture.

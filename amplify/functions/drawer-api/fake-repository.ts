@@ -1,0 +1,74 @@
+// Test data only: an in-memory Repository with the same write conditions as the table.
+import type { Accepted, Activity, CircleId, CircleSnapshot, Idea, PersonId } from "../../../src/domain";
+import type { Repository, Written } from "./api";
+
+export interface FakeRepository extends Repository {
+  /** What is stored now in this Circle. */
+  stored(circleId: CircleId): CircleSnapshot;
+  /** How many transactions were attempted, including ones that failed a condition. */
+  writes: number;
+  /** How many times a Circle's Ideas or activity were read. */
+  contentReads: number;
+  /** Runs once, just before the next write: another request landing between our load and our write. */
+  beforeNextWrite?: () => void;
+  /** Writes another request's transaction straight away. */
+  land(accepted: Accepted): void;
+}
+
+type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[] };
+
+export function fakeRepository(people: Record<string, PersonId>, circles: CircleSnapshot[]): FakeRepository {
+  const store = new Map(circles.map((snapshot) => [snapshot.circle.id, structuredClone(snapshot) as Stored]));
+  const storedIn = (circleId: CircleId): Stored => {
+    const stored = store.get(circleId);
+    if (stored === undefined) throw new Error("No such Circle in the fake repository");
+    return stored;
+  };
+
+  const fake: FakeRepository = {
+    writes: 0,
+    contentReads: 0,
+    stored: (circleId) => structuredClone(storedIn(circleId)),
+    land: (accepted) => {
+      applied(storedIn(accepted.activity.circleId), accepted);
+    },
+    personFor: async (sub) => people[sub],
+    circlesOf: async (person) =>
+      [...store.values()].filter((s) => s.members.some((m) => m.personId === person)).map((s) => s.circle.id),
+    circle: async (circleId) => {
+      const stored = store.get(circleId);
+      return stored && structuredClone({ circle: stored.circle, members: stored.members });
+    },
+    ideas: async (circleId, ids) => {
+      fake.contentReads += 1;
+      return structuredClone((store.get(circleId)?.ideas ?? []).filter((idea) => ids === "all" || ids.includes(idea.id)));
+    },
+    activity: async (circleId, ids) => {
+      fake.contentReads += 1;
+      return structuredClone((store.get(circleId)?.activity ?? []).filter((activity) => ids.includes(activity.id)));
+    },
+    write: async (accepted) => {
+      fake.writes += 1;
+      const racing = fake.beforeNextWrite;
+      fake.beforeNextWrite = undefined;
+      racing?.();
+      return applied(storedIn(accepted.activity.circleId), accepted);
+    },
+  };
+  return fake;
+}
+
+/** Applies every change and the activity, or nothing if any condition fails, as one transaction does. */
+function applied({ ideas, activity }: Stored, accepted: Accepted): Written {
+  const ideaWith = (id: Idea["id"]) => ideas.find((idea) => idea.id === id);
+  const holds = accepted.changes.every((change) =>
+    change.kind === "createIdea" ? ideaWith(change.idea.id) === undefined : ideaWith(change.ideaId)?.state === change.before.state,
+  );
+  if (!holds || activity.some((done) => done.id === accepted.activity.id)) return "conflict";
+  for (const change of accepted.changes) {
+    if (change.kind === "createIdea") ideas.push(structuredClone(change.idea));
+    else Object.assign(ideaWith(change.ideaId) ?? {}, change.after);
+  }
+  activity.push(structuredClone(accepted.activity));
+  return "written";
+}

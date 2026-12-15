@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.domain.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.domain.json && tsc -p tsconfig.node.json && tsc -p tsconfig.amplify.json",
     "test": "vitest run --coverage",
     "e2e": "playwright test",
     "bundle": "vite build && node scripts/check-bundle-size.ts",
@@ -20,6 +20,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1190.0",
+    "@aws-sdk/lib-dynamodb": "^3.1190.0",
     "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

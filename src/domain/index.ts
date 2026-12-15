@@ -1,5 +1,8 @@
 // The pure core: every rule that must be exactly right lives here (ENGINEERING §1).
 // No React or AWS imports, so it can be tested exhaustively on its own.
-// Exports grow with what the handler and the app import (PR 3 onwards).
-export { decide, type Command, type Decision } from "./decide";
-export { visibleIdeas, type IdeasView } from "./visibility";
+// Exports grow with what the handler and the app import.
+export { decide, type Accepted, type Change, type Command, type Decision, type Reason } from "./decide";
+export { idFrom, serverTime, type ActivityId, type CircleId, type IdeaId, type PersonId, type ServerTime } from "./ids";
+export { ideaStates, verbs } from "./records";
+export type { Activity, Circle, CircleSnapshot, Idea, IdeaFields, IdeaState, Member, Verb } from "./records";
+export { isCurrentMember, visibleIdeas, type IdeasView } from "./visibility";

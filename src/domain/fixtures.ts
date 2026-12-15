@@ -1,5 +1,5 @@
 // Test data only: the fictional family in Home. Imported by tests, never by the app.
-import type { ActivityId, CircleId, IdeaId, PersonId, ServerTime } from "./ids";
+import { serverTime, type ActivityId, type CircleId, type IdeaId, type PersonId, type ServerTime } from "./ids";
 import type { Activity, Circle, CircleSnapshot, Idea, IdeaState, Member } from "./records";
 
 /** 10:00 on Tue 15 Dec 2026, UTC: the server's "now" in every test. */
@@ -7,9 +7,6 @@ export const nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
 export const now = serverTime(nowMs);
 export const minutes = 60_000;
 
-export function serverTime(ms: number): ServerTime {
-  return new Date(ms).toISOString() as ServerTime;
-}
 
 /** A UUIDv7 whose time is `ms`, made unique by `n`. */
 export function uuidv7At<I extends string>(ms: number, n: number): I {

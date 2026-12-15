@@ -13,6 +13,11 @@ export type ActivityId = Id<"Activity">;
 /** Server time as an ISO 8601 UTC string. Never a wall-clock Date (glossary: Date). */
 export type ServerTime = string & { readonly [kind]: "ServerTime" };
 
+/** A time in ms since 1970 as server time. */
+export function serverTime(ms: number): ServerTime {
+  return new Date(ms).toISOString() as ServerTime;
+}
+
 /** Canonical lower case only, because ids are compared as strings. */
 const uuidv7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 

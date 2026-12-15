@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { idFrom } from "./ids";
+import { idFrom, serverTime } from "./ids";
 
 describe("reading an id at the boundary", () => {
   test("accepts a UUIDv7 in lower case", () => {
@@ -18,4 +18,8 @@ describe("reading an id at the boundary", () => {
   ])("refuses %s", (_what, raw) => {
     expect(idFrom(raw)).toBeUndefined();
   });
+});
+
+test("server time is an ISO 8601 UTC string, to the millisecond", () => {
+  expect(serverTime(Date.UTC(2026, 11, 15, 10, 0, 0, 5))).toBe("2026-12-15T10:00:00.005Z");
 });

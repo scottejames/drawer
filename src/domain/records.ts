@@ -16,7 +16,8 @@ export interface Member {
 }
 
 /** Slice 1 writes only `unsorted` and `deleted`; the rest arrive with Later and Projects. */
-export type IdeaState = "unsorted" | "later" | "deleted" | "promoted" | "added";
+export const ideaStates = ["unsorted", "later", "deleted", "promoted", "added"] as const;
+export type IdeaState = (typeof ideaStates)[number];
 
 /** One sentence, visible only to its author in every state. */
 export interface Idea {
@@ -34,7 +35,8 @@ export interface IdeaFields {
   state: IdeaState;
 }
 
-export type Verb = "idea.captured" | "idea.deleted" | "takenBack";
+export const verbs = ["idea.captured", "idea.deleted", "takenBack"] as const;
+export type Verb = (typeof verbs)[number];
 
 /** The stored record of one action. Written once, never edited. */
 export interface Activity {
