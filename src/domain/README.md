@@ -10,7 +10,7 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 5. Undo of a capture is `invalid`, but only after the visibility check, so for anyone else it's `notFound`.
 6. Deleting an Idea that is already deleted is `changedSince`.
 7. The client makes the new Idea's id (`ideaId` in the command). A capture with an id that's taken is `notFound`.
-8. An Idea's words are kept exactly as typed. Blank words, or more than 1,000 characters as a person counts them (👍🏽 and 🇬🇧 are one each), are `invalid`. The app's counter must count the same way.
+8. An Idea's words are kept exactly as typed. Blank words (spaces and invisible characters such as zero-width spaces only), or more than 1,000 characters as a person counts them (👍🏽 and 🇬🇧 are one each), are `invalid`. The app's counter must count the same way.
 9. `visibleIdeas(person, snapshot)` takes a person's id and does the membership check itself.
 10. A command id more than 10 minutes from server time, or whose time can't be read, is `invalid`; exactly 10 is accepted.
 11. Person has no record type here, only `PersonId`.

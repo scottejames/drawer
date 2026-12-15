@@ -110,7 +110,7 @@ type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
 function captureIdea(command: CaptureIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   // Taken is notFound, not invalid, so a guessed id can't confirm that someone else's Idea exists.
   if (snapshot.ideas.some((idea) => idea.id === command.ideaId)) return refused("notFound");
-  if (command.text.trim() === "" || characters(command.text) > longestIdea) return refused("invalid");
+  if (isBlank(command.text) || characters(command.text) > longestIdea) return refused("invalid");
 
   const after: IdeaFields = { state: "unsorted" };
   const idea: Idea = {
@@ -189,4 +189,9 @@ function updateIdea(
 
 function refused(reason: Reason): Refused {
   return { outcome: "refused", reason };
+}
+
+// Invisible format characters (zero-width spaces, joiners) count as blank: an Idea nobody can see helps nobody.
+function isBlank(text: string): boolean {
+  return /^[\s\p{Cf}]*$/u.test(text);
 }

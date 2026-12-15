@@ -96,7 +96,7 @@ describe("capturing an Idea", () => {
     expect(visibleIdeas(jo.personId, afterCapture)).toEqual({ outcome: "found", ideas: [] });
   });
 
-  test.each(["", "   ", "\n\t"])("words that are only blank (%j) are invalid", (words) => {
+  test.each(["", "   ", "\n\t", "\u200B", " \u200B\u2060\uFEFF "])("words that are only blank (%j) are invalid", (words) => {
     expect(decide(capture(ideaId(1), words), sam.personId, homeWith(), now)).toEqual(invalid);
   });
 
