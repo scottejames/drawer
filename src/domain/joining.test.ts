@@ -18,7 +18,7 @@ import {
   uuidv7At,
 } from "./fixtures";
 import type { ActivityId, CircleId } from "./ids";
-import { decideJoin, emailFrom, inviteLifetimeSeconds, type JoinDecision, type JoinSnapshot } from "./joining";
+import { cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
 import type { MemberActivity } from "./records";
 
 const invite = (email: string, hash = tokenHash(1), id = commandId(1)): Command => ({
@@ -90,6 +90,20 @@ describe("making an Invite (an act command)", () => {
   });
 });
 
+describe("a name as typed", () => {
+  test("is cleaned before it's stored or counted: NFC, no invisible format characters, spaces folded and trimmed", () => {
+    expect(cleanName("  Zoe\u0308 \u200b  Smith\u2060 ")).toBe("Zo\u00eb Smith");
+    expect(cleanName("Sam\u200b")).toBe("Sam");
+  });
+
+  test("is compared by a key that also ignores case, so names that look the same are the same name", () => {
+    expect(nameKey("Sam\u200b")).toBe(nameKey(" sam "));
+    expect(nameKey("Zo\u00eb")).toBe(nameKey("zoe\u0308"));
+    expect(nameKey("Mary  Jo")).toBe(nameKey("mary jo"));
+    expect(nameKey("Mary Jo")).not.toBe(nameKey("MaryJo"));
+  });
+});
+
 describe("an email as typed", () => {
   test("is trimmed and lower-cased, so the invited person can type it either way", () => {
     expect(emailFrom(" Jo@Example.COM ")).toBe("jo@example.com");
@@ -152,6 +166,14 @@ describe("joining a Circle with an Invite (ADR 0003 §4.3)", () => {
 
   test.each(["", "   ", "​", "x".repeat(41)])("a name of %j: nameInvalid", (name) => {
     expect(decideJoin(name, jos, now, fresh)).toEqual({ outcome: "refused", reason: "nameInvalid" });
+  });
+
+  test("a name with an invisible character is stored cleaned", () => {
+    expect(decideJoin("Jo\u200b", jos, now, fresh)).toMatchObject({ joining: { member: { name: "Jo" } } });
+  });
+
+  test("a name of 40 characters, counted as a person counts them once cleaned, is fine", () => {
+    expect(decideJoin("x".repeat(40) + "\u200b".repeat(5), jos, now, fresh).outcome).toBe("joined");
   });
 
   test("a name of 40 characters, counted as a person counts them, is fine", () => {

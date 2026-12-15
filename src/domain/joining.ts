@@ -1,7 +1,7 @@
 import type { Decision } from "./decide";
 import type { ActivityId, CircleId, InviteHash, PersonId, ServerTime } from "./ids";
 import type { Activity, Invite, Member, MemberActivity } from "./records";
-import { characters, isBlank } from "./words";
+import { characters } from "./words";
 
 /** Any Member's command to invite someone. The app makes the token and sends only its hash. */
 export interface MakeInvite {
@@ -103,8 +103,8 @@ export function decideJoin(
   // A former Member's item is still there; rejoining arrives with leaving (St2).
   if (!works || member !== undefined) return { outcome: "refused", reason: "inviteDoesntWork" };
 
-  const chosen = name.trim();
-  if (isBlank(chosen) || characters(chosen) > longestName) return { outcome: "refused", reason: "nameInvalid" };
+  const chosen = cleanName(name);
+  if (chosen === "" || characters(chosen) > longestName) return { outcome: "refused", reason: "nameInvalid" };
   if (snapshot.nameTaken) return { outcome: "refused", reason: "nameTaken" };
 
   const joiner = person ?? fresh.person;
@@ -117,6 +117,20 @@ export function decideJoin(
       activity: { id: fresh.activity, circleId: invite.circleId, by: joiner, at: now, verb: "member.joined", invite: invite.tokenHash },
     },
   };
+}
+
+/**
+ * A name as it's stored and counted: one Unicode form (NFC), no invisible format characters (the
+ * ones an Idea's `isBlank` ignores), and runs of spaces folded to one and trimmed. So "Sam" with a
+ * zero-width space, or "Zoë" typed with a separate accent, can't pass for a different name.
+ */
+export function cleanName(name: string): string {
+  return name.normalize("NFC").replace(/\p{Cf}/gu, "").replace(/\s+/gu, " ").trim();
+}
+
+/** What makes two names the same in a Circle (the `NAME#` key): the clean name, ignoring case. */
+export function nameKey(name: string): string {
+  return cleanName(name).toLowerCase();
 }
 
 function secondsOf(time: ServerTime): number {

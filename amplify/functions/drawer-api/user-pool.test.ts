@@ -1,14 +1,14 @@
 import {
   AdminCreateUserCommand,
+  AdminGetUserCommand,
   CognitoIdentityProviderClient,
-  ListUsersCommand,
   UsernameExistsException,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { describe, expect, test, vi } from "vitest";
 import { cognitoUserPool } from "./user-pool";
 
 const pool = "eu-west-2_Example";
-const sub = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const username = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 /** A Cognito client whose every call is answered by `answer`, so nothing reaches AWS. */
 function clientAnswering(answer: (command: unknown) => unknown) {
@@ -18,25 +18,26 @@ function clientAnswering(answer: (command: unknown) => unknown) {
 }
 
 const withAttributes = (attributes: Record<string, string>) => ({
-  Users: [{ Attributes: Object.entries(attributes).map(([Name, Value]) => ({ Name, Value })) }],
+  Username: username,
+  UserAttributes: Object.entries(attributes).map(([Name, Value]) => ({ Name, Value })),
 });
 
 describe("the signed-in person's email", () => {
-  test("is looked up by their sub, and returned when Cognito has verified it", async () => {
-    const { client, send } = clientAnswering(() => withAttributes({ sub, email: "jo@example.com", email_verified: "true" }));
-    expect(await cognitoUserPool(client, pool).verifiedEmail(sub)).toBe("jo@example.com");
+  test("is looked up by their username with AdminGetUser, and returned when Cognito has verified it", async () => {
+    const { client, send } = clientAnswering(() => withAttributes({ email: "jo@example.com", email_verified: "true" }));
+    expect(await cognitoUserPool(client, pool).verifiedEmail(username)).toBe("jo@example.com");
     const [sent] = send.mock.calls[0] ?? [];
-    expect(sent).toBeInstanceOf(ListUsersCommand);
-    expect((sent as ListUsersCommand).input).toEqual({ UserPoolId: pool, Filter: `sub = "${sub}"`, Limit: 1 });
+    expect(sent).toBeInstanceOf(AdminGetUserCommand);
+    expect((sent as AdminGetUserCommand).input).toEqual({ UserPoolId: pool, Username: username });
   });
 
   test.each([
-    ["not verified", withAttributes({ sub, email: "jo@example.com", email_verified: "false" })],
-    ["with no verified flag", withAttributes({ sub, email: "jo@example.com" })],
-    ["for a sub Cognito doesn't have", { Users: [] }],
+    ["not verified", withAttributes({ email: "jo@example.com", email_verified: "false" })],
+    ["with no verified flag", withAttributes({ email: "jo@example.com" })],
+    ["with no attributes at all", { Username: username }],
   ])("is none when %s", async (_what, found) => {
     const { client } = clientAnswering(() => found);
-    expect(await cognitoUserPool(client, pool).verifiedEmail(sub)).toBeUndefined();
+    expect(await cognitoUserPool(client, pool).verifiedEmail(username)).toBeUndefined();
   });
 });
 

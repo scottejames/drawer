@@ -56,7 +56,7 @@ export interface Repository {
 /** Cognito's user pool, as the handler needs it: email lives only there and in a pending Invite (ADR 0003 §2). */
 export interface UserPool {
   /** The person's email, only if Cognito has verified it. */
-  verifiedEmail(cognitoSub: string): Promise<string | undefined>;
+  verifiedEmail(cognitoUsername: string): Promise<string | undefined>;
   /** Makes sure this email can sign in, with no email from Cognito: the inviter sends the link themselves. */
   letSignIn(email: string): Promise<void>;
 }
@@ -90,7 +90,7 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
   const { fieldName, arguments: args, identity } = request as {
     fieldName?: unknown;
     arguments?: Record<string, unknown>;
-    identity?: { sub?: unknown } | null;
+    identity?: { sub?: unknown; username?: unknown } | null;
   };
   const sub = identity?.sub;
   const person = typeof sub === "string" ? await repository.personFor(sub) : undefined;
@@ -102,7 +102,9 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
     case "act":
       return act(repository, userPool, person, args?.["command"], now);
     case "joinCircle":
-      return typeof sub === "string" ? joinCircle(repository, userPool, sub, person, args, now) : doesntWork;
+      return typeof sub === "string" && typeof identity?.username === "string"
+        ? joinCircle(repository, userPool, { sub, username: identity.username }, person, args, now)
+        : doesntWork;
     default:
       throw new Error(`No operation ${String(fieldName)}`);
   }
@@ -196,7 +198,7 @@ const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 async function joinCircle(
   repository: Repository,
   userPool: UserPool,
-  sub: string,
+  { sub, username }: { sub: string; username: string },
   signedIn: PersonId | undefined,
   args: Record<string, unknown> | undefined,
   now: ServerTime,
@@ -208,7 +210,7 @@ async function joinCircle(
   const tokenHash = createHash("sha256").update(token).digest("hex") as InviteHash;
   let person = signedIn;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const [invite, email] = await Promise.all([repository.invite(tokenHash), userPool.verifiedEmail(sub)]);
+    const [invite, email] = await Promise.all([repository.invite(tokenHash), userPool.verifiedEmail(username)]);
     const joinedWith = person && (await repository.joinedWith(person, tokenHash));
     const works = inviteWorks(invite, email, now);
     const circleId = works ? invite.circleId : joinedWith;

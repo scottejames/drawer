@@ -22,18 +22,19 @@ import { answer, type UserPool } from "./api";
 import { fakeRepository } from "./fake-repository";
 
 const people = { "sub-sam": sam.personId, "sub-kit": kit };
-const emails: Record<string, string> = { "sub-sam": "sam@example.com", "sub-kit": "kit@example.com", "sub-jo": "Jo@example.com" };
+/** By Cognito username, which AppSync passes beside the sub. */
+const emails: Record<string, string> = { "user-sam": "sam@example.com", "user-kit": "kit@example.com", "user-jo": "Jo@example.com" };
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" };
 const generic = "Something went wrong. Try again.";
 
-/** Cognito, as the handler uses it: verified emails by sub, and who has been let sign in. */
+/** Cognito, as the handler uses it: verified emails by username, and who has been let sign in. */
 function fakeUserPool(verified: Record<string, string> = emails): UserPool & { letIn: string[] } {
   const letIn: string[] = [];
-  return { letIn, verifiedEmail: async (sub) => verified[sub], letSignIn: async (email) => void letIn.push(email) };
+  return { letIn, verifiedEmail: async (username) => verified[username], letSignIn: async (email) => void letIn.push(email) };
 }
 
 function request(fieldName: string, sub: string | undefined, args: Record<string, unknown> = {}) {
-  return { typeName: "Mutation", fieldName, arguments: args, identity: sub === undefined ? {} : { sub } };
+  return { typeName: "Mutation", fieldName, arguments: args, identity: sub === undefined ? {} : { sub, username: sub.replace("sub-", "user-") } };
 }
 
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex") as InviteHash;
@@ -161,6 +162,11 @@ describe("joinCircle(token, name)", () => {
     expect(await answer(join("sub-jo", " sam "), repository, now, fakeUserPool())).toEqual({ outcome: "refused", reason: "nameTaken" });
     expect(repository.writes).toBe(0);
     expect(await answer(join("sub-jo", "Jo"), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+  });
+
+  test("a name that only looks different (a zero-width space, another case): That name's taken", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    expect(await answer(join("sub-jo", "SAM\u200b"), repository, now, fakeUserPool())).toEqual({ outcome: "refused", reason: "nameTaken" });
   });
 
   test("a blank name: nameInvalid", async () => {

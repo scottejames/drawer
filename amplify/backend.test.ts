@@ -205,18 +205,18 @@ describe("the drawer-api Lambda", () => {
     ]);
   });
 
-  test("may only look up a person's email and create an invited person, in the one user pool, and is told its id", () => {
+  test("may only read one person's email and create an invited person, in the one user pool, and is told its id", () => {
     const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap(
       (policy) => (policy.Properties.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement,
     );
     const onCognito = statements.filter((statement) => JSON.stringify(statement.Action).includes("cognito-idp:"));
     expect(onCognito).toEqual([
-      { Effect: "Allow", Action: ["cognito-idp:ListUsers", "cognito-idp:AdminCreateUser"], Resource: expect.anything() },
+      { Effect: "Allow", Action: ["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"], Resource: expect.anything() },
     ]);
     expect(JSON.stringify(onCognito[0]?.Resource)).toMatch(/UserPool/);
     api.hasResourceProperties("AWS::Lambda::Function", {
       Environment: { Variables: Match.objectLike({ DRAWER_USER_POOL: Match.objectLike({ Ref: Match.stringLikeRegexp("UserPool") }) }) },
     });
-    expect(everyAction().filter((action) => action.startsWith("cognito-idp:"))).toEqual(["cognito-idp:ListUsers", "cognito-idp:AdminCreateUser"]);
+    expect(everyAction().filter((action) => action.startsWith("cognito-idp:"))).toEqual(["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"]);
   });
 });

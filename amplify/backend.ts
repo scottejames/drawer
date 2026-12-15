@@ -62,5 +62,5 @@ lambda.addToRolePolicy(
 const { userPool } = backend.auth.resources;
 backend.drawerApi.addEnvironment("DRAWER_USER_POOL", userPool.userPoolId);
 lambda.addToRolePolicy(
-  new PolicyStatement({ actions: ["cognito-idp:ListUsers", "cognito-idp:AdminCreateUser"], resources: [userPool.userPoolArn] }),
+  new PolicyStatement({ actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"], resources: [userPool.userPoolArn] }),
 );

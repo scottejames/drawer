@@ -30,11 +30,13 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 21. **`decideJoin(name, snapshot, now, fresh)`** answers `joinCircle`, in ADR 0003 §4.3's order: the invite first (there, unexpired, and for the signed-in email as Cognito has verified it), then the name. Every invite failure is the one `inviteDoesntWork`. A current Member of that Circle gets `alreadyMember`, which the handler answers as success: that covers a join sent again after it worked, found through the invite recorded on their membership. A former Member gets `inviteDoesntWork`; rejoining arrives with leaving (St2). A name is trimmed and 1 to 40 characters as a person counts them (`nameInvalid` otherwise), and unique in the Circle, ignoring case (`nameTaken`).
 22. **An Activity is an Idea's or a Member's** (`member.invited`, `member.joined`, each naming the invite's hash). Only an Idea's can be taken back in slice 1; anything else is `notFound`.
 
+23. **One rule for names, `cleanName` and `nameKey`** (after the PR 5 review): a name is stored and counted as its clean form (NFC, no invisible format characters (the ones an Idea's blank check ignores), runs of spaces folded to one, trimmed), and two names are the same if their clean forms match ignoring case. `nameKey` is the `NAME#` key, so "Sam" with a zero-width space, or "Zoë" typed with a separate accent, is `nameTaken`. The 1 to 40 characters are counted on the clean form.
+
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Activity, and the Circle snapshot `decide` reads. `ideaStates` and `verbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.
 - `decide.ts`: slice 1's commands (capture an Idea, delete it, take back, invite) and `decide`; `checkIdeaWords`, which the app also uses to check words before sending.
-- `joining.ts`: making an Invite (`makeInvite`, called by `decide`), `emailFrom`, and joining a Circle (`inviteWorks`, `decideJoin`).
+- `joining.ts`: names (`cleanName`, `nameKey`); making an Invite (`makeInvite`, called by `decide`), `emailFrom`, and joining a Circle (`inviteWorks`, `decideJoin`).
 - `words.ts`: blank and length as a person counts them, for every rule that limits what people type.
 - `visibility.ts`: who may see what: `visibleIdeas` for the Ideas list (in `newestFirst` order, which the app uses too), and the membership and Idea checks `decide` uses.
 - `fixtures.ts`: the invented family (Sam, Jo, Izzy who has left, Kit who never joined) and invites, for tests only.

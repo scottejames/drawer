@@ -1,7 +1,7 @@
 // Test data only: an in-memory Repository with the same write conditions as the table.
 // No test here exercises the membership condition (stillMember); it is tested on the real
 // transaction in table.test.ts.
-import type { Accepted, Activity, Change, CircleId, CircleSnapshot, Idea, IdeaFields, Invite, InviteHash, PersonId } from "../../../src/domain";
+import { nameKey, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type PersonId } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
 type Read = "member" | "circle" | "ideas" | "activity" | "invite" | "joinedWith" | "name";
@@ -110,6 +110,8 @@ export function fakeRepository(
       const holds =
         stored !== undefined &&
         stored.expiresAt > Math.floor(Date.parse(activity.at) / 1000) &&
+        stored.circleId === invite.circleId &&
+        stored.email === invite.email &&
         !circle.members.some((m) => sameName(m.name, member.name) || m.personId === member.personId) &&
         !circle.activity.some((done) => done.id === activity.id) &&
         (!newPerson || (people[cognitoSub] === undefined && !Object.values(people).includes(member.personId)));
@@ -125,7 +127,7 @@ export function fakeRepository(
   return fake;
 }
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
 
 /** Applies every change and the activity, or nothing if any condition fails, as one transaction does. */
 function applied({ ideas, activity, members }: Stored, accepted: Accepted, invites: Map<InviteHash, Invite>): Written {

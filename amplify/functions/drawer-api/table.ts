@@ -26,6 +26,7 @@ import {
   type Member,
   type PersonId,
   type ServerTime,
+  nameKey,
 } from "../../../src/domain";
 import type { Repository } from "./api";
 
@@ -35,8 +36,8 @@ type Item = Record<string, unknown>;
 export const keys = {
   circle: (circleId: CircleId) => ({ PK: `C#${circleId}`, SK: "CIRCLE" }),
   member: (circleId: CircleId, person: PersonId) => ({ PK: `C#${circleId}`, SK: `MEMBER#${person}` }),
-  /** Holds a Member's name so it's unique in the Circle; trimmed and lower-cased. */
-  name: (circleId: CircleId, name: string) => ({ PK: `C#${circleId}`, SK: `NAME#${name.trim().toLowerCase()}` }),
+  /** Holds a Member's name so it's unique in the Circle, by its `nameKey`. */
+  name: (circleId: CircleId, name: string) => ({ PK: `C#${circleId}`, SK: `NAME#${nameKey(name)}` }),
   idea: (circleId: CircleId, ideaId: IdeaId) => ({ PK: `C#${circleId}`, SK: `IDEA#${ideaId}` }),
   activity: (circleId: CircleId, activityId: ActivityId) => ({ PK: `C#${circleId}`, SK: `ACT#${activityId}` }),
   cognito: (sub: string) => ({ PK: `COGNITO#${sub}`, SK: "PERSON" }),
@@ -158,8 +159,9 @@ export function joinTransaction(table: string, { invite, member, newPerson, acti
     Delete: {
       TableName: table,
       Key: keys.invite(invite.tokenHash),
-      ConditionExpression: "attribute_exists(PK) AND expiresAt > :now",
-      ExpressionAttributeValues: { ":now": Math.floor(Date.parse(activity.at) / 1000) },
+      // Still the invite the decision read: a hash chosen by the client could be remade meanwhile.
+      ConditionExpression: "attribute_exists(PK) AND expiresAt > :now AND circleId = :circle AND email = :email",
+      ExpressionAttributeValues: { ":now": Math.floor(Date.parse(activity.at) / 1000), ":circle": invite.circleId, ":email": invite.email },
     },
   };
   const person = [put({ ...keys.person(personId), id: personId, createdAt: activity.at }), put({ ...keys.cognito(cognitoSub), personId })];

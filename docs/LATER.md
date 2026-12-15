@@ -19,6 +19,7 @@
   Most useful at hand-over moments on long back-and-forth pages. See [`rounds/notes-proposal.md`](rounds/notes-proposal.md).
 - **Blocked by between Ticks:** dropped by ADR 0006 (a page isn't a sequence, and no round since round 5 needed it). Blocked by between Projects stays.
 - **Times on Dates:** a Date line stores only the day; a time stays in the words as typed (ADR 0006). Add a time field if a heads-up ever needs one.
+- **Limits on invites:** any Member can invite any email, uncapped, and each invite makes a Cognito account that stays after the invite expires. Accepted at friends-only scale (Scott, 15 Dec; ADR 0003 §4.3). If Drawer goes beyond friends: cap pending invites per Member, and remove accounts from invites never used.
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
 ## Inference gaps: test cases for the real build (round 10, Scott 15 Dec)

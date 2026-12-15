@@ -3,7 +3,7 @@ import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand 
 import { describe, expect, test, vi } from "vitest";
 import { decide, decideJoin, type Accepted, type Command, type Decision, type Joining } from "../../../src/domain";
 import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, inviteFor, kit, now, nowMs, nowSeconds, personId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
-import { joinTransaction, tableRepository, transactionFor } from "./table";
+import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
 const table = "DrawerTable";
 const pk = `C#${home.id}`;
@@ -276,8 +276,8 @@ describe("invites and joining in the table", () => {
           Delete: {
             TableName: table,
             Key: { PK: `INVITE#${tokenHash(1)}`, SK: "INVITE" },
-            ConditionExpression: "attribute_exists(PK) AND expiresAt > :now",
-            ExpressionAttributeValues: { ":now": nowSeconds },
+            ConditionExpression: "attribute_exists(PK) AND expiresAt > :now AND circleId = :circle AND email = :email",
+            ExpressionAttributeValues: { ":now": nowSeconds, ":circle": home.id, ":email": "jo@example.com" },
           },
         },
         put({ PK: pk, SK: "NAME#jo", personId: theo }),
@@ -288,6 +288,16 @@ describe("invites and joining in the table", () => {
         put({ PK: pk, SK: `ACT#${joining.activity.id}`, ...joining.activity }),
       ],
     });
+  });
+
+  test("a name's key ignores invisible characters, case, extra spaces and how an accent is encoded", () => {
+    expect(keys.name(home.id, " Zoe\u0308\u200b  Smith ")).toEqual({ PK: pk, SK: "NAME#zo\u00eb smith" });
+  });
+
+  test("the invite is used up only if it's still the one the decision read: same Circle, same email", () => {
+    const useUp = joinTransaction(table, joiningAs(undefined), "sub-jo").TransactItems?.[0]?.Delete;
+    expect(useUp?.ConditionExpression).toBe("attribute_exists(PK) AND expiresAt > :now AND circleId = :circle AND email = :email");
+    expect(useUp?.ExpressionAttributeValues).toEqual({ ":now": nowSeconds, ":circle": home.id, ":email": "jo@example.com" });
   });
 
   test("joining as someone who already has a Person creates no second Person or lookup", () => {
