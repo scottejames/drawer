@@ -15,9 +15,10 @@ import {
   now,
   nowMs,
   sam,
+  uuidv7At,
 } from "./fixtures";
-import type { ActivityId, IdeaId } from "./ids";
-import type { Activity, Idea } from "./records";
+import type { ActivityId, CircleId, IdeaId } from "./ids";
+import type { Activity, Idea, IdeaFields } from "./records";
 import { visibleIdeas } from "./visibility";
 
 const notFound: Decision = { outcome: "refused", reason: "notFound" };
@@ -78,14 +79,20 @@ describe("capturing an Idea", () => {
   });
 
   test("the new Idea is seen by its author and by nobody else", () => {
-    const decision = decide(capture(ideaId(1), "Jo's present"), sam.personId, homeWith(), now);
-    const created: Idea[] =
-      decision.outcome === "accepted"
-        ? decision.changes.flatMap((change) => (change.kind === "createIdea" ? [change.idea] : []))
-        : [];
-    const afterCapture = homeWith({ ideas: created });
+    const created: Idea = {
+      id: ideaId(1),
+      circleId: home.id,
+      createdBy: sam.personId,
+      createdAt: now,
+      text: "Jo's present",
+      state: "unsorted",
+    };
 
-    expect(visibleIdeas(sam.personId, afterCapture)).toEqual({ outcome: "found", ideas: created });
+    const decision = decide(capture(created.id, created.text), sam.personId, homeWith(), now);
+    const afterCapture = homeWith({ ideas: [created] });
+
+    expect(decision).toMatchObject({ outcome: "accepted", changes: [{ kind: "createIdea", idea: created }] });
+    expect(visibleIdeas(sam.personId, afterCapture)).toEqual({ outcome: "found", ideas: [created] });
     expect(visibleIdeas(jo.personId, afterCapture)).toEqual({ outcome: "found", ideas: [] });
   });
 
@@ -103,16 +110,23 @@ describe("capturing an Idea", () => {
     });
   });
 
-  test("an emoji counts as one character, so 1,000 of them are accepted", () => {
-    expect(decide(capture(ideaId(1), "🎄".repeat(1000)), sam.personId, homeWith(), now)).toMatchObject({
+  test.each(["🎄", "👍🏽", "🇬🇧"])("%s counts as one character, so 1,000 of them are accepted", (emoji) => {
+    expect(decide(capture(ideaId(1), emoji.repeat(1000)), sam.personId, homeWith(), now)).toMatchObject({
       outcome: "accepted",
     });
+  });
+
+  test("1,001 of 👍🏽 are invalid", () => {
+    expect(decide(capture(ideaId(1), "👍🏽".repeat(1001)), sam.personId, homeWith(), now)).toEqual(invalid);
   });
 
   test("an Idea id that's already taken is notFound, giving away nothing about whose it is", () => {
     const samsIdea = ideaBy(sam, 1);
 
     expect(decide(capture(samsIdea.id, "Mine now"), jo.personId, homeWith({ ideas: [samsIdea] }), now)).toEqual(
+      notFound,
+    );
+    expect(decide(capture(samsIdea.id, "Again"), sam.personId, homeWith({ ideas: [samsIdea] }), now)).toEqual(
       notFound,
     );
   });
@@ -138,12 +152,6 @@ describe("deleting an Idea", () => {
         after: { state: "deleted" },
       },
     });
-  });
-
-  test("a deleted Idea is still invisible to everyone else", () => {
-    const deleted = ideaBy(sam, 1, "deleted");
-
-    expect(visibleIdeas(jo.personId, homeWith({ ideas: [deleted] }))).toEqual({ outcome: "found", ideas: [] });
   });
 
   test("deleting an Idea that is already deleted is changedSince", () => {
@@ -180,6 +188,17 @@ describe("taking back a Delete (Undo)", () => {
   test("is refused with changedSince if the Idea changed after the Delete, and nothing is written", () => {
     const idea = ideaBy(sam, 1, "unsorted");
     const deletion = deleteOf(idea, "later", 10);
+
+    expect(
+      decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now),
+    ).toEqual(changedSince);
+  });
+
+  test("every field the Delete wrote must still be there, not only the state", () => {
+    const idea = ideaBy(sam, 1, "deleted");
+    // A field that arrives with Later (St2), so the take-back condition is pinned before it exists.
+    const after = { state: "deleted", laterUntil: "2027-01-09" } as IdeaFields;
+    const deletion = { ...deleteOf(idea, "later", 10), after };
 
     expect(
       decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now),
@@ -241,6 +260,21 @@ describe("another Member's Idea looks exactly like a missing one", () => {
   });
 });
 
+describe("a command for another Circle is notFound", () => {
+  const otherCircle = uuidv7At<CircleId>(Date.UTC(2026, 0, 2), 0);
+  const samsIdea = ideaBy(sam, 1, "deleted");
+  const samsDelete = deleteOf(samsIdea, "unsorted", 10);
+  const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
+
+  test.each<Command>([
+    { ...capture(ideaId(2), "Book the dentist"), circleId: otherCircle },
+    { ...deleteIdea(samsIdea.id), circleId: otherCircle },
+    { ...takeBack(samsDelete.id), circleId: otherCircle },
+  ])("$type", (command) => {
+    expect(decide(command, sam.personId, snapshot, now)).toEqual(notFound);
+  });
+});
+
 describe("someone who isn't a current Member gets notFound for every command", () => {
   const izzysIdea = ideaBy(izzy, 1);
   const izzysCapture = captureOf(izzysIdea, 10);
@@ -253,6 +287,12 @@ describe("someone who isn't a current Member gets notFound for every command", (
     expect(decide(capture(ideaId(2), "Book the dentist"), person, snapshot, now)).toEqual(notFound);
     expect(decide(deleteIdea(izzysIdea.id), person, snapshot, now)).toEqual(notFound);
     expect(decide(takeBack(izzysCapture.id), person, snapshot, now)).toEqual(notFound);
+  });
+
+  test("Izzy, who has left, retrying her own earlier capture: membership is checked before the retry", () => {
+    const retry = capture(izzysIdea.id, izzysIdea.text, izzysCapture.id);
+
+    expect(decide(retry, izzy.personId, snapshot, now)).toEqual(notFound);
   });
 });
 
@@ -275,6 +315,41 @@ describe("sending the same command again (a retry)", () => {
     ).toEqual({ outcome: "accepted", changes: [], activity: deletion });
   });
 
+  const deletion = deleteOf(idea, "unsorted", 11);
+
+  test.each<[string, Command]>([
+    ["a capture reusing a Delete's id", capture(ideaId(2), "Something new", deletion.id)],
+    ["a Delete of another Idea", deleteIdea(ideaId(2), deletion.id)],
+    ["a Delete reusing a capture's id", deleteIdea(idea.id, capturing.id)],
+    ["a take-back reusing a Delete's id", takeBack(capturing.id, deletion.id)],
+  ])("that is a different command (%s) is invalid, so nothing is lost silently", (_what, command) => {
+    expect(decide(command, sam.personId, homeWith({ ideas: [idea], activity: [capturing, deletion] }), now)).toEqual(
+      invalid,
+    );
+  });
+
+  test("of a take-back returns the stored answer", () => {
+    const deleted = ideaBy(sam, 1, "unsorted");
+    const undo: Activity = {
+      id: commandId(12),
+      circleId: home.id,
+      by: sam.personId,
+      at: now,
+      verb: "takenBack",
+      ideaId: deleted.id,
+      before: { state: "deleted" },
+      after: { state: "unsorted" },
+      undoes: deletion.id,
+    };
+    const afterUndo = homeWith({ ideas: [deleted], activity: [deletion, undo] });
+
+    expect(decide(takeBack(deletion.id, undo.id), sam.personId, afterUndo, now)).toEqual({
+      outcome: "accepted",
+      changes: [],
+      activity: undo,
+    });
+  });
+
   test("with someone else's command id is notFound", () => {
     expect(decide(capture(ideaId(2), "Something else", capturing.id), jo.personId, snapshot, now)).toEqual(notFound);
   });
@@ -293,6 +368,12 @@ describe("the clock check: a command id's time must be within 10 minutes of the 
     expect(decide(capture(ideaId(1), "Fix the gate", id), sam.personId, homeWith(), now)).toMatchObject({
       outcome: "accepted",
     });
+  });
+
+  test("an id whose time can't be read is invalid", () => {
+    const unreadable = "not-a-uuid" as ActivityId;
+
+    expect(decide(capture(ideaId(1), "Fix the gate", unreadable), sam.personId, homeWith(), now)).toEqual(invalid);
   });
 
   test("a retry of an old command is still answered, because the retry check comes first", () => {

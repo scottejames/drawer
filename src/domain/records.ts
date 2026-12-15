@@ -3,8 +3,6 @@ import type { ActivityId, CircleId, IdeaId, PersonId, ServerTime } from "./ids";
 export interface Circle {
   id: CircleId;
   name: string;
-  /** For Later and back tomorrow, which need a local day. Default "Europe/London". */
-  timeZone: string;
 }
 
 /** A person's membership of one Circle. */

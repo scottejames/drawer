@@ -25,7 +25,6 @@ export const personId = (n: number): PersonId => uuidv7At<PersonId>(Date.UTC(202
 export const home: Circle = {
   id: uuidv7At<CircleId>(Date.UTC(2026, 0, 1), 0),
   name: "Home",
-  timeZone: "Europe/London",
 };
 
 function member(name: string, n: number, leftAt?: ServerTime): Member {
