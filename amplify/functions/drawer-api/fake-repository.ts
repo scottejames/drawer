@@ -1,10 +1,10 @@
 // Test data only: an in-memory Repository with the same write conditions as the table.
 // No test here exercises the membership condition (stillMember); it is tested on the real
 // transaction in table.test.ts.
-import type { Accepted, Activity, Change, CircleId, CircleSnapshot, Idea, IdeaFields, PersonId } from "../../../src/domain";
+import type { Accepted, Activity, Change, CircleId, CircleSnapshot, Idea, IdeaFields, Invite, InviteHash, PersonId } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
-type Read = "member" | "circle" | "ideas" | "activity";
+type Read = "member" | "circle" | "ideas" | "activity" | "invite" | "joinedWith" | "name";
 
 export interface FakeRepository extends Repository {
   /** What is stored now in this Circle. */
@@ -19,12 +19,24 @@ export interface FakeRepository extends Repository {
   beforeNextWrite?: () => void;
   /** Writes another request's transaction straight away. */
   land(accepted: Accepted): void;
+  /** The Invites still stored. */
+  invites(): Invite[];
+  /** The person each Cognito sub is, including people created by joining. */
+  people(): Record<string, PersonId>;
 }
 
 type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][] };
 
-export function fakeRepository(people: Record<string, PersonId>, circles: CircleSnapshot[]): FakeRepository {
+export function fakeRepository(
+  startPeople: Record<string, PersonId>,
+  circles: CircleSnapshot[],
+  startInvites: Invite[] = [],
+): FakeRepository {
   const store = new Map(circles.map((snapshot) => [snapshot.circle.id, structuredClone(snapshot) as Stored]));
+  const people = { ...startPeople };
+  const invites = new Map(startInvites.map((invite) => [invite.tokenHash, structuredClone(invite)]));
+  /** Membership items written by joining, with the invite each used. */
+  const joins: { person: PersonId; circleId: CircleId; invite: InviteHash }[] = [];
   const storedIn = (circleId: CircleId): Stored => {
     const stored = store.get(circleId);
     if (stored === undefined) throw new Error("No such Circle in the fake repository");
@@ -43,8 +55,10 @@ export function fakeRepository(people: Record<string, PersonId>, circles: Circle
     reads: [],
     stored: (circleId) => structuredClone(storedIn(circleId)),
     land: (accepted) => {
-      applied(storedIn(accepted.activity.circleId), accepted);
+      applied(storedIn(accepted.activity.circleId), accepted, invites);
     },
+    invites: () => structuredClone([...invites.values()]),
+    people: () => ({ ...people }),
     personFor: async (sub) => people[sub],
     circlesOf: async (person) =>
       [...store.values()].filter((s) => s.members.some((m) => m.personId === person)).map((s) => s.circle.id),
@@ -70,14 +84,51 @@ export function fakeRepository(people: Record<string, PersonId>, circles: Circle
       const racing = fake.beforeNextWrite;
       fake.beforeNextWrite = undefined;
       racing?.();
-      return applied(storedIn(accepted.activity.circleId), accepted);
+      return applied(storedIn(accepted.activity.circleId), accepted, invites);
+    },
+    invite: async (tokenHash) => {
+      fake.reads.push(["invite", 1]);
+      return structuredClone(invites.get(tokenHash));
+    },
+    joinedWith: async (person, tokenHash) => {
+      fake.reads.push(["joinedWith", 1]);
+      return joins.find((join) => join.person === person && join.invite === tokenHash)?.circleId;
+    },
+    nameTaken: async (circleId, name) => {
+      fake.reads.push(["name", 1]);
+      return (store.get(circleId)?.members ?? []).some((m) => sameName(m.name, name));
+    },
+    // As table.ts conditions it: the invite is still there and unexpired, the name, Member and
+    // activity are new, and so are the Person and its sign-in lookup if this join creates them.
+    join: async ({ invite, member, newPerson, activity }, cognitoSub) => {
+      fake.writes += 1;
+      const racing = fake.beforeNextWrite;
+      fake.beforeNextWrite = undefined;
+      racing?.();
+      const circle = storedIn(member.circleId);
+      const stored = invites.get(invite.tokenHash);
+      const holds =
+        stored !== undefined &&
+        stored.expiresAt > Math.floor(Date.parse(activity.at) / 1000) &&
+        !circle.members.some((m) => sameName(m.name, member.name) || m.personId === member.personId) &&
+        !circle.activity.some((done) => done.id === activity.id) &&
+        (!newPerson || (people[cognitoSub] === undefined && !Object.values(people).includes(member.personId)));
+      if (!holds) return "conflict";
+      invites.delete(invite.tokenHash);
+      if (newPerson) people[cognitoSub] = member.personId;
+      circle.members.push(structuredClone(member));
+      joins.push({ person: member.personId, circleId: member.circleId, invite: invite.tokenHash });
+      circle.activity.push(structuredClone(activity));
+      return "written";
     },
   };
   return fake;
 }
 
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** Applies every change and the activity, or nothing if any condition fails, as one transaction does. */
-function applied({ ideas, activity, members }: Stored, accepted: Accepted): Written {
+function applied({ ideas, activity, members }: Stored, accepted: Accepted, invites: Map<InviteHash, Invite>): Written {
   const ideaWith = (id: Idea["id"]) => ideas.find((idea) => idea.id === id);
   const actor = members.find((m) => m.personId === accepted.activity.by);
   // As table.ts conditions it: every field named in before or after still equals before (absent means absent).
@@ -85,6 +136,7 @@ function applied({ ideas, activity, members }: Stored, accepted: Accepted): Writ
     Object.keys({ ...change.after, ...change.before }) as (keyof IdeaFields)[];
   const holds = accepted.changes.every((change) => {
     if (change.kind === "createIdea") return ideaWith(change.idea.id) === undefined;
+    if (change.kind === "createInvite") return !invites.has(change.invite.tokenHash);
     const idea = ideaWith(change.ideaId);
     return idea !== undefined && fieldsOf(change).every((name) => idea[name] === change.before[name]);
   });
@@ -92,6 +144,7 @@ function applied({ ideas, activity, members }: Stored, accepted: Accepted): Writ
   if (!holds || !stillMember || activity.some((done) => done.id === accepted.activity.id)) return "conflict";
   for (const change of accepted.changes) {
     if (change.kind === "createIdea") ideas.push(structuredClone(change.idea));
+    else if (change.kind === "createInvite") invites.set(change.invite.tokenHash, structuredClone(change.invite));
     else {
       const idea = ideaWith(change.ideaId);
       for (const name of fieldsOf(change)) {

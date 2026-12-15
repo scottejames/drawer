@@ -1,9 +1,11 @@
 import { timeOf, type ActivityId, type CircleId, type IdeaId, type PersonId, type ServerTime } from "./ids";
-import type { Activity, CircleSnapshot, Idea, IdeaFields } from "./records";
+import { makeInvite, type MakeInvite } from "./joining";
+import type { Activity, CircleSnapshot, Idea, IdeaActivity, IdeaFields, Invite } from "./records";
 import { ideaSeenBy, isCurrentMember } from "./visibility";
+import { characters, isBlank } from "./words";
 
 /** Every command a Member can send in slice 1. The command id becomes the Activity's id. */
-export type Command = CaptureIdea | DeleteIdea | TakeBack;
+export type Command = CaptureIdea | DeleteIdea | TakeBack | MakeInvite;
 
 export interface CaptureIdea {
   type: "captureIdea";
@@ -34,7 +36,9 @@ export type Change =
   /** Written only if no record has this id. */
   | { kind: "createIdea"; idea: Idea }
   /** Written only if the Idea's fields still equal `before`. */
-  | { kind: "updateIdea"; ideaId: IdeaId; before: IdeaFields; after: IdeaFields };
+  | { kind: "updateIdea"; ideaId: IdeaId; before: IdeaFields; after: IdeaFields }
+  /** Written only if no Invite has this hash. */
+  | { kind: "createInvite"; invite: Invite };
 
 export interface Accepted {
   outcome: "accepted";
@@ -84,9 +88,14 @@ export function decide(command: Command, actor: PersonId, snapshot: CircleSnapsh
 /** The same person sending the same command again gets the stored answer and nothing is written. */
 function isRetry(command: Command, actor: PersonId, done: Activity): boolean {
   if (done.by !== actor) return false;
-  return command.type === "takeBack"
-    ? done.verb === "takenBack" && done.undoes === command.activityId
-    : done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
+  switch (command.type) {
+    case "takeBack":
+      return done.verb === "takenBack" && done.undoes === command.activityId;
+    case "invite":
+      return done.verb === "member.invited" && done.invite === command.tokenHash;
+    default:
+      return "ideaId" in done && done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
+  }
 }
 
 function decideByRules(command: Command, recorded: Recorded, snapshot: CircleSnapshot): Decision {
@@ -97,6 +106,8 @@ function decideByRules(command: Command, recorded: Recorded, snapshot: CircleSna
       return deleteIdea(command, recorded, snapshot);
     case "takeBack":
       return takeBack(command, recorded, snapshot);
+    case "invite":
+      return makeInvite(command, recorded);
   }
 }
 
@@ -151,7 +162,8 @@ function deleteIdea(command: DeleteIdea, recorded: Recorded, snapshot: CircleSna
 
 /** Applies the earlier activity's `before`, only if what it wrote is still there (ADR 0006 D2). */
 function takeBack(command: TakeBack, recorded: Recorded, snapshot: CircleSnapshot): Decision {
-  const earlier = snapshot.activity.find((activity) => activity.id === command.activityId);
+  // Only an Idea's activity can be taken back in slice 1; anything else is as if it weren't there.
+  const earlier = snapshot.activity.find((activity): activity is IdeaActivity => activity.id === command.activityId && "ideaId" in activity);
   // Visibility comes first, so someone else's capture is notFound rather than invalid.
   const idea = earlier && ideaSeenBy(recorded.by, earlier.ideaId, snapshot);
   if (earlier === undefined || idea === undefined) return refused("notFound");
@@ -188,18 +200,11 @@ export function checkIdeaWords(text: string): "ok" | "blank" | "tooLong" {
   return characters(text) > longestIdea ? "tooLong" : "ok";
 }
 
-/** As a person counts them: 👍🏽 and 🇬🇧 are one character each. */
-function characters(text: string): number {
-  return [...graphemes.segment(text)].length;
-}
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
 function updateIdea(
   idea: Idea,
   before: IdeaFields,
   after: IdeaFields,
-  activity: Recorded & Pick<Activity, "verb" | "undoes">,
+  activity: Recorded & Pick<IdeaActivity, "verb" | "undoes">,
 ): Accepted {
   return {
     outcome: "accepted",
@@ -210,9 +215,4 @@ function updateIdea(
 
 function refused(reason: Reason): Refused {
   return { outcome: "refused", reason };
-}
-
-// Invisible format characters (zero-width spaces, joiners) count as blank: an Idea nobody can see helps nobody.
-function isBlank(text: string): boolean {
-  return /^[\s\p{Cf}]*$/u.test(text);
 }

@@ -345,6 +345,12 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - **Sign-in is by code only, as far as Cognito allows.** Cognito requires PASSWORD among the first factors. People are created without one, the app client allows only the choice-based flow and refresh, and account recovery is admin-only. A person may still be able to set their own password with their own token.
   - **A `circles` read** lists the Circles a person is a current Member of, so the app can name a Circle in every request, and show "Ask someone for an invite" when the list is empty.
   - **A failed condition** is reloaded and decided again up to three times, then answered `changedSince`. Reads are strongly consistent, so the reload sees the write that beat ours.
+- *Settled in code (slice 1 PR 5, invites; [`src/domain/README.md`](../../src/domain/README.md) decisions 18 to 22):*
+  - **Making an invite is an `act` command.** The app makes a random token and sends only its SHA-256, which keys the Invite (`PK = INVITE#{tokenHash}`, `SK = INVITE`); the link carries the token. An invite lasts 7 days.
+  - **Drawer sends no invite email.** The app shows the link, and the inviter sends it however they like. Because there's no self-sign-up, an accepted invite creates the person in Cognito (`AdminCreateUser`, email marked verified, no welcome message), so they can sign in by code; someone who can already sign in is left as they are.
+  - **The signed-in email is read from Cognito** by the handler (`ListUsers` by `sub`), because the app sends an access token, which has no email. Only a verified email counts.
+  - **A join sent again after it worked** is answered as success: the membership item (`PERSON#`/`CIRCLE#`) records the invite it used, so the handler finds it once the invite is gone.
+  - The Lambda may also delete items (the join's Delete of the invite) and call `ListUsers` and `AdminCreateUser` on the one user pool.
 
 ### 4.4 Inheritance
 - **Idea → Project:** the Idea was visible only to its author, so sorting it is when the author chooses who sees it: open, or Only for chosen Members.

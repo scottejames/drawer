@@ -9,6 +9,7 @@ import {
 import {
   idFrom,
   ideaStates,
+  inviteHashFrom,
   verbs,
   type Accepted,
   type Activity,
@@ -19,6 +20,9 @@ import {
   type Idea,
   type IdeaFields,
   type IdeaId,
+  type Invite,
+  type InviteHash,
+  type Joining,
   type Member,
   type PersonId,
   type ServerTime,
@@ -39,6 +43,7 @@ export const keys = {
   person: (person: PersonId) => ({ PK: `PERSON#${person}`, SK: "PERSON" }),
   /** One per membership, so a person's Circles are one query. */
   membership: (person: PersonId, circleId: CircleId) => ({ PK: `PERSON#${person}`, SK: `CIRCLE#${circleId}` }),
+  invite: (tokenHash: InviteHash) => ({ PK: `INVITE#${tokenHash}`, SK: "INVITE" }),
 };
 
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {
@@ -88,16 +93,28 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
         : await getEach(ids.map((id) => keys.idea(circleId, id)))
       ).map(ideaFrom),
     activity: async (circleId, ids) => (await getEach(ids.map((id) => keys.activity(circleId, id)))).map(activityFrom),
-    write: async (accepted) => {
-      try {
-        await client.send(new TransactWriteCommand(transactionFor(table, accepted)));
-        return "written";
-      } catch (error) {
-        if (isConflict(error)) return "conflict";
-        throw error;
-      }
+    write: (accepted) => transact(transactionFor(table, accepted)),
+    invite: async (tokenHash) => {
+      const item = await get(keys.invite(tokenHash));
+      return item && inviteFrom(item);
     },
+    joinedWith: async (person, tokenHash) => {
+      const joined = (await query(`PERSON#${person}`, "CIRCLE#")).find((item) => item["invite"] === tokenHash);
+      return joined && field(joined, "circleId", idFrom<CircleId>);
+    },
+    nameTaken: async (circleId, name) => (await get(keys.name(circleId, name))) !== undefined,
+    join: (joining, cognitoSub) => transact(joinTransaction(table, joining, cognitoSub)),
   };
+
+  async function transact(input: TransactWriteCommandInput): Promise<"written" | "conflict"> {
+    try {
+      await client.send(new TransactWriteCommand(input));
+      return "written";
+    } catch (error) {
+      if (isConflict(error)) return "conflict";
+      throw error;
+    }
+  }
 }
 
 /**
@@ -105,11 +122,17 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
  * and all of it only if the actor is still a Member, so someone who leaves mid-request writes nothing.
  */
 export function transactionFor(table: string, { changes, activity }: Accepted): TransactWriteCommandInput {
-  const put = (item: Item) => ({ Put: { TableName: table, Item: item, ConditionExpression: "attribute_not_exists(PK)" } });
-  const write = (change: Change) =>
-    change.kind === "createIdea"
-      ? put({ ...keys.idea(change.idea.circleId, change.idea.id), ...change.idea })
-      : { Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } };
+  const put = putNew(table);
+  const write = (change: Change) => {
+    switch (change.kind) {
+      case "createIdea":
+        return put({ ...keys.idea(change.idea.circleId, change.idea.id), ...change.idea });
+      case "createInvite":
+        return put({ ...keys.invite(change.invite.tokenHash), ...change.invite });
+      case "updateIdea":
+        return { Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } };
+    }
+  };
   const stillMember = {
     ConditionCheck: {
       TableName: table,
@@ -121,6 +144,41 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
     TransactItems: [...changes.map(write), put({ ...keys.activity(activity.circleId, activity.id), ...activity }), stillMember],
   };
 }
+
+/**
+ * Joining, in one transaction (ADR 0003 §4.3): the invite is used up only if it's still there and unexpired
+ * now, so it can't be used in the moment it expires; the name, the Member and the membership only if new,
+ * so two people can't take one name and nobody joins twice; and the Person and its sign-in lookup only if
+ * this join creates them.
+ */
+export function joinTransaction(table: string, { invite, member, newPerson, activity }: Joining, cognitoSub: string): TransactWriteCommandInput {
+  const put = putNew(table);
+  const { circleId, personId } = member;
+  const useUp = {
+    Delete: {
+      TableName: table,
+      Key: keys.invite(invite.tokenHash),
+      ConditionExpression: "attribute_exists(PK) AND expiresAt > :now",
+      ExpressionAttributeValues: { ":now": Math.floor(Date.parse(activity.at) / 1000) },
+    },
+  };
+  const person = [put({ ...keys.person(personId), id: personId, createdAt: activity.at }), put({ ...keys.cognito(cognitoSub), personId })];
+  return {
+    TransactItems: [
+      useUp,
+      put({ ...keys.name(circleId, member.name), personId }),
+      ...(newPerson ? person : []),
+      put({ ...keys.member(circleId, personId), ...member }),
+      // The invite it used, so a join sent again after this one finds it once the invite is gone.
+      put({ ...keys.membership(personId, circleId), circleId, invite: invite.tokenHash }),
+      put({ ...keys.activity(circleId, activity.id), ...activity }),
+    ],
+  };
+}
+
+const putNew = (table: string) => (item: Item) => ({
+  Put: { TableName: table, Item: item, ConditionExpression: "attribute_not_exists(PK)" },
+});
 
 // Works from the fields' own keys, so a field added to IdeaFields (Later's date) is conditioned too.
 // A field absent from `after` is removed; one absent from `before` must not exist yet.
@@ -210,17 +268,32 @@ function ideaFrom(item: Item): Idea {
 }
 
 function activityFrom(item: Item): Activity {
-  const before = optional(item, "before", fields);
-  const undoes = optional(item, "undoes", idFrom<ActivityId>);
-  return {
+  const recorded = {
     id: field(item, "id", idFrom<ActivityId>),
     circleId: field(item, "circleId", idFrom<CircleId>),
     by: field(item, "by", idFrom<PersonId>),
     at: field(item, "at", time),
-    verb: field(item, "verb", oneOf(verbs)),
+  };
+  const verb = field(item, "verb", oneOf(verbs));
+  if (verb === "member.invited" || verb === "member.joined") return { ...recorded, verb, invite: field(item, "invite", inviteHashFrom) };
+  const before = optional(item, "before", fields);
+  const undoes = optional(item, "undoes", idFrom<ActivityId>);
+  return {
+    ...recorded,
+    verb,
     ideaId: field(item, "ideaId", idFrom<IdeaId>),
     ...(before === undefined ? {} : { before }),
     after: field(item, "after", fields),
     ...(undoes === undefined ? {} : { undoes }),
+  };
+}
+
+function inviteFrom(item: Item): Invite {
+  return {
+    tokenHash: field(item, "tokenHash", inviteHashFrom),
+    circleId: field(item, "circleId", idFrom<CircleId>),
+    email: field(item, "email", text),
+    createdBy: field(item, "createdBy", idFrom<PersonId>),
+    expiresAt: field(item, "expiresAt", (value) => (typeof value === "number" ? value : undefined)),
   };
 }

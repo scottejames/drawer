@@ -10,6 +10,17 @@ export type IdeaId = Id<"Idea">;
 /** A command's id, which becomes the id of the Activity it writes. */
 export type ActivityId = Id<"Activity">;
 
+/**
+ * An Invite's token as stored: its SHA-256, as 64 lower-case hex digits. The token itself is only in
+ * the link the inviter sends, so a copy of the table can't be used to join (ADR 0003 §2).
+ */
+export type InviteHash = string & { readonly [kind]: "InviteHash" };
+
+/** For the boundary: the raw value as an InviteHash if it has that shape, otherwise undefined. */
+export function inviteHashFrom(raw: unknown): InviteHash | undefined {
+  return typeof raw === "string" && /^[0-9a-f]{64}$/.test(raw) ? (raw as InviteHash) : undefined;
+}
+
 /** Server time as an ISO 8601 UTC string. Never a wall-clock Date (glossary: Date). */
 export type ServerTime = string & { readonly [kind]: "ServerTime" };
 

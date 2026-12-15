@@ -1,9 +1,9 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, type Accepted, type Command, type Decision } from "../../../src/domain";
-import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, kit, now, sam } from "../../../src/domain/fixtures";
-import { tableRepository, transactionFor } from "./table";
+import { decide, decideJoin, type Accepted, type Command, type Decision, type Joining } from "../../../src/domain";
+import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, inviteFor, kit, now, nowMs, nowSeconds, personId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
+import { joinTransaction, tableRepository, transactionFor } from "./table";
 
 const table = "DrawerTable";
 const pk = `C#${home.id}`;
@@ -116,8 +116,11 @@ describe("reading the table", () => {
     await repository.ideas(home.id, "all");
     await repository.ideas(home.id, [idea.id]);
     await repository.activity(home.id, [commandId(1)]);
+    await repository.invite(tokenHash(1));
+    await repository.joinedWith(sam.personId, tokenHash(1));
+    await repository.nameTaken(home.id, "Jo");
     const reads = send.mock.calls.map(([command]) => command as GetCommand | QueryCommand);
-    expect(reads.length).toBeGreaterThan(5);
+    expect(reads.length).toBeGreaterThan(8);
     expect(reads.every((command) => command.input.ConsistentRead === true)).toBe(true);
   });
 
@@ -241,5 +244,120 @@ describe("writing to the table", () => {
       throw new Error("Throttled");
     });
     await expect(tableRepository(client, table).write(decision)).rejects.toThrow("Throttled");
+  });
+});
+
+describe("invites and joining in the table", () => {
+  const making: Command = { type: "invite", id: commandId(4), circleId: home.id, email: "jo@example.com", tokenHash: tokenHash(1) };
+  const invite = inviteFor("jo@example.com");
+  const theo = personId(9);
+  const joiningAs = (person: typeof theo | undefined): Joining => {
+    const decision = decideJoin("Jo", { invite, email: "jo@example.com", person, nameTaken: false }, now, {
+      person: theo,
+      activity: uuidv7At(nowMs, 9),
+    });
+    if (decision.outcome !== "joined") throw new Error("expected the join to work");
+    return decision.joining;
+  };
+  const put = (Item: Record<string, unknown>) => ({ Put: { TableName: table, Item, ConditionExpression: "attribute_not_exists(PK)" } });
+
+  test("making an invite stores it under its hash, only if no invite has that hash, with expiresAt in seconds for TTL", () => {
+    const decision = accepted(decide(making, sam.personId, homeWith(), now));
+    expect(transactionFor(table, decision).TransactItems?.[0]).toEqual(
+      put({ PK: `INVITE#${tokenHash(1)}`, SK: "INVITE", ...invite, expiresAt: nowSeconds + 7 * 24 * 3600 }),
+    );
+  });
+
+  test("joining as a new person: one transaction that uses up the unexpired invite and creates the name, Person, sign-in lookup, Member, membership and activity, each only if new", () => {
+    const joining = joiningAs(undefined);
+    expect(joinTransaction(table, joining, "sub-jo")).toEqual({
+      TransactItems: [
+        {
+          Delete: {
+            TableName: table,
+            Key: { PK: `INVITE#${tokenHash(1)}`, SK: "INVITE" },
+            ConditionExpression: "attribute_exists(PK) AND expiresAt > :now",
+            ExpressionAttributeValues: { ":now": nowSeconds },
+          },
+        },
+        put({ PK: pk, SK: "NAME#jo", personId: theo }),
+        put({ PK: `PERSON#${theo}`, SK: "PERSON", id: theo, createdAt: now }),
+        put({ PK: "COGNITO#sub-jo", SK: "PERSON", personId: theo }),
+        put({ PK: pk, SK: `MEMBER#${theo}`, circleId: home.id, personId: theo, name: "Jo" }),
+        put({ PK: `PERSON#${theo}`, SK: `CIRCLE#${home.id}`, circleId: home.id, invite: tokenHash(1) }),
+        put({ PK: pk, SK: `ACT#${joining.activity.id}`, ...joining.activity }),
+      ],
+    });
+  });
+
+  test("joining as someone who already has a Person creates no second Person or lookup", () => {
+    const items = joinTransaction(table, joiningAs(kit), "sub-kit").TransactItems ?? [];
+    expect(items.map((item) => `${item.Put?.Item?.["PK"] ?? "INVITE"} ${item.Put?.Item?.["SK"] ?? ""}`)).toEqual([
+      "INVITE ",
+      `C#${home.id} NAME#jo`,
+      `C#${home.id} MEMBER#${kit}`,
+      `PERSON#${kit} CIRCLE#${home.id}`,
+      `C#${home.id} ACT#${uuidv7At(nowMs, 9)}`,
+    ]);
+  });
+
+  test("what joining writes reads back: the invite is gone, the name is taken, and the membership names its invite", async () => {
+    const items = new Map<string, Record<string, unknown>>();
+    const keyOf = (key: Record<string, unknown> | undefined) => `${key?.["PK"]} ${key?.["SK"]}`;
+    items.set(keyOf({ PK: `INVITE#${tokenHash(1)}`, SK: "INVITE" }), { PK: `INVITE#${tokenHash(1)}`, SK: "INVITE", ...invite });
+    const { client } = clientAnswering((command) => {
+      if (command instanceof TransactWriteCommand) {
+        for (const item of command.input.TransactItems ?? []) {
+          if (item.Delete) items.delete(keyOf(item.Delete.Key));
+          if (item.Put?.Item) items.set(keyOf(item.Put.Item), item.Put.Item);
+        }
+        return {};
+      }
+      if (command instanceof QueryCommand) {
+        const { ":pk": partition, ":prefix": prefix } = command.input.ExpressionAttributeValues ?? {};
+        return { Items: [...items.values()].filter((item) => item["PK"] === partition && `${item["SK"]}`.startsWith(`${prefix}`)) };
+      }
+      return { Item: items.get(keyOf((command as GetCommand).input.Key)) };
+    });
+    const repository = tableRepository(client, table);
+    expect(await repository.invite(tokenHash(1))).toEqual(invite);
+
+    const joining = joiningAs(undefined);
+    expect(await repository.join(joining, "sub-jo")).toBe("written");
+
+    expect(await repository.invite(tokenHash(1))).toBeUndefined();
+    expect(await repository.nameTaken(home.id, " JO ")).toBe(true);
+    expect(await repository.nameTaken(home.id, "Theo")).toBe(false);
+    expect(await repository.personFor("sub-jo")).toBe(theo);
+    expect(await repository.joinedWith(theo, tokenHash(1))).toBe(home.id);
+    expect(await repository.joinedWith(theo, tokenHash(2))).toBeUndefined();
+    expect(await repository.circlesOf(theo)).toEqual([home.id]);
+    expect(await repository.activity(home.id, [joining.activity.id])).toEqual([joining.activity]);
+  });
+
+  test("a membership the seed wrote, with no invite, was joined with none", async () => {
+    const { client } = clientAnswering(() => ({ Items: [{ PK: `PERSON#${sam.personId}`, SK: `CIRCLE#${home.id}`, circleId: home.id }] }));
+    expect(await tableRepository(client, table).joinedWith(sam.personId, tokenHash(1))).toBeUndefined();
+  });
+
+  test("an invite's activity reads back", async () => {
+    const made = accepted(decide(making, sam.personId, homeWith(), now)).activity;
+    const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: `ACT#${made.id}`, ...made } }));
+    expect(await tableRepository(client, table).activity(home.id, [made.id])).toEqual([made]);
+  });
+
+  test.each([
+    ["an invite whose expiry isn't a number", { ...invite, expiresAt: "soon" }],
+    ["an invite whose hash isn't one", { ...invite, tokenHash: "abc" }],
+  ])("refuses %s rather than trusting it", async (_what, stored) => {
+    const { client } = clientAnswering(() => ({ Item: { PK: "INVITE#x", SK: "INVITE", ...stored } }));
+    await expect(tableRepository(client, table).invite(tokenHash(1))).rejects.toThrow(/Stored INVITE/);
+  });
+
+  test("a join whose condition fails is a conflict, so it's reloaded and decided again", async () => {
+    const { client } = clientAnswering(() => {
+      throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "ConditionalCheckFailed" }] });
+    });
+    expect(await tableRepository(client, table).join(joiningAs(undefined), "sub-jo")).toBe("conflict");
   });
 });

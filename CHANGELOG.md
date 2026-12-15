@@ -2,6 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: invites, server side (15 Dec 2026)
+Any Member can invite someone by email, and they join by the link (ADR 0003 §4.3). Tested against fakes; nothing has touched AWS. **The schema is unchanged, but the Lambda's permissions and settings changed: the sandbox needs a redeploy.**
+- **Inviting** is an `act` command. The app makes the link's token and sends only its hash; the Invite holds the Circle, the email and a 7-day expiry. Drawer sends no email: the inviter sends the link. The invited email is set up in Cognito, with no message, so it can sign in by code.
+- **Joining** (`joinCircle(token, name)`): the Circle comes only from the invite, which must be there, unexpired (checked again inside the transaction) and for the signed-in, verified email. Every invite failure gives the same answer after the same reads. Then the name: unique in the Circle, ignoring case ("That name's taken" reaches only the invited person). One transaction uses up the invite and writes the name, the Person and sign-in lookup (if new), the Member, the membership and the activity. Sending the join again after it worked is answered as success.
+- **New permissions for the Lambda:** delete an item (the invite) and, on the one user pool, `ListUsers` (the joiner's verified email) and `AdminCreateUser` (the invited email). New dependency: `@aws-sdk/client-cognito-identity-provider`.
+
 ## Slice 1: a Delete keeps its id, for the Deleted row (15 Dec 2026)
 Server side of Undo from the Deleted row (Scott, 15 Dec). **The schema changed: the sandbox needs a redeploy.**
 - A Delete keeps its own activity id on the Idea (`deletedIn`), and the `ideas` read returns it (only to the Idea's author, as before).

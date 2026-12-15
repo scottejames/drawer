@@ -183,7 +183,7 @@ describe("the drawer-api Lambda", () => {
     });
   });
 
-  test("may only get, query, put, update and condition-check items in the one table", () => {
+  test("may only get, query, put, update, delete and condition-check items in the one table (joining deletes the invite)", () => {
     const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
     const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap(
       (policy) => (policy.Properties.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement,
@@ -192,9 +192,31 @@ describe("the drawer-api Lambda", () => {
     expect(onData).toEqual([
       {
         Effect: "Allow",
-        Action: ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"],
+        Action: [
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
+          "dynamodb:DeleteItem",
+          "dynamodb:ConditionCheckItem",
+        ],
         Resource: { "Fn::GetAtt": [table, "Arn"] },
       },
     ]);
+  });
+
+  test("may only look up a person's email and create an invited person, in the one user pool, and is told its id", () => {
+    const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap(
+      (policy) => (policy.Properties.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement,
+    );
+    const onCognito = statements.filter((statement) => JSON.stringify(statement.Action).includes("cognito-idp:"));
+    expect(onCognito).toEqual([
+      { Effect: "Allow", Action: ["cognito-idp:ListUsers", "cognito-idp:AdminCreateUser"], Resource: expect.anything() },
+    ]);
+    expect(JSON.stringify(onCognito[0]?.Resource)).toMatch(/UserPool/);
+    api.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ DRAWER_USER_POOL: Match.objectLike({ Ref: Match.stringLikeRegexp("UserPool") }) }) },
+    });
+    expect(everyAction().filter((action) => action.startsWith("cognito-idp:"))).toEqual(["cognito-idp:ListUsers", "cognito-idp:AdminCreateUser"]);
   });
 });

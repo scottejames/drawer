@@ -15,12 +15,17 @@ import {
   sam,
   uuidv7At,
 } from "../../../src/domain/fixtures";
-import { answer } from "./api";
+import { answer, type UserPool } from "./api";
 import { fakeRepository } from "./fake-repository";
 
 const people = { "sub-sam": sam.personId, "sub-jo": jo.personId, "sub-izzy": izzy.personId, "sub-kit": kit };
 const notFound = { outcome: "refused", reason: "notFound" };
 const elsewhere = uuidv7At<CircleId>(Date.UTC(2026, 0, 3), 0);
+/** Nothing here invites or joins (invites.test.ts does), so asking Cognito anything is a failure. */
+const userPool: UserPool = {
+  verifiedEmail: () => Promise.reject(new Error("Cognito was asked for an email")),
+  letSignIn: () => Promise.reject(new Error("Cognito was asked to let someone in")),
+};
 
 /** An AppSync Lambda payload, as Amplify's generated resolver sends it. */
 function request(fieldName: string, sub: string | undefined, args: Record<string, unknown> = {}) {
@@ -42,14 +47,14 @@ describe("the ideas query", () => {
   const repository = () => fakeRepository(people, [homeWith({ ideas: [samsOlder, josIdea, samsNewer] })]);
 
   test("returns only the caller's own Ideas, in every state, newest first", async () => {
-    expect(await answer(request("ideas", "sub-sam", { circleId: home.id }), repository(), now)).toEqual({
+    expect(await answer(request("ideas", "sub-sam", { circleId: home.id }), repository(), now, userPool)).toEqual({
       outcome: "found",
       ideas: [samsNewer, samsOlder],
     });
   });
 
   test("never returns another Member's Idea", async () => {
-    expect(await answer(request("ideas", "sub-jo", { circleId: home.id }), repository(), now)).toEqual({
+    expect(await answer(request("ideas", "sub-jo", { circleId: home.id }), repository(), now, userPool)).toEqual({
       outcome: "found",
       ideas: [josIdea],
     });
@@ -62,7 +67,7 @@ describe("the ideas query", () => {
     ["a Circle that doesn't exist", "sub-sam", elsewhere],
     ["a Circle id that isn't an id", "sub-sam", "C#home"],
   ])("%s gets the same notFound", async (_who, sub, circleId) => {
-    expect(await answer(request("ideas", sub, { circleId }), repository(), now)).toEqual(notFound);
+    expect(await answer(request("ideas", sub, { circleId }), repository(), now, userPool)).toEqual(notFound);
   });
 });
 
@@ -70,7 +75,7 @@ describe("the circles query", () => {
   const repository = () => fakeRepository(people, [homeWith()]);
 
   test("lists the Circles the caller is a current Member of", async () => {
-    expect(await answer(request("circles", "sub-sam"), repository(), now)).toEqual([home]);
+    expect(await answer(request("circles", "sub-sam"), repository(), now, userPool)).toEqual([home]);
   });
 
   test.each([
@@ -78,7 +83,7 @@ describe("the circles query", () => {
     ["Kit, who was never a Member, so the app says to ask for an invite", "sub-kit"],
     ["someone signed in with no Person yet", "sub-nobody"],
   ])("is empty for %s", async (_who, sub) => {
-    expect(await answer(request("circles", sub), repository(), now)).toEqual([]);
+    expect(await answer(request("circles", sub), repository(), now, userPool)).toEqual([]);
   });
 });
 
@@ -87,7 +92,7 @@ describe("the act mutation", () => {
     const repository = fakeRepository(people, [homeWith()]);
     const command = capture(1, " Fix the gate ");
 
-    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(await answer(request("act", "sub-sam", { command }), repository, now, userPool)).toEqual({ outcome: "accepted" });
     expect(repository.stored(home.id)).toEqual(
       homeWith({
         ideas: [{ ...ideaBy(sam, 1), createdAt: now, text: " Fix the gate " }],
@@ -102,16 +107,16 @@ describe("the act mutation", () => {
     const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
     const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deletion.id };
 
-    expect(await answer(request("act", "sub-sam", { command: deletion }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(await answer(request("act", "sub-sam", { command: deletion }), repository, now, userPool)).toEqual({ outcome: "accepted" });
     expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted", deletedIn: deletion.id }]);
-    expect(await answer(request("act", "sub-sam", { command: undo }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(await answer(request("act", "sub-sam", { command: undo }), repository, now, userPool)).toEqual({ outcome: "accepted" });
     expect(repository.stored(home.id).ideas).toEqual([idea]);
   });
 
   test("Delete, Undo, Delete again: the first Delete can't be taken back again, and the second still stands", async () => {
     const idea = ideaBy(sam, 1);
     const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
-    const send = (command: object) => answer(request("act", "sub-sam", { command }), repository, now);
+    const send = (command: object) => answer(request("act", "sub-sam", { command }), repository, now, userPool);
     const first = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
     const second = { ...first, id: commandId(4) };
 
@@ -129,7 +134,7 @@ describe("the act mutation", () => {
   test("a command sent as a JSON string is read too", async () => {
     const repository = fakeRepository(people, [homeWith()]);
     const command = JSON.stringify(capture(1, "Fix the gate"));
-    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+    expect(await answer(request("act", "sub-sam", { command }), repository, now, userPool)).toEqual({ outcome: "accepted" });
   });
 
   test.each<[string, unknown]>([
@@ -138,7 +143,7 @@ describe("the act mutation", () => {
     ["blank words", capture(1, "  ")],
   ])("%s is invalid and writes nothing", async (_what, command) => {
     const repository = fakeRepository(people, [homeWith()]);
-    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({
+    expect(await answer(request("act", "sub-sam", { command }), repository, now, userPool)).toEqual({
       outcome: "refused",
       reason: "invalid",
     });
@@ -159,7 +164,7 @@ describe("the act mutation", () => {
       ["capturing into a Circle that doesn't exist", { ...capture(2, "Fix the gate"), circleId: elsewhere }],
     ])("Jo %s: notFound, and nothing is written", async (_what, command) => {
       const fake = repository();
-      expect(await answer(request("act", "sub-jo", { command }), fake, now)).toEqual(notFound);
+      expect(await answer(request("act", "sub-jo", { command }), fake, now, userPool)).toEqual(notFound);
       expect(fake.writes).toBe(0);
     });
 
@@ -167,7 +172,7 @@ describe("the act mutation", () => {
       const izzysIdea = ideaBy(izzy, 2);
       const fake = fakeRepository(people, [homeWith({ ideas: [izzysIdea] })]);
       const command = { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: izzysIdea.id };
-      expect(await answer(request("act", "sub-izzy", { command }), fake, now)).toEqual(notFound);
+      expect(await answer(request("act", "sub-izzy", { command }), fake, now, userPool)).toEqual(notFound);
     });
   });
 
@@ -176,8 +181,8 @@ describe("the act mutation", () => {
       const repository = fakeRepository(people, [homeWith()]);
       const command = capture(1, "Fix the gate");
 
-      await answer(request("act", "sub-sam", { command }), repository, now);
-      expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+      await answer(request("act", "sub-sam", { command }), repository, now, userPool);
+      expect(await answer(request("act", "sub-sam", { command }), repository, now, userPool)).toEqual({ outcome: "accepted" });
       expect(repository.writes).toBe(1);
       expect(repository.stored(home.id).activity).toHaveLength(1);
     });
@@ -188,7 +193,7 @@ describe("the act mutation", () => {
       // The first attempt lands after this one has loaded, so this one's write finds ACT# taken.
       repository.beforeNextWrite = () => repository.land(accepted(decide(command, sam.personId, homeWith(), now)));
 
-      expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+      expect(await answer(request("act", "sub-sam", { command }), repository, now, userPool)).toEqual({ outcome: "accepted" });
       expect(repository.writes).toBe(1);
       expect(repository.stored(home.id).activity).toHaveLength(1);
     });
@@ -203,7 +208,7 @@ describe("the act mutation", () => {
     repository.beforeNextWrite = () =>
       repository.land(accepted(decide(fromPhone, sam.personId, homeWith({ ideas: [idea] }), now)));
 
-    expect(await answer(request("act", "sub-sam", { command: fromDesk }), repository, now)).toEqual({
+    expect(await answer(request("act", "sub-sam", { command: fromDesk }), repository, now, userPool)).toEqual({
       outcome: "refused",
       reason: "changedSince",
     });
@@ -217,7 +222,7 @@ describe("the act mutation", () => {
       return "conflict";
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(answer(request("act", "sub-sam", { command: capture(1, "Fix the gate") }), repository, now)).rejects.toThrow(
+    await expect(answer(request("act", "sub-sam", { command: capture(1, "Fix the gate") }), repository, now, userPool)).rejects.toThrow(
       "Something went wrong. Try again.",
     );
     expect(repository.writes).toBe(3);
@@ -233,7 +238,7 @@ describe("the act mutation", () => {
       const repository = fakeRepository(people, [homeWith(before)]);
       repository.afterFirstContentRead = () => repository.land(accepted(decide(command, sam.personId, homeWith(before), now)));
 
-      expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+      expect(await answer(request("act", "sub-sam", { command }), repository, now, userPool)).toEqual({ outcome: "accepted" });
       expect(repository.stored(home.id).activity.map((activity) => activity.id)).toEqual([command.id]);
     });
   });
@@ -246,8 +251,8 @@ describe("the act mutation", () => {
     const hidden = fakeRepository(people, [snapshot]);
     const missing = fakeRepository(people, [snapshot]);
 
-    expect(await answer(request("act", "sub-jo", { command: undo(samsDelete.id) }), hidden, now)).toEqual(notFound);
-    expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: undo(samsDelete.id) }), hidden, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now, userPool)).toEqual(notFound);
     expect(hidden.reads).toEqual(missing.reads);
   });
 
@@ -259,8 +264,8 @@ describe("the act mutation", () => {
     const reused = fakeRepository(people, [snapshot]);
     const unused = fakeRepository(people, [snapshot]);
 
-    expect(await answer(request("act", "sub-jo", { command: josDelete(samsDelete.id) }), reused, now)).toEqual(notFound);
-    expect(await answer(request("act", "sub-jo", { command: josDelete(commandId(99)) }), unused, now)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: josDelete(samsDelete.id) }), reused, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: josDelete(commandId(99)) }), unused, now, userPool)).toEqual(notFound);
     expect(reused.reads).toEqual(unused.reads);
   });
 });
@@ -293,10 +298,10 @@ describe("who is calling", () => {
   ])("%s, with no user-pool sub, is nobody and changes nothing", async (_who, identity) => {
     const fake = repository();
     const as = (fieldName: string, args: Record<string, unknown> = {}) => ({ fieldName, arguments: args, identity });
-    expect(await answer(as("ideas", { circleId: home.id }), fake, now)).toEqual(notFound);
-    expect(await answer(as("circles"), fake, now)).toEqual([]);
+    expect(await answer(as("ideas", { circleId: home.id }), fake, now, userPool)).toEqual(notFound);
+    expect(await answer(as("circles"), fake, now, userPool)).toEqual([]);
     const command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
-    expect(await answer(as("act", { command }), fake, now)).toEqual(notFound);
+    expect(await answer(as("act", { command }), fake, now, userPool)).toEqual(notFound);
     expect(fake.writes).toBe(0);
     expect(fake.reads).toEqual([]);
   });
@@ -315,9 +320,9 @@ describe("membership is checked first: the caller's Member item is read before a
     ["a Circle that doesn't exist", "sub-sam", elsewhere],
   ])("%s: Ideas, Delete and Undo answer notFound after reading only that Member item", async (_who, sub, circleId) => {
     const fake = repository();
-    expect(await answer(request("ideas", sub, { circleId }), fake, now)).toEqual(notFound);
-    expect(await answer(request("act", sub, { command: { ...deletion, circleId } }), fake, now)).toEqual(notFound);
-    expect(await answer(request("act", sub, { command: { ...undo, circleId } }), fake, now)).toEqual(notFound);
+    expect(await answer(request("ideas", sub, { circleId }), fake, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", sub, { command: { ...deletion, circleId } }), fake, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", sub, { command: { ...undo, circleId } }), fake, now, userPool)).toEqual(notFound);
     expect(fake.reads).toEqual([
       ["member", 1],
       ["member", 1],
@@ -327,7 +332,7 @@ describe("membership is checked first: the caller's Member item is read before a
 
   test("the circles query reads nothing more of a Circle its caller has left", async () => {
     const fake = repository();
-    expect(await answer(request("circles", "sub-izzy"), fake, now)).toEqual([]);
+    expect(await answer(request("circles", "sub-izzy"), fake, now, userPool)).toEqual([]);
     expect(fake.reads).toEqual([["member", 1]]);
   });
 });
@@ -341,7 +346,7 @@ describe("when something goes wrong", () => {
       throw new Error(`Stored IDEA#${ideaId(1)} has no readable text in arn:aws:dynamodb:eu-west-2:123456789012:table/T`);
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const failed = answer(request("ideas", "sub-sam", { circleId: home.id }), fake, now);
+    const failed = answer(request("ideas", "sub-sam", { circleId: home.id }), fake, now, userPool);
     await expect(failed).rejects.toThrow(generic);
     await expect(failed).rejects.not.toThrow(/IDEA#|arn:/);
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("no readable text") }));
@@ -350,7 +355,7 @@ describe("when something goes wrong", () => {
 
   test("an operation the schema doesn't have gets the same plain message", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(answer(request("projects", "sub-sam"), fakeRepository(people, [homeWith()]), now)).rejects.toThrow(generic);
+    await expect(answer(request("projects", "sub-sam"), fakeRepository(people, [homeWith()]), now, userPool)).rejects.toThrow(generic);
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: "No operation projects" }));
     log.mockRestore();
   });

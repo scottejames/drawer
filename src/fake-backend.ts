@@ -87,7 +87,7 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
         if (decision.outcome === "refused") return decision;
         for (const change of decision.changes) {
           if (change.kind === "createIdea") home.ideas.push(change.idea);
-          else home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? updated(idea, change.after) : idea));
+          else if (change.kind === "updateIdea") home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? updated(idea, change.after) : idea));
         }
         if (decision.changes.length > 0) home.activity.push(decision.activity);
         return { outcome: "accepted" };

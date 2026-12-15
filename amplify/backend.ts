@@ -46,7 +46,21 @@ backend.addOutput({ custom: { drawerTable: table.tableName } });
 // Exactly what table.ts does, and nothing on any other table.
 lambda.addToRolePolicy(
   new PolicyStatement({
-    actions: ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"],
+    actions: [
+      "dynamodb:GetItem",
+      "dynamodb:Query",
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+      "dynamodb:DeleteItem",
+      "dynamodb:ConditionCheckItem",
+    ],
     resources: [table.tableArn],
   }),
+);
+
+// Exactly what user-pool.ts does: read the joiner's verified email, and let an invited email sign in.
+const { userPool } = backend.auth.resources;
+backend.drawerApi.addEnvironment("DRAWER_USER_POOL", userPool.userPoolId);
+lambda.addToRolePolicy(
+  new PolicyStatement({ actions: ["cognito-idp:ListUsers", "cognito-idp:AdminCreateUser"], resources: [userPool.userPoolArn] }),
 );
