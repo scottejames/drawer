@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { DrawerApi } from "../backend";
-import { idFrom, newId, serverTime, type Command, type Idea, type IdeaId, type IdeaState, type PersonId } from "../domain";
+import { idFrom, newId, serverTime, type Activity, type ActivityId, type Command, type Idea, type IdeaId, type IdeaState, type PersonId } from "../domain";
 import { fakeBackend, fakeHome } from "../fake-backend";
 import { IdeasTab } from "./IdeasTab";
 
@@ -24,9 +24,9 @@ function idea(n: number, text: string, state: IdeaState = "unsorted"): Idea {
   };
 }
 
-/** Sam, signed in to Home, with these Ideas on the server. Every command sent is recorded. */
+/** Sam, signed in to Home, with these Ideas on the server (and the Deletes of deleted ones). Every command sent is recorded. */
 function openIdeas(ideas: Idea[] = [], changes: Partial<DrawerApi> = {}) {
-  const backend = fakeBackend({ signedInAs: "sam@example.com", ideas });
+  const backend = fakeBackend({ signedInAs: "sam@example.com", ideas, activity: ideas.flatMap(deletionOf) });
   const sent: Command[] = [];
   const api: DrawerApi = {
     ...backend.api,
@@ -49,7 +49,7 @@ function add(words: string) {
 
 const shownIdeas = () => within(screen.getByRole("list", { name: "Your ideas" })).getAllByRole("listitem").map((item) => item.textContent);
 
-test("says it's loading, then lists your unsorted Ideas newest first, without deleted ones", async () => {
+test("says it's loading, then lists your unsorted Ideas newest first, with deleted ones folded away", async () => {
   openIdeas([idea(1, "repeat prescription"), idea(2, "fence blew down"), idea(3, "old one", "deleted")]);
 
   expect(screen.getByText("Loading your ideas…")).toBeDefined();
@@ -58,6 +58,8 @@ test("says it's loading, then lists your unsorted Ideas newest first, without de
   await screen.findByRole("list", { name: "Your ideas" });
   expect(shownIdeas()).toEqual(["fence blew down", "repeat prescription"]);
   expect(screen.getByText("Only you can see your ideas.")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Deleted", expanded: false })).toBeDefined();
+  expect(screen.queryByText("old one")).toBeNull();
 });
 
 test("with no Ideas, says so once loaded", async () => {
@@ -359,4 +361,70 @@ test("an Idea deleted, brought back and deleted again is deleted again", async (
 
   await screen.findByText("No ideas yet.");
   await vi.waitFor(() => expect(backend.stored().ideas[0]?.state).toBe("deleted"));
+});
+
+/** An Idea its author deleted with the Delete `n`, which the Deleted row can take back. */
+function deletedIdea(n: number, text: string): Idea {
+  const deletedIn = newId<ActivityId>(Date.UTC(2026, 11, 14, 10, n), new Uint8Array(10).fill(n));
+  return { ...idea(n, text, "deleted"), deletedIn };
+}
+
+function deletionOf({ id, circleId, createdBy, deletedIn }: Idea): Activity[] {
+  if (deletedIn === undefined) return [];
+  const at = serverTime(Date.UTC(2026, 11, 14, 10));
+  const after = { state: "deleted" as const, deletedIn };
+  return [{ id: deletedIn, circleId, by: createdBy, at, verb: "idea.deleted", ideaId: id, before: { state: "unsorted" }, after }];
+}
+
+const deletedRow = () => within(screen.getByRole("list", { name: "Deleted ideas" }));
+
+test("the Deleted row lists your deleted Ideas, and Undo there takes that Delete back under a new id", async () => {
+  const prescription = deletedIdea(1, "repeat prescription");
+  const { backend, sent } = openIdeas([prescription, deletedIdea(2, "fence blew down"), idea(3, "call the council")]);
+  await screen.findByRole("list", { name: "Your ideas" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Deleted", expanded: false }));
+  expect(deletedRow().getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "fence blew downUndo",
+    "repeat prescriptionUndo",
+  ]);
+  fireEvent.click(deletedRow().getAllByRole("button", { name: "Undo" })[1] as HTMLElement);
+
+  expect(shownIdeas()).toEqual(["call the council", "repeat prescription"]);
+  await vi.waitFor(() => expect(backend.stored().ideas.find((i) => i.id === prescription.id)?.state).toBe("unsorted"));
+  expect(sent[0]).toMatchObject({ type: "takeBack", activityId: prescription.deletedIn });
+  expect(sent[0]?.id).not.toBe(prescription.deletedIn);
+  expect(backend.stored().ideas.find((i) => i.id === prescription.id)).not.toHaveProperty("deletedIn");
+});
+
+test("with nothing deleted there's no Deleted row", async () => {
+  openIdeas([idea(1, "repeat prescription")]);
+  await screen.findByRole("list", { name: "Your ideas" });
+
+  expect(screen.queryByRole("button", { name: "Deleted" })).toBeNull();
+});
+
+test("a second Delete doesn't lose the first one's way back: both are in the Deleted row", async () => {
+  const { backend } = openIdeas([idea(1, "repeat prescription"), idea(2, "fence blew down")]);
+  await screen.findByRole("list", { name: "Your ideas" });
+  for (const text of ["fence blew down", "repeat prescription"]) {
+    fireEvent.click(screen.getByRole("button", { name: text }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  }
+  await vi.waitFor(() => expect(backend.stored().ideas.every((i) => i.state === "deleted")).toBe(true));
+
+  fireEvent.click(screen.getByRole("button", { name: "Deleted" }));
+  fireEvent.click(deletedRow().getAllByRole("button", { name: "Undo" })[0] as HTMLElement);
+
+  expect(shownIdeas()).toEqual(["fence blew down"]);
+  await vi.waitFor(() => expect(backend.stored().ideas.find((i) => i.text === "fence blew down")?.state).toBe("unsorted"));
+});
+
+test("an Idea deleted before Deletes kept their id is listed as deleted, without an Undo it can't do", async () => {
+  openIdeas([idea(1, "old one", "deleted")]);
+  await screen.findByText("No ideas yet.");
+
+  fireEvent.click(screen.getByRole("button", { name: "Deleted" }));
+
+  expect(deletedRow().getAllByRole("listitem").map((item) => item.textContent)).toEqual(["old one"]);
 });

@@ -6,7 +6,7 @@ import { useIdeas } from "./use-ideas";
 /** As in the prototype: long enough to reach Undo, short enough not to linger. */
 const toastMs = 6000;
 
-/** Capture one sentence, see your own Ideas, and delete one with Undo (slice 1). */
+/** Capture one sentence, see your own Ideas, and delete one with Undo, straight away or from the Deleted row (P16). */
 export function IdeasTab({
   api,
   circleId,
@@ -24,7 +24,9 @@ export function IdeasTab({
   const box = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<IdeaId>();
   const [tooLong, setTooLong] = useState(false);
-  const [deleted, setDeleted] = useState<{ idea: IdeaShown; deleteId: ActivityId }>();
+  /** The Delete the toast offers to undo. */
+  const [deleted, setDeleted] = useState<{ ideaId: IdeaId; deleteId: ActivityId }>();
+  const [showDeleted, setShowDeleted] = useState(false);
 
   useEffect(() => {
     if (deleted === undefined) return;
@@ -50,8 +52,8 @@ export function IdeasTab({
     if (deleting.current.has(idea.id)) return;
     deleting.current.add(idea.id);
     setOpen(undefined);
-    const { deleteId, saved } = ideas.deleteIdea(idea);
-    setDeleted({ idea, deleteId });
+    const { deleteId, saved } = ideas.deleteIdea(idea.id);
+    setDeleted({ ideaId: idea.id, deleteId });
     void saved.then((done) => {
       if (done) return;
       // No Undo for a Delete the server refused, and the Idea can be deleted again.
@@ -60,15 +62,17 @@ export function IdeasTab({
     });
   }
 
-  function undo() {
-    if (deleted === undefined || undone.current.has(deleted.deleteId)) return;
-    undone.current.add(deleted.deleteId);
-    deleting.current.delete(deleted.idea.id);
-    setDeleted(undefined);
-    ideas.undo(deleted.idea, deleted.deleteId);
+  function undo(ideaId: IdeaId, deleteId: ActivityId) {
+    if (undone.current.has(deleteId)) return;
+    undone.current.add(deleteId);
+    deleting.current.delete(ideaId);
+    setDeleted((shown) => (shown?.deleteId === deleteId ? undefined : shown));
+    ideas.undo(ideaId, deleteId);
   }
 
   if (ideas.list === "notMember") return <p>Ask someone for an invite.</p>;
+  const unsorted = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "unsorted");
+  const deletedIdeas = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "deleted");
   return (
     <>
       {ideas.list === "loading" && <p className="quiet">Loading your ideas…</p>}
@@ -93,11 +97,11 @@ export function IdeasTab({
           </form>
           {tooLong && <p role="alert">An idea can be up to 1,000 characters.</p>}
           <p className="hint">Only you can see your ideas.</p>
-          {ideas.list.length === 0 ? (
+          {unsorted.length === 0 ? (
             <p className="quiet empty">No ideas yet.</p>
           ) : (
             <ul className="rows" aria-label="Your ideas">
-              {ideas.list.map((idea) => (
+              {unsorted.map((idea) => (
                 <li key={idea.id}>
                   <button
                     type="button"
@@ -118,6 +122,28 @@ export function IdeasTab({
               ))}
             </ul>
           )}
+          {deletedIdeas.length > 0 && (
+            <>
+              <button type="button" className="fold" aria-expanded={showDeleted} onClick={() => setShowDeleted(!showDeleted)}>
+                Deleted
+              </button>
+              {showDeleted && (
+                <ul className="rows" aria-label="Deleted ideas">
+                  {deletedIdeas.map(({ id, text, deletedIn }) => (
+                    <li key={id} className="deleted">
+                      <span>{text}</span>
+                      {/* An Idea deleted before Deletes kept their id has nothing to take back. */}
+                      {deletedIn && (
+                        <button type="button" className="link" onClick={() => undo(id, deletedIn)}>
+                          Undo
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
         </>
       )}
       {ideas.failing && (
@@ -132,7 +158,7 @@ export function IdeasTab({
       {deleted && (
         <output className="toast">
           Deleted.
-          <button type="button" className="toast-undo" onClick={undo}>
+          <button type="button" className="toast-undo" onClick={() => undo(deleted.ideaId, deleted.deleteId)}>
             Undo
           </button>
         </output>

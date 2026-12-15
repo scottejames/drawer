@@ -10,6 +10,7 @@ import {
   type CircleId,
   type CircleSnapshot,
   type Idea,
+  type IdeaFields,
   type PersonId,
 } from "./domain";
 
@@ -22,6 +23,12 @@ const people: Record<string, PersonId> = {
   "kit@example.com": "01900000-0000-7000-8000-000000000003" as PersonId,
 };
 
+/** As the table writes it: `after`'s fields are set, and Delete's id goes when `after` has none. */
+function updated(idea: Idea, after: IdeaFields): Idea {
+  const { deletedIn: _, ...rest } = idea;
+  return { ...rest, ...after };
+}
+
 export interface FakeBackend extends Backend {
   /** The next `calls` API calls fail as a dropped connection would; the commands among them aren't written. */
   failNext(calls: number): void;
@@ -29,7 +36,7 @@ export interface FakeBackend extends Backend {
   stored(): { ideas: readonly Idea[]; activity: readonly Activity[] };
 }
 
-export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[] } = {}): FakeBackend {
+export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activity?: Activity[] } = {}): FakeBackend {
   let signedIn = start.signedInAs === undefined ? undefined : people[start.signedInAs];
   let codeSentTo: string | undefined;
   let failures = 0;
@@ -37,7 +44,7 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[] } = {})
     circle: fakeHome,
     members: [{ circleId: fakeHome.id, personId: people["sam@example.com"] as PersonId, name: "Sam" }],
     ideas: [...(start.ideas ?? [])],
-    activity: [],
+    activity: [...(start.activity ?? [])],
   };
   const dropped = () => {
     if (failures === 0) return false;
@@ -51,7 +58,7 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[] } = {})
     stored: () => structuredClone({ ideas: home.ideas, activity: home.activity }),
     signIn: {
       isSignedIn: async () => signedIn !== undefined,
-      // Like Cognito with user-existence errors off: an unknown email "gets a code" that never works.
+      // Like Cognito with user-existence errors on (ENABLED): an unknown email "gets a code" that never works.
       sendCode: async (email) => {
         codeSentTo = email;
         return "codeSent";
@@ -80,7 +87,7 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[] } = {})
         if (decision.outcome === "refused") return decision;
         for (const change of decision.changes) {
           if (change.kind === "createIdea") home.ideas.push(change.idea);
-          else home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? { ...idea, ...change.after } : idea));
+          else home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? updated(idea, change.after) : idea));
         }
         if (decision.changes.length > 0) home.activity.push(decision.activity);
         return { outcome: "accepted" };

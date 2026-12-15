@@ -33,11 +33,19 @@ test("Sam captures Ideas, deletes one and takes it back, on the phone", async ({
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(ideas).toHaveText(["repeat prescription", "The fence blew down last night, should get it replaced"]);
 
+  await page.getByRole("button", { name: "repeat prescription" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Deleted" }).click();
+  await expect(page.getByRole("list", { name: "Deleted ideas" }).getByRole("listitem")).toHaveText(["repeat prescriptionUndo"]);
+
   // Nothing wider than the phone, and every button big enough to tap.
   expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
   for (const button of await page.getByRole("button").all()) {
     expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
+
+  await page.getByRole("list", { name: "Deleted ideas" }).getByRole("button", { name: "Undo" }).click();
+  await expect(ideas).toHaveText(["repeat prescription", "The fence blew down last night, should get it replaced"]);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Your email")).toBeVisible();

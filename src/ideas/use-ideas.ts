@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import {
   newId,
-  newestFirst,
   withinClockWindow,
   type ActivityId,
   type CircleId,
@@ -25,8 +24,8 @@ const waitedTooLong = "That waited too long to save, so it didn't. Try it again.
 
 function listFrom(answer: Awaited<ReturnType<DrawerApi["ideas"]>>): IdeasList {
   if (answer.outcome === "refused") return "notMember";
-  // Only unsorted Ideas are listed; Later and Deleted have no rows in slice 1.
-  return answer.outcome === "found" ? answer.ideas.filter((idea) => idea.state === "unsorted") : "failed";
+  // Unsorted Ideas, and deleted ones for the Deleted row; Later has no row in slice 1.
+  return answer.outcome === "found" ? answer.ideas.filter((idea) => idea.state === "unsorted" || idea.state === "deleted") : "failed";
 }
 
 /** Made on this device (ADR 0003 §8). The server refuses an id whose time is more than 10 minutes from its own. */
@@ -101,14 +100,15 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
       change((ideas) => [{ id: ideaId, text, state: "unsorted" }, ...ideas]);
       return save({ type: "captureIdea", id: freshId(), circleId, ideaId, text });
     },
-    /** The Delete's id, which Undo names, and whether the server took it. */
-    deleteIdea(idea: IdeaShown): { deleteId: ActivityId; saved: Promise<boolean> } {
+    /** Moves the Idea to the Deleted row. Returns the Delete's id, which Undo names, and whether the server took it. */
+    deleteIdea(ideaId: IdeaId): { deleteId: ActivityId; saved: Promise<boolean> } {
       const deleteId = freshId<ActivityId>();
-      change((ideas) => ideas.filter((shown) => shown.id !== idea.id));
-      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId: idea.id }) };
+      change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "deleted", deletedIn: deleteId } : idea)));
+      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId }) };
     },
-    undo(idea: IdeaShown, deleteId: ActivityId) {
-      change((ideas) => [idea, ...ideas].toSorted(newestFirst));
+    /** Takes back the Delete `deleteId`, under a new command id; slice 1 only deletes unsorted Ideas. */
+    undo(ideaId: IdeaId, deleteId: ActivityId) {
+      change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "unsorted" } : idea)));
       void save({ type: "takeBack", id: freshId(), circleId, activityId: deleteId });
     },
   };

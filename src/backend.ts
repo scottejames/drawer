@@ -20,7 +20,7 @@ export interface SignIn {
 }
 
 /** What the API sends of an Idea (amplify/data/resource.ts). */
-export type IdeaShown = Pick<Idea, "id" | "text" | "state">;
+export type IdeaShown = Pick<Idea, "id" | "text" | "state" | "deletedIn">;
 
 export type Failed = { outcome: "failed" };
 

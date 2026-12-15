@@ -5,7 +5,7 @@ import { Amplify } from "aws-amplify";
 import { generateClient, type GraphQLResult } from "aws-amplify/api";
 import { confirmSignIn, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
 import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, SignIn } from "./backend";
-import type { Circle, Reason } from "./domain";
+import { idFrom, type ActivityId, type Circle, type Reason } from "./domain";
 
 /** The Backend for the contents of amplify_outputs.json. */
 export function amplifyBackend(outputs: unknown): Backend {
@@ -83,7 +83,7 @@ const isReason = (sent: string | null): sent is Reason => reasons.some((reason) 
 
 const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
-  ideas(circleId: $circleId) { outcome ideas { id text state } }
+  ideas(circleId: $circleId) { outcome ideas { id text state deletedIn } }
 }`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
 
@@ -110,9 +110,16 @@ function appSyncApi(): DrawerApi {
       return data ? { outcome: "found", circles: data.circles } : failed;
     },
     ideas: async (circleId) => {
-      const data = await call<{ ideas: { outcome: string; ideas: IdeaShown[] | null } }>(ideasQuery, { circleId });
+      type Sent = Omit<IdeaShown, "deletedIn"> & { deletedIn?: string | null };
+      const data = await call<{ ideas: { outcome: string; ideas: Sent[] | null } }>(ideasQuery, { circleId });
       if (data === undefined) return failed;
-      return data.ideas.outcome === "found" ? { outcome: "found", ideas: data.ideas.ideas ?? [] } : { outcome: "refused", reason: "notFound" };
+      if (data.ideas.outcome !== "found") return { outcome: "refused", reason: "notFound" };
+      // AppSync sends a field with no value as null: here that means absent.
+      const ideas = (data.ideas.ideas ?? []).map(({ deletedIn, ...idea }) => {
+        const id = idFrom<ActivityId>(deletedIn);
+        return id === undefined ? idea : { ...idea, deletedIn: id };
+      });
+      return { outcome: "found", ideas };
     },
     act: async (command): Promise<ActAnswer> => {
       // AWSJSON arguments travel as a string; drawer-api reads it with commandFrom.
