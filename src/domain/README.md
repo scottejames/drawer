@@ -18,6 +18,7 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 13. An Activity names one Idea (`ideaId`); a take-back has the verb `takenBack` and `undoes`.
 14. Each kind of id has its own type (`PersonId`, `IdeaId`, …).
 15. Property tests use fast-check.
+16. *Refines 2 and 4 (after the PR #5 review):* a used id that isn't the caller's retry goes on to the clock and the rules, and gets the answer an unused id would, except `invalid` where that would be accepted, so it can't reveal that someone else's activity exists.
 
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.

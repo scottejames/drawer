@@ -1,5 +1,6 @@
 // Test data only: an in-memory Repository with the same write conditions as the table.
-import type { Accepted, Activity, CircleId, CircleSnapshot, Idea, PersonId, ServerTime } from "../../../src/domain";
+// The membership condition is tested on the real transaction in table.test.ts.
+import type { Accepted, Activity, CircleId, CircleSnapshot, Idea, PersonId } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
 type Read = "member" | "circle" | "ideas" | "activity";
@@ -17,8 +18,6 @@ export interface FakeRepository extends Repository {
   beforeNextWrite?: () => void;
   /** Writes another request's transaction straight away. */
   land(accepted: Accepted): void;
-  /** The person leaves the Circle straight away. */
-  leave(circleId: CircleId, person: PersonId, at: ServerTime): void;
 }
 
 type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][] };
@@ -44,10 +43,6 @@ export function fakeRepository(people: Record<string, PersonId>, circles: Circle
     stored: (circleId) => structuredClone(storedIn(circleId)),
     land: (accepted) => {
       applied(storedIn(accepted.activity.circleId), accepted);
-    },
-    leave: (circleId, person, at) => {
-      const stored = storedIn(circleId);
-      stored.members = stored.members.map((m) => (m.personId === person ? { ...m, leftAt: at } : m));
     },
     personFor: async (sub) => people[sub],
     circlesOf: async (person) =>

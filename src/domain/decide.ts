@@ -67,12 +67,27 @@ export function decide(command: Command, actor: PersonId, snapshot: CircleSnapsh
   if (command.circleId !== snapshot.circle.id || !isCurrentMember(actor, snapshot)) return refused("notFound");
 
   const done = snapshot.activity.find((activity) => activity.id === command.id);
-  if (done !== undefined) return retry(command, actor, done);
+  if (done !== undefined && isRetry(command, actor, done)) return { outcome: "accepted", changes: [], activity: done };
 
   // Written so that an id whose time can't be read (NaN) is refused too.
   if (!(Math.abs(timeOf(command.id) - Date.parse(now)) <= clockWindowMs)) return refused("invalid");
 
-  const recorded = { id: command.id, circleId: snapshot.circle.id, by: actor, at: now };
+  const decision = decideByRules(command, { id: command.id, circleId: snapshot.circle.id, by: actor, at: now }, snapshot);
+  // Any other use of a used id gets the answer an unused id would, so it can't reveal that someone
+  // else's activity exists. Only "accepted" can't be given, as an id can't be written twice: a
+  // different command under a used id is a client bug, and refusing it means its words aren't lost silently.
+  return done !== undefined && decision.outcome === "accepted" ? refused("invalid") : decision;
+}
+
+/** The same person sending the same command again gets the stored answer and nothing is written. */
+function isRetry(command: Command, actor: PersonId, done: Activity): boolean {
+  if (done.by !== actor) return false;
+  return command.type === "takeBack"
+    ? done.verb === "takenBack" && done.undoes === command.activityId
+    : done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
+}
+
+function decideByRules(command: Command, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   switch (command.type) {
     case "captureIdea":
       return captureIdea(command, recorded, snapshot);
@@ -81,19 +96,6 @@ export function decide(command: Command, actor: PersonId, snapshot: CircleSnapsh
     case "takeBack":
       return takeBack(command, recorded, snapshot);
   }
-}
-
-/**
- * The same person sending the same command again gets the stored answer and nothing is written.
- * A different command under a used id is a client bug: refusing it means its words aren't lost silently.
- */
-function retry(command: Command, actor: PersonId, done: Activity): Decision {
-  if (done.by !== actor) return refused("notFound");
-  const same =
-    command.type === "takeBack"
-      ? done.verb === "takenBack" && done.undoes === command.activityId
-      : done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
-  return same ? { outcome: "accepted", changes: [], activity: done } : refused("invalid");
 }
 
 const verbOf = { captureIdea: "idea.captured", deleteIdea: "idea.deleted" } as const;
