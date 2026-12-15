@@ -39,6 +39,8 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 10. No AI where software would do (principle 14). Dates, ordering, permissions and money are plain code.
 11. No silently swallowed errors: an empty `catch {}` needs a comment saying why.
 12. No `any`, no non-null `!` without a reason, and no relaxing tsconfig to get rid of an error.
+13. No two tests in a file that check the same thing. Make them one `test.each`, or cut one.
+14. One function for each value worked out from the same source (such as seconds from a server time). Rule 6 covers abstractions; this covers repeated sums.
 
 ## 4. React and TypeScript
 - Strict mode, always (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`).
