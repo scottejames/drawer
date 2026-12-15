@@ -9,6 +9,8 @@ export const schema = a.schema({
     text: a.string().required(),
     state: a.string().required(),
     createdAt: a.string().required(),
+    /** The Delete that deleted it, which Undo from the Deleted row takes back; absent otherwise. */
+    deletedIn: a.id(),
   }),
   IdeasView: a.customType({ outcome: a.string().required(), reason: a.string(), ideas: a.ref("Idea").array() }),
   Circle: a.customType({ id: a.id().required(), name: a.string().required() }),

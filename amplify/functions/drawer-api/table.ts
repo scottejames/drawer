@@ -123,18 +123,26 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
 }
 
 // Works from the fields' own keys, so a field added to IdeaFields (Later's date) is conditioned too.
+// A field absent from `after` is removed; one absent from `before` must not exist yet.
 function updateOf(before: IdeaFields, after: IdeaFields) {
-  const names = Object.keys(after) as (keyof IdeaFields)[];
+  const names = Object.keys({ ...after, ...before }) as (keyof IdeaFields)[];
+  const named = names.map((name, n) => ({ name, n }));
+  const set = named.filter(({ name }) => after[name] !== undefined);
+  const removed = named.filter(({ name }) => after[name] === undefined);
   return {
-    UpdateExpression: `SET ${names.map((_, n) => `#f${n} = :after${n}`).join(", ")}`,
-    ConditionExpression: ["attribute_exists(PK)", ...names.map((_, n) => `#f${n} = :before${n}`)].join(" AND "),
-    ExpressionAttributeNames: Object.fromEntries(names.map((name, n) => [`#f${n}`, name])),
-    ExpressionAttributeValues: Object.fromEntries(
-      names.flatMap((name, n) => [
-        [`:after${n}`, after[name]],
-        [`:before${n}`, before[name]],
-      ]),
-    ),
+    UpdateExpression: [
+      `SET ${set.map(({ n }) => `#f${n} = :after${n}`).join(", ")}`,
+      ...(removed.length > 0 ? [`REMOVE ${removed.map(({ n }) => `#f${n}`).join(", ")}`] : []),
+    ].join(" "),
+    ConditionExpression: [
+      "attribute_exists(PK)",
+      ...named.map(({ name, n }) => (before[name] === undefined ? `attribute_not_exists(#f${n})` : `#f${n} = :before${n}`)),
+    ].join(" AND "),
+    ExpressionAttributeNames: Object.fromEntries(named.map(({ name, n }) => [`#f${n}`, name])),
+    ExpressionAttributeValues: Object.fromEntries([
+      ...set.map(({ name, n }) => [`:after${n}`, after[name]]),
+      ...named.filter(({ name }) => before[name] !== undefined).map(({ name, n }) => [`:before${n}`, before[name]]),
+    ]),
   };
 }
 
@@ -166,8 +174,11 @@ const oneOf =
   (value: unknown) =>
     allowed.find((one) => one === value);
 const fields = (value: unknown): IdeaFields | undefined => {
-  const state = oneOf(ideaStates)((value as Item | undefined)?.["state"]);
-  return state && { state };
+  const stored = value as Item | undefined;
+  const state = oneOf(ideaStates)(stored?.["state"]);
+  if (state === undefined || stored === undefined) return undefined;
+  const deletedIn = optional(stored, "deletedIn", idFrom<ActivityId>);
+  return deletedIn === undefined ? { state } : { state, deletedIn };
 };
 
 function circleFrom(item: Item): Circle {
@@ -185,7 +196,9 @@ function memberFrom(item: Item): Member {
 }
 
 function ideaFrom(item: Item): Idea {
-  return {
+  // Ideas stored before Deletes kept their id have none.
+  const deletedIn = optional(item, "deletedIn", idFrom<ActivityId>);
+  const idea: Idea = {
     id: field(item, "id", idFrom<IdeaId>),
     circleId: field(item, "circleId", idFrom<CircleId>),
     createdBy: field(item, "createdBy", idFrom<PersonId>),
@@ -193,6 +206,7 @@ function ideaFrom(item: Item): Idea {
     text: field(item, "text", text),
     state: field(item, "state", oneOf(ideaStates)),
   };
+  return deletedIn === undefined ? idea : { ...idea, deletedIn };
 }
 
 function activityFrom(item: Item): Activity {

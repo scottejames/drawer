@@ -1,7 +1,7 @@
 // Test data only: an in-memory Repository with the same write conditions as the table.
 // No test here exercises the membership condition (stillMember); it is tested on the real
 // transaction in table.test.ts.
-import type { Accepted, Activity, CircleId, CircleSnapshot, Idea, PersonId } from "../../../src/domain";
+import type { Accepted, Activity, Change, CircleId, CircleSnapshot, Idea, IdeaFields, PersonId } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
 type Read = "member" | "circle" | "ideas" | "activity";
@@ -80,14 +80,26 @@ export function fakeRepository(people: Record<string, PersonId>, circles: Circle
 function applied({ ideas, activity, members }: Stored, accepted: Accepted): Written {
   const ideaWith = (id: Idea["id"]) => ideas.find((idea) => idea.id === id);
   const actor = members.find((m) => m.personId === accepted.activity.by);
-  const holds = accepted.changes.every((change) =>
-    change.kind === "createIdea" ? ideaWith(change.idea.id) === undefined : ideaWith(change.ideaId)?.state === change.before.state,
-  );
+  // As table.ts conditions it: every field named in before or after still equals before (absent means absent).
+  const fieldsOf = (change: Extract<Change, { kind: "updateIdea" }>) =>
+    Object.keys({ ...change.after, ...change.before }) as (keyof IdeaFields)[];
+  const holds = accepted.changes.every((change) => {
+    if (change.kind === "createIdea") return ideaWith(change.idea.id) === undefined;
+    const idea = ideaWith(change.ideaId);
+    return idea !== undefined && fieldsOf(change).every((name) => idea[name] === change.before[name]);
+  });
   const stillMember = actor !== undefined && actor.leftAt === undefined;
   if (!holds || !stillMember || activity.some((done) => done.id === accepted.activity.id)) return "conflict";
   for (const change of accepted.changes) {
     if (change.kind === "createIdea") ideas.push(structuredClone(change.idea));
-    else Object.assign(ideaWith(change.ideaId) ?? {}, change.after);
+    else {
+      const idea = ideaWith(change.ideaId);
+      for (const name of fieldsOf(change)) {
+        if (idea === undefined) continue;
+        if (change.after[name] === undefined) delete idea[name];
+        else Object.assign(idea, { [name]: change.after[name] });
+      }
+    }
   }
   activity.push(structuredClone(accepted.activity));
   return "written";

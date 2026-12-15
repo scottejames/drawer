@@ -103,7 +103,7 @@ describe("the act mutation", () => {
     const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deletion.id };
 
     expect(await answer(request("act", "sub-sam", { command: deletion }), repository, now)).toEqual({ outcome: "accepted" });
-    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted" }]);
+    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted", deletedIn: deletion.id }]);
     expect(await answer(request("act", "sub-sam", { command: undo }), repository, now)).toEqual({ outcome: "accepted" });
     expect(repository.stored(home.id).ideas).toEqual([idea]);
   });

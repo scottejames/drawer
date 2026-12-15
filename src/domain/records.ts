@@ -28,11 +28,14 @@ export interface Idea {
   /** Exactly as the person typed it. */
   text: string;
   state: IdeaState;
+  /** The Delete that deleted it, so Undo from the Deleted row can name it. Absent otherwise. */
+  deletedIn?: ActivityId;
 }
 
-/** The fields an action can change on an Idea: states and dates only, never words. */
+/** The fields an action can change on an Idea: states, dates and ids, never words. An absent field is "none". */
 export interface IdeaFields {
   state: IdeaState;
+  deletedIn?: ActivityId;
 }
 
 export const verbs = ["idea.captured", "idea.deleted", "takenBack"] as const;

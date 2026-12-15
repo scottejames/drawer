@@ -145,7 +145,7 @@ function deleteIdea(command: DeleteIdea, recorded: Recorded, snapshot: CircleSna
   const idea = ideaSeenBy(recorded.by, command.ideaId, snapshot);
   if (idea === undefined) return refused("notFound");
   if (idea.state === "deleted") return refused("changedSince");
-  const after: IdeaFields = { state: "deleted" };
+  const after: IdeaFields = { state: "deleted", deletedIn: recorded.id };
   return updateIdea(idea, valuesNow(idea, after), after, { ...recorded, verb: "idea.deleted" });
 }
 
@@ -166,7 +166,9 @@ function takeBack(command: TakeBack, recorded: Recorded, snapshot: CircleSnapsho
 function valuesNow(idea: Idea, fields: IdeaFields): IdeaFields {
   const values = { ...fields };
   fieldNames(fields).forEach(<K extends keyof IdeaFields>(key: K) => {
-    values[key] = idea[key];
+    // An absent field has no key, so storage never has to store undefined.
+    if (idea[key] === undefined) delete values[key];
+    else values[key] = idea[key];
   });
   return values;
 }

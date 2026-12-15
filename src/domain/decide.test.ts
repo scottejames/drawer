@@ -133,14 +133,15 @@ describe("capturing an Idea", () => {
 });
 
 describe("deleting an Idea", () => {
-  test("its author's Delete sets the state to deleted and records the state before", () => {
+  test("its author's Delete sets the state to deleted, keeps its own id on the Idea for Undo, and records the state before", () => {
     const idea = ideaBy(sam, 1, "later");
 
     const decision = decide(deleteIdea(idea.id), sam.personId, homeWith({ ideas: [idea] }), now);
 
+    const after = { state: "deleted", deletedIn: commandId(2) };
     expect(decision).toEqual({
       outcome: "accepted",
-      changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "later" }, after: { state: "deleted" } }],
+      changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "later" }, after }],
       activity: {
         id: commandId(2),
         circleId: home.id,
@@ -149,9 +150,11 @@ describe("deleting an Idea", () => {
         verb: "idea.deleted",
         ideaId: idea.id,
         before: { state: "later" },
-        after: { state: "deleted" },
+        after,
       },
     });
+    // No key for a value that isn't there, so storage never sees undefined.
+    expect(decision.outcome === "accepted" && Object.keys(decision.activity.before ?? {})).toEqual(["state"]);
   });
 
   test("deleting an Idea that is already deleted is changedSince", () => {
@@ -183,6 +186,25 @@ describe("taking back a Delete (Undo)", () => {
         undoes: deletion.id,
       },
     });
+  });
+
+  test("taking back a Delete that kept its id clears that id along with restoring the state", () => {
+    const deletion = { ...deleteOf(ideaBy(sam, 1), "unsorted", 10), after: { state: "deleted" as const, deletedIn: commandId(10, nowMs - 30 * minutes) } };
+    const idea = { ...ideaBy(sam, 1, "deleted"), deletedIn: deletion.id };
+
+    const decision = decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now);
+
+    expect(decision).toMatchObject({
+      outcome: "accepted",
+      changes: [{ kind: "updateIdea", ideaId: idea.id, before: deletion.after, after: { state: "unsorted" } }],
+    });
+  });
+
+  test("a Delete can't be taken back once the Idea was deleted again by another Delete", () => {
+    const deletion = { ...deleteOf(ideaBy(sam, 1), "unsorted", 10), after: { state: "deleted" as const, deletedIn: commandId(10, nowMs - 30 * minutes) } };
+    const idea = { ...ideaBy(sam, 1, "deleted"), deletedIn: commandId(12) };
+
+    expect(decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now)).toEqual(changedSince);
   });
 
   test("is refused with changedSince if the Idea changed after the Delete, and nothing is written", () => {

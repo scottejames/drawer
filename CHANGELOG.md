@@ -2,6 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: a Delete keeps its id, for the Deleted row (15 Dec 2026)
+Server side of Undo from the Deleted row (Scott, 15 Dec). **The schema changed: the sandbox needs a redeploy.**
+- A Delete keeps its own activity id on the Idea (`deletedIn`), and the `ideas` read returns it (only to the Idea's author, as before).
+- Undo checks it with the state (ADR 0006 D2): a Delete is taken back only while the Idea is still deleted by that Delete. Taking it back removes the id.
+- Storage removes a field that's no longer set, and conditions on it being absent, instead of storing an empty value. Ideas stored before this have no `deletedIn` and still read; their Deletes are taken back on the state alone.
+
 ## Slice 1: the Ideas tab (15 Dec 2026)
 The phone screen for Ideas, against the API from the backend PRs. Tested against an in-memory fake; not yet tried on the sandbox.
 - **Capture:** one sentence, kept exactly as typed, at the top of the list straight away, with the box ready for the next. Blank words send nothing; over 1,000 characters (counted as a person counts them) stays in the box with a plain message. The app checks with the core rules' own `checkIdeaWords`. There's no Undo of a capture.

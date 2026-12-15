@@ -137,6 +137,10 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 });
 
+test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {
+  expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\bdeletedIn: ID\n/);
+});
+
 describe("the table (ADR 0003 §7)", () => {
   test("is in the drawer-api function's stack, keyed PK and SK, with no indexes", () => {
     api.resourceCountIs("AWS::DynamoDB::Table", 1);
