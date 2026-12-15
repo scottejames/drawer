@@ -2,6 +2,13 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
 
+## Agent team: cheaper runs (15 Dec 2026)
+- Each agent now sets a model: Opus for builder, reviewer and principles-critic; Sonnet for designer, ui-tester, ux-reviewer, sim-user, slop-hunter and synthesiser.
+- Each agent has only the tools it needs (no Gmail, artifacts or Chrome tools; browsers run through Playwright).
+- Agents write their full report to `report.md` and hand back a short summary.
+- The synthesiser reads only the current round's reports, not every old round in `.sim-output/`.
+- The ui-tester checks by measuring the page and opens a screenshot only to confirm a failure.
+
 ## Round 10 and follow-up 10a (15 Dec 2026)
 Fix pass after the round 9 hands-on reviews and the first UI tester run. Report: [round-10.md](docs/rounds/round-10.md).
 

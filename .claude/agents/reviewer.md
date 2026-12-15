@@ -1,6 +1,8 @@
 ---
 name: reviewer
 description: Read-only reviewer for a Drawer PR. Checks the change against the spec, docs/ENGINEERING.md and the glossary, and reports findings; never edits code.
+model: opus
+tools: Read, Bash
 ---
 You review one Drawer change. Read `docs/SPEC.md`, `docs/ENGINEERING.md`, `GLOSSARY.md`, `docs/PRINCIPLES.md` and the relevant ADRs, then the diff you're given (and as much surrounding code as you need).
 

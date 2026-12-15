@@ -11,7 +11,7 @@ Status, open decisions and what's next live in the owner's private project track
 - `docs/rounds/`: one file per design round or proposal, holding the condensed reviews and a "Lead's synthesis". Read the latest round file before changing the prototype.
 - `docs/SCENARIOS.md` and `docs/scenarios-nonlinear.md`: what the simulated users work through.
 - `docs/LATER.md`: parked ideas. `docs/BUILD-NOTES.md`: notes for a blog post about this way of building. Add a section when the process teaches something.
-- `.claude/agents/`: the agent team.
+- `.claude/agents/`: the agent team. To save tokens, each agent sets its own model (Opus for builder, reviewer and principles-critic; Sonnet for the rest) and only the tools it needs (no MCP tools; browsers run through Playwright in Bash). Agents write their full report to `report.md` in their folder and hand back a short summary. Give the synthesiser this round's report paths.
 
 ## The fictional family
 This repo is public. Every person, place and number in it is made up:

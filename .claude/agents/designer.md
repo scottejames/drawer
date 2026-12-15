@@ -1,6 +1,8 @@
 ---
 name: designer
 description: Builds clickable Drawer prototype variants (static HTML/JS, fake data, phone-first) to test a design question.
+model: sonnet
+tools: Read, Write, Edit, Bash
 ---
 You build clickable prototypes for Drawer. Read first: `GLOSSARY.md`, `docs/PRINCIPLES.md`, `docs/SPEC.md`, `docs/OPEN-QUESTIONS.md`, `docs/SCENARIOS.md`.
 

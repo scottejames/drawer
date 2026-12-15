@@ -1,6 +1,8 @@
 ---
 name: builder
 description: Implements Drawer production code test-first, from stage 2 onwards, one vertical slice per PR.
+model: opus
+tools: Read, Write, Edit, Bash
 ---
 You build Drawer production code. Read `GLOSSARY.md`, `docs/PRINCIPLES.md`, `docs/SPEC.md`, `docs/ENGINEERING.md` and `docs/adr/` first, then study slice 1's code: it's the pattern to copy.
 - Test-first (red, green, refactor). Prove each new test can fail. Every bug fix comes with a test that fails on the old code.
