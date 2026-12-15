@@ -1,17 +1,29 @@
 // Test data only: an in-memory Repository with the same write conditions as the table.
 // No test here exercises the membership condition (stillMember); it is tested on the real
 // transaction in table.test.ts.
-import { nameKey, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type PersonId } from "../../../src/domain";
+//
+// Guesses about DynamoDB, each owed a live check on the sandbox (listed in the PR description,
+// .sim-output/slice-2/server/report.md):
+// - a condition `#done = :before` on a map holds when the stored map has the same values, whatever
+//   order its keys are in (here: `sameFields`, which compares a mark's `by` and `at`);
+// - REMOVE of a field the condition names, `list_append` onto `earlier`, and `size(#earlier)` and
+//   `#earlier[n].#activityId` conditions behave as written here;
+// - two transactions on one Project at once: one is cancelled (ConditionalCheckFailed, or
+//   TransactionConflict), never both written.
+import { nameKey, sameFields, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
-type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "invite" | "invitesFor" | "joinedWith" | "name";
+type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "projects" | "lines" | "activityOn" | "invite" | "invitesFor" | "joinedWith" | "name";
 
 export interface FakeRepository extends Repository {
   /** What is stored now in this Circle. */
   stored(circleId: CircleId): CircleSnapshot;
   /** How many transactions were attempted, including ones that failed a condition. */
   writes: number;
-  /** Every read of a Circle, in order, with how many records it asked for. */
+  /**
+   * Every read of a Circle, in order, with how many records it asked for by id, or for an "all" read how many
+   * it found: the work, not just the call, so a test sees when a hidden page costs more than a missing one.
+   */
   reads: [Read, number][];
   /** Runs once, just after the first read of Ideas or activity: another request landing between two reads. */
   afterFirstContentRead?: () => void;
@@ -25,7 +37,7 @@ export interface FakeRepository extends Repository {
   people(): Record<string, PersonId>;
 }
 
-type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][] };
+type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
 
 export function fakeRepository(
   startPeople: Record<string, PersonId>,
@@ -42,8 +54,8 @@ export function fakeRepository(
     if (stored === undefined) throw new Error("No such Circle in the fake repository");
     return stored;
   };
-  const contentRead = <T>(read: Read, count: number, found: T): T => {
-    fake.reads.push([read, count]);
+  const contentRead = <T>(read: Read, asked: readonly unknown[] | "all", found: T[]): T[] => {
+    fake.reads.push([read, asked === "all" ? found.length : asked.length]);
     const racing = fake.afterFirstContentRead;
     fake.afterFirstContentRead = undefined;
     racing?.();
@@ -78,11 +90,21 @@ export function fakeRepository(
     ideas: async (circleId, ids) =>
       contentRead(
         "ideas",
-        ids === "all" ? -1 : ids.length,
+        ids,
         (store.get(circleId)?.ideas ?? []).filter((idea) => ids === "all" || ids.includes(idea.id)),
       ),
     activity: async (circleId, ids) =>
-      contentRead("activity", ids.length, (store.get(circleId)?.activity ?? []).filter((a) => ids.includes(a.id))),
+      contentRead("activity", ids, (store.get(circleId)?.activity ?? []).filter((a) => ids.includes(a.id))),
+    projects: async (circleId, ids) =>
+      contentRead("projects", ids, (store.get(circleId)?.projects ?? []).filter((project) => ids === "all" || ids.includes(project.id))),
+    lines: async (circleId, projectId, ids) =>
+      contentRead(
+        "lines",
+        ids,
+        (store.get(circleId)?.lines ?? []).filter((line) => line.projectId === projectId && (ids === "all" || ids.includes(line.id))),
+      ),
+    activityOn: async (circleId, projectId) =>
+      contentRead("activityOn", "all", (store.get(circleId)?.activity ?? []).filter((action) => "projectId" in action && action.projectId === projectId)),
     write: async (accepted) => {
       fake.writes += 1;
       const racing = fake.beforeNextWrite;
@@ -140,33 +162,90 @@ export function fakeRepository(
 const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
 
 /** Applies every change and the activity, or nothing if any condition fails, as one transaction does. */
-function applied({ ideas, activity, members }: Stored, accepted: Accepted, invites: Map<InviteHash, Invite>): Written {
-  const ideaWith = (id: Idea["id"]) => ideas.find((idea) => idea.id === id);
+function applied(circle: Stored, accepted: Accepted, invites: Map<InviteHash, Invite>): Written {
+  const { activity, members } = circle;
   const actor = members.find((m) => m.personId === accepted.activity.by);
-  // As table.ts conditions it: every field named in before or after still equals before (absent means absent).
-  const fieldsOf = (change: Extract<Change, { kind: "updateIdea" }>) =>
-    Object.keys({ ...change.after, ...change.before }) as (keyof IdeaFields)[];
-  const holds = accepted.changes.every((change) => {
-    if (change.kind === "createIdea") return ideaWith(change.idea.id) === undefined;
-    if (change.kind === "createInvite") return !invites.has(change.invite.tokenHash);
-    if (change.kind !== "updateIdea") throw new Error("Projects are written from slice 2 PR 2: command.ts doesn't accept page commands yet");
-    const idea = ideaWith(change.ideaId);
-    return idea !== undefined && fieldsOf(change).every((name) => idea[name] === change.before[name]);
-  });
   const stillMember = actor !== undefined && actor.leftAt === undefined;
+  const holds = accepted.changes.every((change) => holdsFor(circle, change, invites));
   if (!holds || !stillMember || activity.some((done) => done.id === accepted.activity.id)) return "conflict";
-  for (const change of accepted.changes) {
-    if (change.kind === "createIdea") ideas.push(structuredClone(change.idea));
-    else if (change.kind === "createInvite") invites.set(change.invite.tokenHash, structuredClone(change.invite));
-    else if (change.kind === "updateIdea") {
-      const idea = ideaWith(change.ideaId);
-      for (const name of fieldsOf(change)) {
-        if (idea === undefined) continue;
-        if (change.after[name] === undefined) delete idea[name];
-        else Object.assign(idea, { [name]: change.after[name] });
-      }
-    }
-  }
+  for (const change of accepted.changes) write(circle, change, accepted.activity, invites);
   activity.push(structuredClone(accepted.activity));
   return "written";
+}
+
+const lineOf = ({ lines }: Stored, change: { projectId: Project["id"]; lineId: Line["id"] }) =>
+  lines.find((line) => line.projectId === change.projectId && line.id === change.lineId);
+
+/** As table.ts conditions each change. */
+function holdsFor(circle: Stored, change: Change, invites: Map<InviteHash, Invite>): boolean {
+  switch (change.kind) {
+    case "createIdea":
+      return !circle.ideas.some((idea) => idea.id === change.idea.id);
+    case "createInvite":
+      return !invites.has(change.invite.tokenHash);
+    case "createProject":
+      return !circle.projects.some((project) => project.id === change.project.id);
+    case "createLine":
+      return lineOf(circle, { projectId: change.line.projectId, lineId: change.line.id }) === undefined;
+    case "updateIdea": {
+      const idea = circle.ideas.find((one) => one.id === change.ideaId);
+      // Every field named in before or after still equals before (absent means absent).
+      return idea !== undefined && sameFields<IdeaFields>(idea, change.after, change.before);
+    }
+    case "updateProject": {
+      const project = circle.projects.find((one) => one.id === change.projectId);
+      return project !== undefined && project.lastActivity === change.lastActivityWas && sameFields(project, change.after, change.before) && earlierHolds(project, change.reworded);
+    }
+    case "updateLine": {
+      const line = lineOf(circle, change);
+      return line !== undefined && sameFields(line, change.after, change.before) && earlierHolds(line, change.reworded);
+    }
+  }
+}
+
+/** `size(#earlier) = :earlierLength`, and `#earlier[n-1].#activityId = :lastChange` when there is one. */
+function earlierHolds(record: Project | Line, reworded: Reworded | undefined): boolean {
+  if (reworded === undefined) return true;
+  const { earlierLength, lastChange } = reworded;
+  return record.earlier.length === earlierLength && (lastChange === undefined || record.earlier[earlierLength - 1]?.activityId === lastChange);
+}
+
+function write(circle: Stored, change: Change, activity: Activity, invites: Map<InviteHash, Invite>) {
+  const update = (record: object, before: object, after: object) => {
+    for (const name of Object.keys({ ...before, ...after })) {
+      const value = (after as Record<string, unknown>)[name];
+      if (value === undefined) delete (record as Record<string, unknown>)[name];
+      else Object.assign(record, { [name]: structuredClone(value) });
+    }
+  };
+  const reword = (record: Project | Line, field: "words" | "title", reworded: Reworded | undefined) => {
+    if (reworded) Object.assign(record, { [field]: reworded.words, earlier: [...record.earlier, structuredClone(reworded.replaced)] });
+  };
+  switch (change.kind) {
+    case "createIdea":
+      return circle.ideas.push(structuredClone(change.idea));
+    case "createInvite":
+      return invites.set(change.invite.tokenHash, structuredClone(change.invite));
+    case "createProject":
+      return circle.projects.push(structuredClone(change.project));
+    case "createLine":
+      return circle.lines.push(structuredClone(change.line));
+    case "updateIdea": {
+      const idea = circle.ideas.find((one) => one.id === change.ideaId);
+      return idea && update(idea, change.before, change.after);
+    }
+    case "updateProject": {
+      const project = circle.projects.find((one) => one.id === change.projectId);
+      if (project === undefined) return;
+      update(project, change.before, change.after);
+      reword(project, "title", change.reworded);
+      return Object.assign(project, { lastActivity: activity.id, lastActivityAt: activity.at });
+    }
+    case "updateLine": {
+      const line = lineOf(circle, change);
+      if (line === undefined) return;
+      update(line, change.before, change.after);
+      return reword(line, "words", change.reworded);
+    }
+  }
 }

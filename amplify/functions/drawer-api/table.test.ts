@@ -1,8 +1,8 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, decideJoin, type Accepted, type Command, type Decision, type Joining } from "../../../src/domain";
-import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, inviteFor, kit, now, nowMs, nowSeconds, personId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
+import { decide, decideJoin, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
+import { captureOf, commandId, deleteOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
 const table = "DrawerTable";
@@ -408,3 +408,201 @@ describe("invites and joining in the table", () => {
     expect(await tableRepository(client, table).join(joiningAs(undefined), "sub-jo")).toBe("conflict");
   });
 });
+
+describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
+  const project = projectBy(sam, 1, "Winter tyres");
+  const projectSK = `PROJECT#${project.id}`;
+  const lineSK = (n: number) => `${projectSK}#LINE#${lineId(n)}`;
+  const tick = (n: number, fields: Partial<Line> = {}) => lineOn(project, n, { kind: "tick", words: `Tick ${n}`, ...fields });
+  const page = (lines: Line[], more: Partial<CircleSnapshot> = {}) => homeWith({ projects: [project], lines, ...more });
+  const marked = { by: jo.personId, at: serverTime(nowMs - 5 * minutes) };
+  const on = { circleId: home.id, projectId: project.id };
+  /** The update every page command makes to its Project: it becomes the newest action, only if no other got there first. */
+  const touch = (id: ActivityId, extra: { set?: string; condition?: string; names?: object; values?: object } = {}) => ({
+    Update: {
+      TableName: table,
+      Key: { PK: pk, SK: projectSK },
+      UpdateExpression: `SET ${extra.set ?? ""}#lastActivity = :activity, #lastActivityAt = :at`,
+      ConditionExpression: `attribute_exists(PK)${extra.condition ?? ""} AND #lastActivity = :was`,
+      ExpressionAttributeNames: { ...extra.names, "#lastActivity": "lastActivity", "#lastActivityAt": "lastActivityAt" },
+      ExpressionAttributeValues: { ...extra.values, ":activity": id, ":at": now, ":was": project.lastActivity },
+    },
+  });
+  const items = (decision: Decision) => transactionFor(table, accepted(decision)).TransactItems ?? [];
+
+  test("making a Project creates its header under PROJECT#, only if nothing has that key", () => {
+    const command: Command = { type: "createProject", id: commandId(1), circleId: home.id, projectId: projectId(5), title: "Tyres" };
+    const decision = accepted(decide(command, sam.personId, homeWith(), now));
+    expect(items(decision)[0]).toEqual({
+      Put: { TableName: table, Item: { PK: pk, SK: `PROJECT#${projectId(5)}`, ...(decision.changes[0] as { project: object }).project }, ConditionExpression: "attribute_not_exists(PK)" },
+    });
+  });
+
+  test("adding a line creates it under its Project, only if new, and moves the Project's newest action", () => {
+    const command: Command = { type: "addLine", id: commandId(1), ...on, lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] as Position };
+    const [line, update, activity] = items(decide(command, sam.personId, page([]), now));
+    expect(line).toEqual({
+      Put: {
+        TableName: table,
+        Item: { PK: pk, SK: lineSK(1), id: lineId(1), projectId: project.id, circleId: home.id, createdBy: sam.personId, createdAt: now, kind: "plain", listItem: true, words: "Spares", position: positions[0], earlier: [] },
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    });
+    expect(update).toEqual(touch(commandId(1)));
+    expect(activity?.Put?.Item).toMatchObject({ SK: `ACT#${commandId(1)}`, projectId: project.id, lineId: lineId(1) });
+  });
+
+  test.each([
+    ["a tick sets the mark only if the line has none", "tickLine", tick(1), "SET #f0 = :after0", "attribute_exists(PK) AND attribute_not_exists(#f0)", { ":after0": { by: sam.personId, at: now } }],
+    ["an untick removes it, with nothing to set, only if it's still the same mark", "untickLine", tick(1, { done: marked }), "REMOVE #f0", "attribute_exists(PK) AND #f0 = :before0", { ":before0": marked }],
+  ] as const)("%s, and moves the Project's newest action only if no other got there first", (_what, type, line, update, condition, values) => {
+    const command: Command = { type, id: commandId(1), ...on, lineId: lineId(1) };
+    expect(items(decide(command, sam.personId, page([line]), now)).slice(0, 2)).toEqual([
+      { Update: { TableName: table, Key: { PK: pk, SK: lineSK(1) }, UpdateExpression: update, ConditionExpression: condition, ExpressionAttributeNames: { "#f0": "done" }, ExpressionAttributeValues: values } },
+      touch(commandId(1)),
+    ]);
+  });
+
+  test.each([
+    [
+      "a later change needs `earlier` as the editor saw it: its length and its newest entry",
+      tick(1, { words: "Fit chains", earlier: [{ words: "Tick 1", activityId: commandId(7) }] }),
+      { lastChange: commandId(7), words: "Fit snow chains", kind: "tick" as const },
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "attribute_exists(PK) AND size(#earlier) = :earlierLength AND #earlier[0].#activityId = :lastChange",
+      { "#words": "words", "#earlier": "earlier", "#activityId": "activityId" },
+      { ":words": "Fit snow chains", ":replaced": [{ words: "Fit chains", activityId: commandId(1) }], ":earlierLength": 1, ":lastChange": commandId(7) },
+    ],
+    [
+      "the first change needs `earlier` still empty, and a kind change conditions the kind too",
+      tick(1),
+      { words: "Tyres", kind: "heading" as const },
+      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
+      { "#f0": "kind", "#words": "words", "#earlier": "earlier" },
+      { ":after0": "heading", ":before0": "tick", ":words": "Tyres", ":replaced": [{ words: "Tick 1", activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+  ])("a change of words adds the old ones to `earlier` (ADR 0006 D2): %s", (_what, line, sent, update, condition, names, values) => {
+    const command: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), ...sent };
+    expect(items(decide(command, sam.personId, page([line]), now))[0]?.Update).toEqual({
+      TableName: table,
+      Key: { PK: pk, SK: lineSK(1) },
+      UpdateExpression: update,
+      ConditionExpression: condition,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+    });
+  });
+
+  test("a rename sets the title on the Project in the same update that moves its newest action", () => {
+    const command: Command = { type: "renameProject", id: commandId(1), ...on, title: "Snow tyres" };
+    expect(items(decide(command, sam.personId, page([]), now))[0]).toEqual(
+      touch(commandId(1), {
+        set: "#title = :words, #earlier = list_append(#earlier, :replaced), ",
+        condition: " AND size(#earlier) = :earlierLength",
+        names: { "#title": "title", "#earlier": "earlier" },
+        values: { ":words": "Snow tyres", ":replaced": [{ words: "Winter tyres", activityId: commandId(1) }], ":earlierLength": 0 },
+      }),
+    );
+  });
+
+  test("taking back making a Project hides it, only if it's still the newest action there", () => {
+    const made = { ...project, lastActivity: commandId(7), lastActivityAt: now };
+    const making = { id: commandId(7), circleId: home.id, by: sam.personId, at: now, verb: "project.created" as const, projectId: project.id, after: {} };
+    const command: Command = { type: "takeBack", id: commandId(8), circleId: home.id, activityId: making.id };
+    expect(items(decide(command, sam.personId, homeWith({ projects: [made], activity: [making] }), now))[0]?.Update).toMatchObject({
+      UpdateExpression: "SET #f0 = :after0, #lastActivity = :activity, #lastActivityAt = :at",
+      ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(#f0) AND #lastActivity = :was",
+      ExpressionAttributeValues: { ":after0": now, ":was": commandId(7) },
+    });
+  });
+
+  test("no item written holds an undefined value, which the document client would refuse", () => {
+    const samsIdea = ideaBy(sam, 1);
+    const commands: Command[] = [
+      { type: "createProject", id: commandId(1), circleId: home.id, projectId: projectId(5), title: "Tyres" },
+      { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id },
+      { type: "addLine", id: commandId(1), ...on, lineId: lineId(2), words: "Milk", kind: "plain", position: positions[2] as Position },
+      { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Milk", kind: "plain", untick: true },
+      { type: "dropLine", id: commandId(1), ...on, lineId: lineId(1) },
+    ];
+    for (const command of commands) {
+      const written = JSON.stringify(items(decide(command, sam.personId, page([tick(1, { done: marked })], { ideas: [samsIdea] }), now)), (_key, value: unknown) => (value === undefined ? "UNDEFINED" : value));
+      expect(written).not.toContain("UNDEFINED");
+    }
+  });
+
+  test("what a page's transactions write reads back as the same Project, lines and activity", async () => {
+    const stored = new Map<string, Record<string, unknown>>();
+    const samsIdea = ideaBy(sam, 1);
+    const sent: Command[] = [
+      { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id },
+      { type: "addLine", id: commandId(2), circleId: home.id, projectId: projectId(5), lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] as Position },
+      { type: "addLine", id: commandId(3), circleId: home.id, projectId: projectId(5), lineId: lineId(2), words: "Fit chains", kind: "tick", position: positions[1] as Position },
+      { type: "tickLine", id: commandId(4), circleId: home.id, projectId: projectId(5), lineId: lineId(2) },
+    ];
+    let snapshot = homeWith({ ideas: [samsIdea] });
+    const decisions = sent.map((command) => {
+      const decision = accepted(decide(command, sam.personId, snapshot, now));
+      for (const item of transactionFor(table, decision).TransactItems ?? []) if (item.Put?.Item) stored.set(`${item.Put.Item["SK"]}`, item.Put.Item);
+      snapshot = applied(snapshot, decision);
+      return decision;
+    });
+    const { client } = clientAnswering((command) => {
+      if (command instanceof QueryCommand) {
+        const { ":prefix": prefix } = command.input.ExpressionAttributeValues ?? {};
+        return { Items: [...stored.values()].filter((item) => `${item["SK"]}`.startsWith(`${prefix}`)) };
+      }
+      return { Item: stored.get(`${(command as GetCommand).input.Key?.["SK"]}`) };
+    });
+    const repository = tableRepository(client, table);
+    // Only the creates are kept here (an update isn't applied), so each record reads back as it was created.
+    const created = decisions.flatMap((decision) => decision.changes);
+
+    expect(await repository.projects(home.id, "all")).toEqual(created.flatMap((change) => (change.kind === "createProject" ? [change.project] : [])));
+    expect(await repository.lines(home.id, projectId(5), "all")).toEqual(created.flatMap((change) => (change.kind === "createLine" ? [change.line] : [])));
+    expect(await repository.activityOn(home.id, projectId(5))).toEqual(decisions.map((decision) => decision.activity));
+  });
+
+  test("reads a Project, a line and the page's activity by key, and nothing for ids that aren't there", async () => {
+    const line = tick(1, { done: marked, earlier: [{ words: "Tyres", activityId: commandId(7) }] });
+    const ticking: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.ticked", projectId: project.id, lineId: line.id, before: {}, after: { done: marked } };
+    const capturing = captureOf(ideaBy(sam, 1), 9);
+    const stored: Record<string, object> = { [projectSK]: project, [lineSK(1)]: line, [`ACT#${ticking.id}`]: ticking, [`ACT#${capturing.id}`]: capturing };
+    const { client, send } = clientAnswering((command) =>
+      command instanceof QueryCommand
+        ? { Items: Object.entries(stored).filter(([sk]) => sk.startsWith(`${command.input.ExpressionAttributeValues?.[":prefix"]}`)).map(([SK, item]) => ({ PK: pk, SK, ...item })) }
+        : { Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] },
+    );
+    const repository = tableRepository(client, table);
+
+    expect(await repository.projects(home.id, [project.id, projectId(9)])).toEqual([project]);
+    expect(await repository.lines(home.id, project.id, [line.id, lineId(9)])).toEqual([line]);
+    expect(await repository.activityOn(home.id, project.id)).toEqual([ticking]);
+    expect(send.mock.calls.every(([command]) => (command as GetCommand | QueryCommand).input.ConsistentRead === true)).toBe(true);
+  });
+
+  test.each([
+    ["a line of a kind slice 2 doesn't have", { kind: "date" }],
+    ["a line whose position isn't a key", { position: "A" }],
+    ["a line whose tick has no time", { done: { by: jo.personId } }],
+    ["a line whose earlier words have no activity", { earlier: [{ words: "Tyres" }] }],
+  ])("refuses %s rather than trusting it", async (_what, fields) => {
+    const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: lineSK(1), ...tick(1), ...fields } }));
+    await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
+  });
+});
+
+/** The snapshot after a decision, as tests elsewhere land one: only what this file's read-back test needs. */
+function applied(snapshot: CircleSnapshot, { changes, activity }: Accepted): CircleSnapshot {
+  let { projects, lines, ideas } = snapshot;
+  for (const change of changes) {
+    if (change.kind === "createProject") projects = [...projects, change.project];
+    if (change.kind === "createLine") lines = [...lines, change.line];
+    if (change.kind === "updateIdea") ideas = ideas.map((one) => (one.id === change.ideaId ? { ...one, ...change.after } : one));
+    if (change.kind === "updateProject") projects = projects.map((one) => (one.id === change.projectId ? { ...one, lastActivity: activity.id, lastActivityAt: activity.at } : one));
+    if (change.kind === "updateLine") lines = lines.map((line) => (line.id === change.lineId ? { ...line, ...change.after } : line));
+  }
+  return { ...snapshot, projects, lines, ideas, activity: [...snapshot.activity, activity] };
+}
+

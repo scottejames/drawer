@@ -24,8 +24,12 @@ import {
   type InviteHash,
   type Joining,
   type JoinRefusal,
+  type Line,
+  type LineId,
   type Member,
   type PersonId,
+  type Project,
+  type ProjectId,
   type Reason,
   type ServerTime,
 } from "../../../src/domain";
@@ -46,6 +50,12 @@ export interface Repository {
   circleOnly(circleId: CircleId): Promise<Circle | undefined>;
   ideas(circleId: CircleId, ids: readonly IdeaId[] | "all"): Promise<Idea[]>;
   activity(circleId: CircleId, ids: readonly ActivityId[]): Promise<Activity[]>;
+  /** The Projects, hidden ones included; "all" is every Project in the Circle. */
+  projects(circleId: CircleId, ids: readonly ProjectId[] | "all"): Promise<Project[]>;
+  /** Lines on this Project's page only, removed ones included. */
+  lines(circleId: CircleId, projectId: ProjectId, ids: readonly LineId[] | "all"): Promise<Line[]>;
+  /** Every action on this Project and its lines. */
+  activityOn(circleId: CircleId, projectId: ProjectId): Promise<Activity[]>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
   invite(tokenHash: InviteHash): Promise<Invite | undefined>;
