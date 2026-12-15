@@ -1,7 +1,7 @@
 import type { Decision } from "./decide";
 import type { ActivityId, CircleId, InviteHash, PersonId, ServerTime } from "./ids";
 import type { Activity, Invite, Member, MemberActivity } from "./records";
-import { characters, isBlank } from "./words";
+import { characters } from "./words";
 
 /** Any Member's command to invite someone. The app makes the token and sends only its hash. */
 export interface MakeInvite {
@@ -103,8 +103,8 @@ export function decideJoin(
   // A former Member's item is still there; rejoining arrives with leaving (St2).
   if (!works || member !== undefined) return { outcome: "refused", reason: "inviteDoesntWork" };
 
+  if (checkName(name) !== "ok") return { outcome: "refused", reason: "nameInvalid" };
   const chosen = cleanName(name);
-  if (chosen === "" || characters(chosen) > longestName) return { outcome: "refused", reason: "nameInvalid" };
   if (snapshot.nameTaken) return { outcome: "refused", reason: "nameTaken" };
 
   const joiner = person ?? fresh.person;
@@ -133,10 +133,11 @@ export function nameKey(name: string): string {
   return cleanName(name).toLowerCase();
 }
 
-/** Whether this can be a Member's name. The app checks before sending, as the server would. */
+/** Whether this can be a Member's name, counted once cleaned. The app checks before sending, as `decideJoin` does. */
 export function checkName(name: string): "ok" | "blank" | "tooLong" {
-  if (isBlank(name)) return "blank";
-  return characters(name.trim()) > longestName ? "tooLong" : "ok";
+  const clean = cleanName(name);
+  if (clean === "") return "blank";
+  return characters(clean) > longestName ? "tooLong" : "ok";
 }
 
 function secondsOf(time: ServerTime): number {

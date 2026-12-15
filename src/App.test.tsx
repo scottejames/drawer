@@ -178,7 +178,8 @@ describe("inviting and joining", () => {
     await opensLink(link);
     expect(await screen.findByText("Sign in with the email your invite is for.")).toBeDefined();
     await signInAs("jo@example.com");
-    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Sam" } });
+    // Sam with a zero-width space is still Sam.
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "SAM\u200b" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That name's taken, pick another.");
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Jo" } });

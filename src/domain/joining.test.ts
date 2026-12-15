@@ -107,6 +107,8 @@ describe("a name as typed", () => {
     expect(checkName(" \u200b ")).toBe("blank");
     expect(checkName(" " + "x".repeat(41) + " ")).toBe("tooLong");
     expect(checkName(" " + "x".repeat(40) + " ")).toBe("ok");
+    // Counted once cleaned, as the server counts it.
+    expect(checkName("x".repeat(40) + "\u200b".repeat(5))).toBe("ok");
   });
 });
 

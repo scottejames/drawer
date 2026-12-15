@@ -36,7 +36,7 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Activity, and the Circle snapshot `decide` reads. `ideaStates` and `verbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.
 - `decide.ts`: slice 1's commands (capture an Idea, delete it, take back, invite) and `decide`; `checkIdeaWords`, which the app also uses to check words before sending.
-- `joining.ts`: names (`cleanName`, `nameKey`, and `checkName`, which the app also uses before sending a name); making an Invite (`makeInvite`, called by `decide`), `emailFrom`, and joining a Circle (`inviteWorks`, `decideJoin`).
+- `joining.ts`: names (`cleanName`, `nameKey`, and `checkName`, which the app also uses before sending a name, counting the clean form); making an Invite (`makeInvite`, called by `decide`), `emailFrom`, and joining a Circle (`inviteWorks`, `decideJoin`).
 - `words.ts`: blank and length as a person counts them, for every rule that limits what people type.
 - `visibility.ts`: who may see what: `visibleIdeas` for the Ideas list (in `newestFirst` order, which the app uses too), and the membership and Idea checks `decide` uses.
 - `fixtures.ts`: the invented family (Sam, Jo, Izzy who has left, Kit who never joined) and invites, for tests only.
