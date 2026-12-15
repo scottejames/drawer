@@ -339,6 +339,11 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - Storage has **no identity-pool grants**. A CDK assertion test fails the build if any IAM policy gives the authenticated or unauthenticated role access to the bucket.
 - **AI and Ask** use the same domain repository. Context is built **only from one Circle's data, and only from what the asking or capturing Member can see there**; otherwise "This sounds like Izzy's 21st" could be offered to Izzy.
 - **Tests:** domain property tests over generated Circles (no view built for M contains any id or text M can't see); Playwright: a private Project never reaches a Member outside its audience, including one who joined later, through any view, Ask, photo URL, guessed id or "not found" difference (ENGINEERING §7).
+- *Settled in code (slice 1 PR 3, `amplify/`):*
+  - **What Amplify always adds is kept inert.** `defineAuth` always makes an identity pool, and `defineData` always adds an IAM mode to the API; removing either breaks Amplify's outputs. The pool gives no guest credentials and its roles have no permissions; the generated resolvers refuse identity-pool callers; and the handler treats any caller without a user-pool `sub` as nobody. CDK assertion tests scan every stack for a grant to either role and for any AppSync permission.
+  - **Sign-in is by code only, as far as Cognito allows.** Cognito requires PASSWORD among the first factors. People are created without one, the app client allows only the choice-based flow and refresh, and account recovery is admin-only. A person may still be able to set their own password with their own token.
+  - **A `circles` read** lists the Circles a person is a current Member of, so the app can name a Circle in every request, and show "Ask someone for an invite" when the list is empty.
+  - **A failed condition** is reloaded and decided again up to three times, then answered `changedSince`. Reads are strongly consistent, so the reload sees the write that beat ours.
 
 ### 4.4 Inheritance
 - **Idea → Project:** the Idea was visible only to its author, so sorting it is when the author chooses who sees it: open, or Only for chosen Members.
@@ -430,6 +435,7 @@ Lookups under their own partition keys:
 - `COGNITO#{sub}` → `personId` only.
 - `PK = PERSON#{personId}`, `SK = CIRCLE#{circleId}`: one item per membership, listing a person's Circles. Written in the same transaction as the `MEMBER#` item, from slice 1.
 - `INVITE#{tokenHash}` (TTL).
+- *Settled in code (slice 1 PR 3):* the lookup is `PK = COGNITO#{sub}`, `SK = PERSON`; the Person itself is `PK = PERSON#{personId}`, `SK = PERSON` (its id and `createdAt`). Every item holds its record's own fields beside `PK` and `SK`, and each is checked as it's read. The one-off seed also writes `PK = SEED`, `SK = HOME` (`circleId`), so it can never run twice.
 
 **No GSI.** Reads are partition queries filtered in the domain core; with about five people that's enough. If a measured read gets slow, a GSI can be added online. Any such index must not depend on the date (an Idea put off with Later stays in it while it's away), because nothing runs on a timer.
 
@@ -448,7 +454,7 @@ Lookups under their own partition keys:
 Reading activity for the Project page and the growing Notes for the Projects tab are the first candidates for an index if they get slow.
 
 ### Table settings
-On-demand capacity; point-in-time recovery **on**; deletion protection **on**; TTL attribute `expiresAt`; AWS-owned encryption at rest (question 11, decided; a customer-managed key can be switched in place later); region `eu-west-2`; no LSIs (so no 10 GB item-collection limit).
+On-demand capacity; point-in-time recovery **on**; deletion protection **on**; TTL attribute `expiresAt`; AWS-owned encryption at rest (question 11, decided; a customer-managed key can be switched in place later); region `eu-west-2`; no LSIs (so no 10 GB item-collection limit). *In code (slice 1 PR 3):* the table is kept if its stack is deleted, except in an Amplify sandbox, where Amplify makes everything delete with the stack and deletion protection is what keeps the data. The region comes from the deploy command, not the template.
 
 ---
 

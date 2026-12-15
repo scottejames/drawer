@@ -26,6 +26,14 @@ export function idFrom<I extends CircleId | PersonId | IdeaId | ActivityId>(raw:
   return typeof raw === "string" && uuidv7.test(raw) ? (raw as I) : undefined;
 }
 
+/** A new UUIDv7 made at `ms` from 10 random bytes (RFC 9562), for the client and the seed to make ids with. */
+export function newId<I extends CircleId | PersonId | IdeaId | ActivityId>(ms: number, random: Uint8Array): I {
+  const bits = [...random].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const time = ms.toString(16).padStart(12, "0");
+  const variant = ((Number.parseInt(bits.slice(4, 6), 16) & 0x3f) | 0x80).toString(16);
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${bits.slice(1, 4)}-${variant}${bits.slice(6, 8)}-${bits.slice(8, 20)}` as I;
+}
+
 /** The time, in ms since 1970, written into the first 48 bits of a UUIDv7; NaN if it can't be read. */
 export function timeOf(id: ActivityId): number {
   return Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16);

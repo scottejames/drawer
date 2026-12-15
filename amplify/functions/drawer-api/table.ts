@@ -31,9 +31,14 @@ type Item = Record<string, unknown>;
 export const keys = {
   circle: (circleId: CircleId) => ({ PK: `C#${circleId}`, SK: "CIRCLE" }),
   member: (circleId: CircleId, person: PersonId) => ({ PK: `C#${circleId}`, SK: `MEMBER#${person}` }),
+  /** Holds a Member's name so it's unique in the Circle; trimmed and lower-cased. */
+  name: (circleId: CircleId, name: string) => ({ PK: `C#${circleId}`, SK: `NAME#${name.trim().toLowerCase()}` }),
   idea: (circleId: CircleId, ideaId: IdeaId) => ({ PK: `C#${circleId}`, SK: `IDEA#${ideaId}` }),
   activity: (circleId: CircleId, activityId: ActivityId) => ({ PK: `C#${circleId}`, SK: `ACT#${activityId}` }),
   cognito: (sub: string) => ({ PK: `COGNITO#${sub}`, SK: "PERSON" }),
+  person: (person: PersonId) => ({ PK: `PERSON#${person}`, SK: "PERSON" }),
+  /** One per membership, so a person's Circles are one query. */
+  membership: (person: PersonId, circleId: CircleId) => ({ PK: `PERSON#${person}`, SK: `CIRCLE#${circleId}` }),
 };
 
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {

@@ -27,6 +27,22 @@ npm run check      # every check CI runs, in order
 
 Each check is also its own script in [package.json](package.json) (`lint`, `typecheck`, `test`, `e2e`, `bundle`); the limits they enforce are in [ENGINEERING §9](docs/ENGINEERING.md#9-pull-requests-and-ci).
 
+## The backend
+`amplify/` is the AWS Amplify Gen2 backend: Cognito sign-in by emailed code, the AppSync API, the `drawer-api` Lambda (`amplify/functions/drawer-api/`) and its DynamoDB table. Its tests run with the rest in `npm run test`, offline: the handler against an in-memory store, and the CDK templates synthesised locally and checked (`amplify/backend.test.ts`). No test touches AWS.
+
+**Deploying needs Scott's go-ahead, every time.** What a deploy creates, what it costs, the DNS records and the commands are in [docs/rounds/backend-deploy-plan.md](docs/rounds/backend-deploy-plan.md). Deploying needs `DRAWER_MAIL_FROM` set to the From address for sign-in codes ([.env.example](.env.example)).
+
+There's no self-sign-up. After the first deploy, Scott creates his own Cognito user and runs the one-off seed, from the repo root, which makes the Home Circle with him as its first Member. It reads the table from `amplify_outputs.json` and refuses a second run:
+
+```sh
+npx tsx amplify/seed-home.ts --sub <your Cognito sub> --name <your name in Home>
+```
+
+A sandbox is for testing only; no real family data goes into one (see the deploy plan).
+
+Everyone else joins by invite (slice 1 PR 5).
+
+## Other code
 The AI spike has its own dependencies (`npm install --prefix spike/ai`). It and the prototype tests run from the repo root: `npx tsx spike/ai/run.ts --dry-run`, `node --import tsx --test spike/ai/*.test.ts` and `node prototype/tests/undo.cjs`.
 
 ## Licence

@@ -17,7 +17,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      # npm ci rejects the lockfile because an Amplify package (@aws-amplify/data-construct) is published
+      # missing a dependency. Install normally, then fail if the lockfile changed, so CI still tests exactly
+      # what's committed. Go back to npm ci once Amplify fixes it (Scott, 15 Dec).
+      - run: npm install --no-audit --no-fund
+      - name: Lockfile unchanged
+        run: git diff --exit-code package-lock.json
       - name: Lint (oxlint)
         run: npm run lint
       - name: Typecheck (strict)
