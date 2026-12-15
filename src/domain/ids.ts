@@ -12,3 +12,8 @@ export type ActivityId = Id<"Activity">;
 
 /** Server time as an ISO 8601 UTC string. Never a wall-clock Date (glossary: Date). */
 export type ServerTime = string & { readonly [kind]: "ServerTime" };
+
+/** The time, in ms since 1970, written into the first 48 bits of a UUIDv7. */
+export function timeOf(id: ActivityId): number {
+  return Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16);
+}

@@ -1,4 +1,4 @@
-import type { PersonId } from "./ids";
+import type { IdeaId, PersonId } from "./ids";
 import type { CircleSnapshot, Idea } from "./records";
 
 export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome: "refused"; reason: "notFound" };
@@ -7,6 +7,19 @@ export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome
  * The Ideas a person sees in this Circle: only their own, in every state, newest first.
  * Someone who isn't a current Member gets notFound, the same as for a Circle that doesn't exist.
  */
-export function visibleIdeas(_person: PersonId, _snapshot: CircleSnapshot): IdeasView {
-  throw new Error("visibleIdeas: not implemented");
+export function visibleIdeas(person: PersonId, snapshot: CircleSnapshot): IdeasView {
+  if (!isCurrentMember(person, snapshot)) return { outcome: "refused", reason: "notFound" };
+  const own = snapshot.ideas.filter((idea) => idea.createdBy === person);
+  // UUIDv7 ids sort by the time they were made, so the newest has the largest id.
+  return { outcome: "found", ideas: own.toSorted((a, b) => (a.id < b.id ? 1 : -1)) };
+}
+
+/** A Member of this Circle who hasn't left. Checked before anything else is read or changed. */
+export function isCurrentMember(person: PersonId, snapshot: CircleSnapshot): boolean {
+  return snapshot.members.some((member) => member.personId === person && member.leftAt === undefined);
+}
+
+/** The Idea, if this person can see it: an Idea is visible only to its author, in every state. */
+export function ideaSeenBy(person: PersonId, ideaId: IdeaId, snapshot: CircleSnapshot): Idea | undefined {
+  return snapshot.ideas.find((idea) => idea.id === ideaId && idea.createdBy === person);
 }

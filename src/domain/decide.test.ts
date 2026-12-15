@@ -93,6 +93,22 @@ describe("capturing an Idea", () => {
     expect(decide(capture(ideaId(1), words), sam.personId, homeWith(), now)).toEqual(invalid);
   });
 
+  test("words over 1,000 characters are invalid", () => {
+    expect(decide(capture(ideaId(1), "a".repeat(1001)), sam.personId, homeWith(), now)).toEqual(invalid);
+  });
+
+  test("exactly 1,000 characters are accepted", () => {
+    expect(decide(capture(ideaId(1), "a".repeat(1000)), sam.personId, homeWith(), now)).toMatchObject({
+      outcome: "accepted",
+    });
+  });
+
+  test("an emoji counts as one character, so 1,000 of them are accepted", () => {
+    expect(decide(capture(ideaId(1), "🎄".repeat(1000)), sam.personId, homeWith(), now)).toMatchObject({
+      outcome: "accepted",
+    });
+  });
+
   test("an Idea id that's already taken is notFound, giving away nothing about whose it is", () => {
     const samsIdea = ideaBy(sam, 1);
 

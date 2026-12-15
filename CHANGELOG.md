@@ -2,8 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
-## Slice 1: core rules (in progress)
-- **Phase 1, types and tests for Scott's review:** Circle, Member, Idea and Activity types; commands to capture an Idea, delete it and take a Delete back; `decide` and `visibleIdeas` as stubs, with 33 failing tests that say what they must do, including property tests that no Member sees another's Idea. The proposed choices are listed in [src/domain/README.md](src/domain/README.md).
+## Slice 1: core rules (15 Dec 2026)
+The pure domain core for Ideas, in `src/domain/` ([README](src/domain/README.md), with Scott's 15 accepted decisions).
+- **Ideas:** capture one (words kept as typed; blank or over 1,000 characters is refused), delete it, and take the Delete back, which restores the state it had before (Later stays Later). There is no Undo of a capture.
+- **Privacy:** an Idea is seen only by its author, in every state. Anyone else, and anyone who isn't a current Member, gets the same "not found" as for something that doesn't exist. Property tests check this over generated Circles.
+- **History:** every accepted command returns the changes to write and its Activity record (states only, never words). Undo is refused with "changed since" if the Idea changed after; a retry of the same command returns the same activity and writes nothing; a command id more than 10 minutes off the server's clock is refused.
+- 36 domain tests at 100% coverage. New dev dependency: fast-check, for the property tests.
 
 ## Docs follow-up: joining and AI (15 Dec 2026)
 From the automatic review comments on PR #2.
