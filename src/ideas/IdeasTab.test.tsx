@@ -228,3 +228,135 @@ test("a refused Delete shows the list as the server has it", async () => {
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This has changed since, so nothing was changed.");
   await vi.waitFor(() => expect(shownIdeas()).toEqual(["fence blew down"]));
 });
+
+/** A promise the test opens when it chooses, to hold an answer back. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((settle) => (open = settle));
+  return { opened, open: () => open() };
+}
+
+const ago = (n: number) => idea(n, "fence blew down");
+
+test("Try again more than 10 minutes later says the save waited too long, not that the clock is wrong", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { backend } = openIdeas();
+  await screen.findByText("No ideas yet.");
+  backend.failNext(1);
+  add("repeat prescription");
+  await screen.findByRole("alert");
+
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByText("That waited too long to save, so it didn't. Try it again.")).toBeDefined();
+  expect(ideaBox().value).toBe("repeat prescription");
+  expect(backend.stored().ideas).toEqual([]);
+});
+
+test("a refused change reloads only once the changes queued behind it are saved, so none vanish", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com", ideas: [ago(1)] });
+  const deleteAnswered = gate();
+  const captureAnswered = gate();
+  const api: DrawerApi = {
+    ...backend.api,
+    act: async (command) => {
+      await (command.type === "deleteIdea" ? deleteAnswered : captureAnswered).opened;
+      return command.type === "deleteIdea" ? { outcome: "refused", reason: "changedSince" } : backend.api.act(command);
+    },
+  };
+  render(<IdeasTab api={api} circleId={fakeHome.id} />);
+  await screen.findByRole("list", { name: "Your ideas" });
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  add("call the council");
+
+  deleteAnswered.open();
+  await screen.findByRole("alert");
+  await new Promise((settle) => setTimeout(settle, 20));
+  expect(shownIdeas()).toContain("call the council");
+
+  captureAnswered.open();
+  await vi.waitFor(() => expect(shownIdeas()).toEqual(["call the council", "fence blew down"]));
+});
+
+test("a change made while the list reloads isn't undone by that reload", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com", ideas: [ago(1)] });
+  const reloadAnswered = gate();
+  let reloads = 0;
+  const api: DrawerApi = {
+    ...backend.api,
+    ideas: async (circleId) => {
+      const answer = await backend.api.ideas(circleId);
+      if (reloads++ === 1) await reloadAnswered.opened;
+      return answer;
+    },
+    act: async (command) => (command.type === "deleteIdea" ? { outcome: "refused", reason: "changedSince" } : backend.api.act(command)),
+  };
+  render(<IdeasTab api={api} circleId={fakeHome.id} />);
+  await screen.findByRole("list", { name: "Your ideas" });
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await screen.findByRole("alert");
+  add("call the council");
+  await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(2));
+
+  reloadAnswered.open();
+
+  await new Promise((settle) => setTimeout(settle, 20));
+  expect(shownIdeas()).toEqual(["call the council", "fence blew down"]);
+});
+
+test("a refused Delete takes its toast away, and the Idea can be deleted again", async () => {
+  const refuse = vi.fn(async () => ({ outcome: "refused", reason: "changedSince" }) as const);
+  openIdeas([ago(1)], { act: refuse });
+  await screen.findByRole("list", { name: "Your ideas" });
+
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("status")).toBeNull();
+  await vi.waitFor(() => expect(shownIdeas()).toEqual(["fence blew down"]));
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(refuse).toHaveBeenCalledTimes(2);
+});
+
+test("two taps on Delete, or on Undo, before React re-renders send one command each", async () => {
+  const { sent } = openIdeas([ago(1)]);
+  await screen.findByRole("list", { name: "Your ideas" });
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+
+  const deleteButton = screen.getByRole("button", { name: "Delete" });
+  act(() => {
+    deleteButton.click();
+    deleteButton.click();
+  });
+  const undo = screen.getByRole("button", { name: "Undo" });
+  act(() => {
+    undo.click();
+    undo.click();
+  });
+
+  await vi.waitFor(() => expect(sent.map((command) => command.type)).toEqual(["deleteIdea", "takeBack"]));
+  await new Promise((settle) => setTimeout(settle, 20));
+  expect(sent).toHaveLength(2);
+  expect(shownIdeas()).toEqual(["fence blew down"]);
+});
+
+test("an Idea deleted, brought back and deleted again is deleted again", async () => {
+  const { backend } = openIdeas([ago(1)]);
+  await screen.findByRole("list", { name: "Your ideas" });
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await vi.waitFor(() => expect(backend.stored().ideas[0]?.state).toBe("deleted"));
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(backend.stored().ideas[0]?.state).toBe("unsorted"));
+
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+  await screen.findByText("No ideas yet.");
+  await vi.waitFor(() => expect(backend.stored().ideas[0]?.state).toBe("deleted"));
+});

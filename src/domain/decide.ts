@@ -70,8 +70,7 @@ export function decide(command: Command, actor: PersonId, snapshot: CircleSnapsh
   const done = snapshot.activity.find((activity) => activity.id === command.id);
   if (done !== undefined && isRetry(command, actor, done)) return { outcome: "accepted", changes: [], activity: done };
 
-  // Written so that an id whose time can't be read (NaN) is refused too.
-  if (!(Math.abs(timeOf(command.id) - Date.parse(now)) <= clockWindowMs)) return refused("invalid");
+  if (!withinClockWindow(command.id, Date.parse(now))) return refused("invalid");
 
   const decision = decideByRules(command, { id: command.id, circleId: snapshot.circle.id, by: actor, at: now }, snapshot);
   // Any other use of a used id gets the answer an unused id would, except where that is "accepted":
@@ -105,6 +104,15 @@ const verbOf = { captureIdea: "idea.captured", deleteIdea: "idea.deleted" } as c
 
 /** Keeps activity in order: the server refuses ids made on a clock this far off its own (ADR 0006 D8). */
 const clockWindowMs = 10 * 60_000;
+
+/**
+ * Whether a command id was made within 10 minutes of `ms`, either way. The app uses it too, to tell a
+ * save that waited too long from a phone whose clock is wrong.
+ */
+export function withinClockWindow(id: ActivityId, ms: number): boolean {
+  // Written so that an id whose time can't be read (NaN) is outside.
+  return Math.abs(timeOf(id) - ms) <= clockWindowMs;
+}
 
 /** Scott, 15 Dec: an Idea is one sentence, so 1,000 characters is plenty. */
 const longestIdea = 1000;

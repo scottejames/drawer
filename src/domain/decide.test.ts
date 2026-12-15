@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { checkIdeaWords, decide, type Command, type Decision } from "./decide";
+import { checkIdeaWords, decide, withinClockWindow, type Command, type Decision } from "./decide";
 import {
   captureOf,
   commandId,
@@ -454,4 +454,11 @@ describe("checking an Idea's words before sending (the app uses the same rule as
     expect(checkIdeaWords("👍🏽".repeat(1000))).toBe("ok");
     expect(checkIdeaWords("a".repeat(1001))).toBe("tooLong");
   });
+});
+
+test("withinClockWindow is decide's clock rule: up to 10 minutes either way, and an unreadable id is outside", () => {
+  expect(withinClockWindow(commandId(1, nowMs - 10 * minutes), nowMs)).toBe(true);
+  expect(withinClockWindow(commandId(1, nowMs - 10 * minutes - 1), nowMs)).toBe(false);
+  expect(withinClockWindow(commandId(1, nowMs + 10 * minutes + 1), nowMs)).toBe(false);
+  expect(withinClockWindow("not-an-id" as ActivityId, nowMs)).toBe(false);
 });

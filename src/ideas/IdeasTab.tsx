@@ -7,8 +7,20 @@ import { useIdeas } from "./use-ideas";
 const toastMs = 6000;
 
 /** Capture one sentence, see your own Ideas, and delete one with Undo (slice 1). */
-export function IdeasTab({ api, circleId }: { api: DrawerApi; circleId: CircleId }) {
-  const ideas = useIdeas(api, circleId);
+export function IdeasTab({
+  api,
+  circleId,
+  onUnsaved = () => {},
+}: {
+  api: DrawerApi;
+  circleId: CircleId;
+  /** Told whenever there start or stop being changes the server hasn't answered, so Sign out can warn. */
+  onUnsaved?: (unsaved: boolean) => void;
+}) {
+  const ideas = useIdeas(api, circleId, onUnsaved);
+  // Double-tap guards (ENGINEERING §4): the Ideas deleted on screen, and the Deletes already undone.
+  const deleting = useRef(new Set<IdeaId>());
+  const undone = useRef(new Set<ActivityId>());
   const box = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<IdeaId>();
   const [tooLong, setTooLong] = useState(false);
@@ -34,13 +46,24 @@ export function IdeasTab({ api, circleId }: { api: DrawerApi; circleId: CircleId
     if (!(await ideas.capture(text)) && input.value === "") input.value = text;
   }
 
-  function remove(idea: IdeaShown) {
+  function deleteIdea(idea: IdeaShown) {
+    if (deleting.current.has(idea.id)) return;
+    deleting.current.add(idea.id);
     setOpen(undefined);
-    setDeleted({ idea, deleteId: ideas.remove(idea) });
+    const { deleteId, saved } = ideas.deleteIdea(idea);
+    setDeleted({ idea, deleteId });
+    void saved.then((done) => {
+      if (done) return;
+      // No Undo for a Delete the server refused, and the Idea can be deleted again.
+      deleting.current.delete(idea.id);
+      setDeleted((shown) => (shown?.deleteId === deleteId ? undefined : shown));
+    });
   }
 
   function undo() {
-    if (deleted === undefined) return;
+    if (deleted === undefined || undone.current.has(deleted.deleteId)) return;
+    undone.current.add(deleted.deleteId);
+    deleting.current.delete(deleted.idea.id);
     setDeleted(undefined);
     ideas.undo(deleted.idea, deleted.deleteId);
   }
@@ -52,7 +75,7 @@ export function IdeasTab({ api, circleId }: { api: DrawerApi; circleId: CircleId
       {ideas.list === "failed" && (
         <p role="alert">
           Couldn't load your ideas. Check your connection.
-          <button type="button" className="link" onClick={ideas.reload}>
+          <button type="button" className="link" onClick={ideas.retryLoad}>
             Try again
           </button>
         </p>
@@ -86,7 +109,7 @@ export function IdeasTab({ api, circleId }: { api: DrawerApi; circleId: CircleId
                   </button>
                   {open === idea.id && (
                     <div className="choices">
-                      <button type="button" className="btn btn-secondary" onClick={() => remove(idea)}>
+                      <button type="button" className="btn btn-secondary" onClick={() => deleteIdea(idea)}>
                         Delete
                       </button>
                     </div>

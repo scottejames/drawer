@@ -83,7 +83,7 @@ const isReason = (sent: string | null): sent is Reason => reasons.some((reason) 
 
 const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
-  ideas(circleId: $circleId) { outcome ideas { id text state createdAt } }
+  ideas(circleId: $circleId) { outcome ideas { id text state } }
 }`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
 

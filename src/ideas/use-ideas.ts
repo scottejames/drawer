@@ -1,6 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
-import { newId, newestFirst, serverTime, type ActivityId, type CircleId, type Command, type IdeaId, type Reason } from "../domain";
+import {
+  newId,
+  newestFirst,
+  withinClockWindow,
+  type ActivityId,
+  type CircleId,
+  type Command,
+  type IdeaId,
+  type Reason,
+} from "../domain";
 import { saveWatcher } from "./save-watcher";
 
 /** The list once loaded; until then, why it isn't. */
@@ -11,6 +20,8 @@ const refusals: Record<Reason, string> = {
   changedSince: "This has changed since, so nothing was changed.",
   notFound: "That isn't in the Drawer any more.",
 };
+/** The server refuses a command made more than 10 minutes ago, such as one that waited for Try again. */
+const waitedTooLong = "That waited too long to save, so it didn't. Try it again.";
 
 function listFrom(answer: Awaited<ReturnType<DrawerApi["ideas"]>>): IdeasList {
   if (answer.outcome === "refused") return "notMember";
@@ -27,28 +38,51 @@ function freshId<I extends ActivityId | IdeaId>(): I {
  * Your Ideas in one Circle. Each change shows at once and is saved through the save-watcher
  * (ENGINEERING §4, §5); if the server refuses it, the list is reloaded as the server has it.
  */
-export function useIdeas(api: DrawerApi, circleId: CircleId) {
+export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
   const [list, setList] = useState<IdeasList>("loading");
   const [failing, setFailing] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const [watcher] = useState(() => saveWatcher(api, setFailing));
+  const [watcher] = useState(() =>
+    saveWatcher(api, (state) => {
+      setFailing(state.failing);
+      onUnsaved(state.unsaved);
+    }),
+  );
+  /** Counts changes made on screen, so a reload that crossed one can tell. */
+  const edits = useRef(0);
 
   useEffect(() => {
     void api.ideas(circleId).then((answer) => setList(listFrom(answer)));
   }, [api, circleId]);
 
-  const load = async () => setList(listFrom(await api.ideas(circleId)));
+  // Signing out unmounts the tab: nothing more may be sent under whoever is signed in next.
+  useEffect(() => {
+    watcher.start();
+    return () => watcher.stop();
+  }, [watcher]);
 
-  const change = (update: (ideas: readonly IdeaShown[]) => readonly IdeaShown[]) =>
+  /** The list as the server has it, once nothing queued is left to show on top of it. */
+  async function reload() {
+    await watcher.idle();
+    const before = edits.current;
+    const answer = await api.ideas(circleId);
+    if (edits.current !== before) return reload();
+    setList(listFrom(answer));
+  }
+
+  const change = (update: (ideas: readonly IdeaShown[]) => readonly IdeaShown[]) => {
+    edits.current++;
     setList((now) => (typeof now === "string" ? now : update(now)));
+  };
 
   /** False if the server refused the command. */
   async function save(command: Command): Promise<boolean> {
     setProblem(undefined);
     const saved = await watcher.save(command);
     if (saved.outcome === "accepted") return true;
-    setProblem(refusals[saved.reason]);
-    await load();
+    const stale = saved.reason === "invalid" && !withinClockWindow(command.id, Date.now());
+    setProblem(stale ? waitedTooLong : refusals[saved.reason]);
+    await reload();
     return false;
   }
 
@@ -57,22 +91,21 @@ export function useIdeas(api: DrawerApi, circleId: CircleId) {
     failing,
     problem,
     tryAgain: watcher.tryAgain,
-    reload: () => {
+    retryLoad: () => {
       setList("loading");
-      void load();
+      void api.ideas(circleId).then((answer) => setList(listFrom(answer)));
     },
     /** Resolves false if refused, so the words can go back in the box. */
     capture(text: string): Promise<boolean> {
       const ideaId = freshId<IdeaId>();
-      change((ideas) => [{ id: ideaId, text, state: "unsorted", createdAt: serverTime(Date.now()) }, ...ideas]);
+      change((ideas) => [{ id: ideaId, text, state: "unsorted" }, ...ideas]);
       return save({ type: "captureIdea", id: freshId(), circleId, ideaId, text });
     },
-    /** Returns the Delete's id, which Undo names. */
-    remove(idea: IdeaShown): ActivityId {
-      const id = freshId<ActivityId>();
+    /** The Delete's id, which Undo names, and whether the server took it. */
+    deleteIdea(idea: IdeaShown): { deleteId: ActivityId; saved: Promise<boolean> } {
+      const deleteId = freshId<ActivityId>();
       change((ideas) => ideas.filter((shown) => shown.id !== idea.id));
-      void save({ type: "deleteIdea", id, circleId, ideaId: idea.id });
-      return id;
+      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId: idea.id }) };
     },
     undo(idea: IdeaShown, deleteId: ActivityId) {
       change((ideas) => [idea, ...ideas].toSorted(newestFirst));

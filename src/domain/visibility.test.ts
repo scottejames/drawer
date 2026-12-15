@@ -103,4 +103,5 @@ test("newestFirst puts the latest-made id first, so the app can put an Idea back
   const ideas = [ideaBy(sam, 1), ideaBy(sam, 3), ideaBy(sam, 2)];
 
   expect(ideas.toSorted(newestFirst).map((idea) => idea.id)).toEqual([ideaId(3), ideaId(2), ideaId(1)]);
+  expect(newestFirst(ideaBy(sam, 1), ideaBy(sam, 1))).toBe(0);
 });

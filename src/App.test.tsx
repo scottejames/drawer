@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { fakeBackend, fakeCode } from "./fake-backend";
 
@@ -58,4 +58,63 @@ test("if the Drawer can't be reached, says so plainly, and Try again carries on"
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
   expect(await screen.findByText("No ideas yet.")).toBeDefined();
+});
+
+test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam's", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  render(<App backend={backend} />);
+  fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: "earrings to go with Jo's bracelet" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  await signInAs("kit@example.com");
+
+  expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
+  expect(document.body.textContent).not.toContain("earrings");
+});
+
+test("Sign out with a change not yet saved asks first, and staying keeps it", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  render(<App backend={backend} />);
+  await screen.findByText("No ideas yet.");
+  backend.failNext(1);
+  fireEvent.change(screen.getByLabelText("New idea"), { target: { value: "repeat prescription" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  await screen.findByText(/Not saved yet/);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(confirm).toHaveBeenCalledWith("Some changes aren't saved yet, and signing out loses them. Sign out anyway?");
+  expect(screen.getByText("repeat prescription")).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByLabelText("Your email")).toBeDefined();
+  confirm.mockRestore();
+});
+
+test("once signed out, changes still queued are never sent", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  let answerFirst = () => {};
+  const sent: string[] = [];
+  const api = {
+    ...backend.api,
+    act: async (command: Parameters<typeof backend.api.act>[0]) => {
+      sent.push(command.type);
+      if (sent.length === 1) await new Promise<void>((settle) => (answerFirst = settle));
+      return backend.api.act(command);
+    },
+  };
+  render(<App backend={{ ...backend, api }} />);
+  for (const words of ["repeat prescription", "call the council"]) {
+    fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: words } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  }
+  vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  answerFirst();
+
+  await new Promise((settle) => setTimeout(settle, 20));
+  expect(sent).toEqual(["captureIdea"]);
 });

@@ -8,6 +8,13 @@ The phone screen for Ideas, against the API from the backend PRs. Tested against
 - **List:** your unsorted Ideas, newest first, only once loaded ("Loading your ideas…" until then). "Only you can see your ideas."
 - **Delete with Undo:** tap an Idea, then Delete; it goes at once, and "Deleted. Undo" shows for 6 seconds. Undo puts it back in its place.
 - **Saving:** every change goes through one save-watcher, one command at a time and in order, so an Undo never overtakes its Delete. If a save fails, the change stays on screen with "Not saved yet. Check your connection. Try again"; Try again resends the same command under the same id, so nothing is written twice. Nothing retries on its own. If the server refuses, the list is reloaded as the server has it, with a plain reason, and refused words go back in the box. New ids are UUIDv7s made on the phone.
+- **After review:**
+  - **Try again more than 10 minutes later** gets "That waited too long to save, so it didn't. Try it again." (the server refuses ids that old), and the words go back in the box. The clock message is only for a fresh save the server says is off its clock. The app uses the core rules' own `withinClockWindow` to tell the two apart. Nothing is resent behind the person's back under a new id.
+  - A refusal reloads the list only once nothing is left in the queue, and again if something changed on screen while it loaded, so no change vanishes.
+  - A refused Delete takes its toast away (no Undo for a Delete that didn't happen).
+  - Delete and Undo ignore a second tap.
+  - Sign out asks first if a change isn't saved yet, and stops the queue, so nothing is sent after signing out.
+  - `createdAt` is no longer fetched (nothing shows it).
 
 ## Slice 1: sign-in (15 Dec 2026)
 The app's first real screens, against fakes; nothing here has touched AWS.

@@ -48,22 +48,54 @@ test("sends one command at a time, in order, so an Undo never overtakes its Dele
 test("a failure stops the queue and says so; Try again resends the same command, then the rest", async () => {
   const api = scriptedApi();
   const failing: boolean[] = [];
-  const watcher = saveWatcher(api, (now) => failing.push(now));
+  const watcher = saveWatcher(api, (now) => failing.push(now.failing));
   let firstSettled = false;
   void watcher.save(command(1)).then(() => (firstSettled = true));
   void watcher.save(command(2));
   await Promise.resolve();
 
   await api.answer({ outcome: "failed" });
-  expect(failing).toEqual([true]);
+  expect(failing.at(-1)).toBe(true);
   expect(api.sent).toEqual([command(1)]);
   expect(firstSettled).toBe(false);
 
   watcher.tryAgain();
   await Promise.resolve();
-  expect(failing).toEqual([true, false]);
+  expect(failing.at(-1)).toBe(false);
   expect(api.sent).toEqual([command(1), command(1)]);
   await api.answer({ outcome: "accepted" });
   expect(firstSettled).toBe(true);
   expect(api.sent).toEqual([command(1), command(1), command(2)]);
+});
+
+test("says whether anything is unsaved, and idle settles once everything has been answered", async () => {
+  const api = scriptedApi();
+  const unsaved: boolean[] = [];
+  const watcher = saveWatcher(api, (now) => unsaved.push(now.unsaved));
+  let idle = false;
+
+  void watcher.save(command(1));
+  void watcher.idle().then(() => (idle = true));
+  await Promise.resolve();
+  expect(unsaved.at(-1)).toBe(true);
+
+  await api.answer({ outcome: "accepted" });
+  expect(unsaved.at(-1)).toBe(false);
+  expect(idle).toBe(true);
+});
+
+test("once stopped, nothing more is sent until started again", async () => {
+  const api = scriptedApi();
+  const watcher = saveWatcher(api, () => {});
+  void watcher.save(command(1));
+  void watcher.save(command(2));
+  await Promise.resolve();
+
+  watcher.stop();
+  await api.answer({ outcome: "accepted" });
+  expect(api.sent).toEqual([command(1)]);
+
+  watcher.start();
+  await Promise.resolve();
+  expect(api.sent).toEqual([command(1), command(2)]);
 });

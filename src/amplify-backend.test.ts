@@ -120,7 +120,7 @@ describe("drawer-api through AppSync", () => {
   });
 
   test("ideas reads the list, or not found", async () => {
-    const idea = { id: command.ideaId, text: "repeat prescription", state: "unsorted", createdAt: "2026-12-15T10:00:00.000Z" };
+    const idea = { id: command.ideaId, text: "repeat prescription", state: "unsorted" };
     graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "found", ideas: [idea] } } });
     expect(await api.ideas(circleId)).toEqual({ outcome: "found", ideas: [idea] });
     expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
