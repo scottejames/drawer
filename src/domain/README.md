@@ -20,11 +20,13 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 15. Property tests use fast-check.
 16. *Refines 2 and 4 (after the PR #5 review):* a used id that isn't the caller's retry goes on to the clock and the rules, and gets the answer an unused id would, except `invalid` where that would be accepted. One case still tells them apart: a recent id with a command the rules would accept gets `accepted` if the id is unused and `invalid` if it's used. It isn't usable: ids carry 74 random bits, no Member is ever shown another's, and it works only within the 10-minute clock window. (Accepted by Scott, 15 Dec 2026.)
 
+17. *For the Deleted row (Scott, 15 Dec 2026, slice 1 PR 4):* a Delete keeps its own activity id on the Idea as `deletedIn`, so Undo from the Deleted row can name it after a reload. It's one of the `IdeaFields`, so the Delete's activity records it in `after`, and ADR 0006 D2's take-back condition checks it with the state: a Delete can be taken back only while the Idea is still deleted *by that Delete*. Taking it back removes the field. An absent field has no key, and storage removes the attribute rather than storing undefined. Every deleted Idea has it: no Idea was stored before this (the sandbox held only Home and Scott), so there is no older shape to support.
+
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Activity, and the Circle snapshot `decide` reads. `ideaStates` and `verbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.
-- `decide.ts`: slice 1's commands (capture an Idea, delete it, take back) and `decide`.
-- `visibility.ts`: who may see what: `visibleIdeas` for the Ideas list, and the membership and Idea checks `decide` uses.
+- `decide.ts`: slice 1's commands (capture an Idea, delete it, take back) and `decide`; `checkIdeaWords`, which the app also uses to check words before sending.
+- `visibility.ts`: who may see what: `visibleIdeas` for the Ideas list (in `newestFirst` order, which the app uses too), and the membership and Idea checks `decide` uses.
 - `fixtures.ts`: the invented family (Sam, Jo, Izzy who has left, Kit who never joined), for tests only.
 
 ## Tests

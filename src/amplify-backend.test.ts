@@ -120,9 +120,12 @@ describe("drawer-api through AppSync", () => {
   });
 
   test("ideas reads the list, or not found", async () => {
-    const idea = { id: command.ideaId, text: "repeat prescription", state: "unsorted", createdAt: "2026-12-15T10:00:00.000Z" };
-    graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "found", ideas: [idea] } } });
-    expect(await api.ideas(circleId)).toEqual({ outcome: "found", ideas: [idea] });
+    const idea = { id: command.ideaId, text: "repeat prescription", state: "unsorted" };
+    const deleted = { id: command.ideaId, text: "fence blew down", state: "deleted", deletedIn: command.id };
+    // AppSync sends a field with no value as null; the app reads that as absent.
+    graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "found", ideas: [{ ...idea, deletedIn: null }, deleted] } } });
+    expect(await api.ideas(circleId)).toStrictEqual({ outcome: "found", ideas: [idea, deleted] });
+    expect(graphql.mock.calls[0]?.[0].query).toContain("deletedIn");
     expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
 
     graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "refused", ideas: null } } });

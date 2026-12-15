@@ -60,16 +60,33 @@ describe("the transaction for an accepted command", () => {
     });
   });
 
-  test("a Delete changes the state only if it still equals the state it was decided on", () => {
+  test("a Delete sets the state and its own id only if the state is unchanged and no Delete id is there", () => {
     const decision = accepted(decide(deletion, sam.personId, homeWith({ ideas: [idea] }), now));
     expect(transactionFor(table, decision).TransactItems?.[0]).toEqual({
       Update: {
         TableName: table,
         Key: { PK: pk, SK: `IDEA#${idea.id}` },
-        UpdateExpression: "SET #f0 = :after0",
-        ConditionExpression: "attribute_exists(PK) AND #f0 = :before0",
-        ExpressionAttributeNames: { "#f0": "state" },
-        ExpressionAttributeValues: { ":after0": "deleted", ":before0": "later" },
+        UpdateExpression: "SET #f0 = :after0, #f1 = :after1",
+        ConditionExpression: "attribute_exists(PK) AND #f0 = :before0 AND attribute_not_exists(#f1)",
+        ExpressionAttributeNames: { "#f0": "state", "#f1": "deletedIn" },
+        ExpressionAttributeValues: { ":after0": "deleted", ":after1": deletion.id, ":before0": "later" },
+      },
+    });
+  });
+
+  test("taking the Delete back restores the state and removes the Delete's id, only if both are still as it left them", () => {
+    const deleted = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
+    const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
+    const undo: Command = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deleting.id };
+    const decision = accepted(decide(undo, sam.personId, homeWith({ ideas: [deleted], activity: [deleting] }), now));
+    expect(transactionFor(table, decision).TransactItems?.[0]).toEqual({
+      Update: {
+        TableName: table,
+        Key: { PK: pk, SK: `IDEA#${idea.id}` },
+        UpdateExpression: "SET #f0 = :after0 REMOVE #f1",
+        ConditionExpression: "attribute_exists(PK) AND #f0 = :before0 AND #f1 = :before1",
+        ExpressionAttributeNames: { "#f0": "state", "#f1": "deletedIn" },
+        ExpressionAttributeValues: { ":after0": "later", ":before0": "deleted", ":before1": deletion.id },
       },
     });
   });
@@ -124,6 +141,22 @@ describe("reading the table", () => {
     const repository = tableRepository(client, table);
     expect(await repository.ideas(home.id, [ideaId(1)])).toEqual([captured]);
     expect(await repository.activity(home.id, [capture.id, commandId(99)])).toEqual([capturing.activity]);
+  });
+
+  test("a deleted Idea and its Delete's activity read back with the Delete's id; an Idea that isn't deleted reads without one", async () => {
+    const deletedIdea = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
+    const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
+    const older = ideaBy(sam, 2);
+    const stored: Record<string, object> = {
+      [`IDEA#${idea.id}`]: deletedIdea,
+      [`IDEA#${older.id}`]: older,
+      [`ACT#${deleting.id}`]: deleting,
+    };
+    const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
+    const repository = tableRepository(client, table);
+
+    expect(await repository.ideas(home.id, [idea.id, older.id])).toEqual([deletedIdea, older]);
+    expect(await repository.activity(home.id, [deleting.id])).toEqual([deleting]);
   });
 
   test("a take-back's activity reads back with its before and undoes", async () => {

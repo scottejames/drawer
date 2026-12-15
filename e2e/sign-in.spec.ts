@@ -32,5 +32,6 @@ test("Kit, signed in with no Circle, is asked to get an invite", async ({ page }
   await signIn(page, "kit@example.com");
 
   await expect(page.getByText("Ask someone for an invite.")).toBeVisible();
+  await expect(page.getByLabel("New idea")).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });

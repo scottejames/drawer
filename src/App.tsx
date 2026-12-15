@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Backend } from "./backend";
 import type { Circle } from "./domain";
+import { IdeasTab } from "./ideas/IdeasTab";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] };
@@ -11,6 +12,7 @@ type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle
  */
 export function App({ backend }: { backend: Backend }) {
   const [where, setWhere] = useState<Where>("checking");
+  const unsaved = useRef(false);
 
   const findCircles = useCallback(async () => {
     setWhere("loading");
@@ -23,6 +25,9 @@ export function App({ backend }: { backend: Backend }) {
   }, [backend, findCircles]);
 
   function signOut() {
+    const warning = "Some changes aren't saved yet, and signing out loses them. Sign out anyway?";
+    if (unsaved.current && !window.confirm(warning)) return;
+    unsaved.current = false;
     setWhere("signedOut");
     void backend.signIn.signOut();
   }
@@ -49,7 +54,8 @@ export function App({ backend }: { backend: Backend }) {
           </button>
         </p>
       )}
-      {typeof where !== "string" && circle === undefined && <p>Ask someone for an invite.</p>}
+      {typeof where !== "string" &&
+        (circle ? <IdeasTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current = now)} /> : <p>Ask someone for an invite.</p>)}
     </main>
   );
 }

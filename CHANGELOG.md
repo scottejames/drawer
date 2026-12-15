@@ -2,6 +2,28 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: a Delete keeps its id, for the Deleted row (15 Dec 2026)
+Server side of Undo from the Deleted row (Scott, 15 Dec). **The schema changed: the sandbox needs a redeploy.**
+- A Delete keeps its own activity id on the Idea (`deletedIn`), and the `ideas` read returns it (only to the Idea's author, as before).
+- Undo checks it with the state (ADR 0006 D2): a Delete is taken back only while the Idea is still deleted by that Delete. Taking it back removes the id.
+- Storage removes a field that's no longer set, and conditions on it being absent, instead of storing an empty value. Every deleted Idea has the field; no Idea was stored before it.
+
+## Slice 1: the Ideas tab (15 Dec 2026)
+The phone screen for Ideas, against the API from the backend PRs. Tested against an in-memory fake; not yet tried on the sandbox.
+- **Capture:** one sentence, kept exactly as typed, at the top of the list straight away, with the box ready for the next. Blank words send nothing; over 1,000 characters (counted as a person counts them) stays in the box with a plain message. The app checks with the core rules' own `checkIdeaWords`. There's no Undo of a capture.
+- **List:** your unsorted Ideas, newest first, only once loaded ("Loading your ideas…" until then). "Only you can see your ideas."
+- **Delete with Undo:** tap an Idea, then Delete; it goes at once, and "Deleted. Undo" shows for 6 seconds. Undo puts it back in its place.
+- **The Deleted row** (P16, ADR 0003 §6; Scott, 15 Dec): a folded "Deleted" row at the bottom of Ideas, closed by default, lists your deleted Ideas, each with Undo at any time, taken back through the normal command with a new id. A second Delete no longer loses the first one's way back. A Delete the server refused offers no Undo there, and saved words that weren't kept are listed under a "Not saved" heading.
+- **Saving:** every change goes through one save-watcher, one command at a time and in order, so an Undo never overtakes its Delete. If a save fails, the change stays on screen with "Not saved yet. Check your connection. Try again"; Try again resends the same command under the same id, so nothing is written twice. Nothing retries on its own. If the server refuses, the list is reloaded as the server has it, with a plain reason, and refused words go back in the box. New ids are UUIDv7s made on the phone.
+- **After review:**
+  - **Try again more than 10 minutes later** gets "That waited too long to save, so it didn't. Try it again." (the server refuses ids that old), and the words go back in the box. The clock message is only for a fresh save the server says is off its clock. The app uses the core rules' own `withinClockWindow` to tell the two apart. Nothing is resent behind the person's back under a new id.
+  - A refusal reloads the list only once nothing is left in the queue, and again if something changed on screen while it loaded, so no change vanishes.
+  - A refused Delete takes its toast away (no Undo for a Delete that didn't happen).
+  - Delete and Undo ignore a second tap.
+  - Sign out asks first if a change isn't saved yet, and stops the queue, so nothing is sent after signing out.
+  - `createdAt` is no longer fetched (nothing shows it).
+  - **After the recheck:** when several saves waited too long, every one's words come back: the first in the box, the rest under "Not saved", each with Add again. A refused capture leaves the list at once, and a refused Delete's toast goes at once, without waiting for the rest of the queue. An answer that lands after Sign out no longer tells the next person they have unsaved changes.
+
 ## Slice 1: sign-in (15 Dec 2026)
 The app's first real screens, against fakes; nothing here has touched AWS.
 - **Sign in** with an emailed code (Cognito's choice-based sign-in, emailed code only, no passwords): your email, then the code. Plain messages for a wrong or expired code, too many tries, and anything else. **Sign out** from the top of the screen; it leaves the signed-in screens at once, even if Cognito's sign-out fails.

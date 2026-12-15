@@ -70,8 +70,7 @@ export function decide(command: Command, actor: PersonId, snapshot: CircleSnapsh
   const done = snapshot.activity.find((activity) => activity.id === command.id);
   if (done !== undefined && isRetry(command, actor, done)) return { outcome: "accepted", changes: [], activity: done };
 
-  // Written so that an id whose time can't be read (NaN) is refused too.
-  if (!(Math.abs(timeOf(command.id) - Date.parse(now)) <= clockWindowMs)) return refused("invalid");
+  if (!withinClockWindow(command.id, Date.parse(now))) return refused("invalid");
 
   const decision = decideByRules(command, { id: command.id, circleId: snapshot.circle.id, by: actor, at: now }, snapshot);
   // Any other use of a used id gets the answer an unused id would, except where that is "accepted":
@@ -106,6 +105,15 @@ const verbOf = { captureIdea: "idea.captured", deleteIdea: "idea.deleted" } as c
 /** Keeps activity in order: the server refuses ids made on a clock this far off its own (ADR 0006 D8). */
 const clockWindowMs = 10 * 60_000;
 
+/**
+ * Whether a command id was made within 10 minutes of `ms`, either way. The app uses it too, to tell a
+ * save that waited too long from a phone whose clock is wrong.
+ */
+export function withinClockWindow(id: ActivityId, ms: number): boolean {
+  // Written so that an id whose time can't be read (NaN) is outside.
+  return Math.abs(timeOf(id) - ms) <= clockWindowMs;
+}
+
 /** Scott, 15 Dec: an Idea is one sentence, so 1,000 characters is plenty. */
 const longestIdea = 1000;
 
@@ -115,7 +123,7 @@ type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
 function captureIdea(command: CaptureIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   // Taken is notFound, not invalid, so a guessed id can't confirm that someone else's Idea exists.
   if (snapshot.ideas.some((idea) => idea.id === command.ideaId)) return refused("notFound");
-  if (isBlank(command.text) || characters(command.text) > longestIdea) return refused("invalid");
+  if (checkIdeaWords(command.text) !== "ok") return refused("invalid");
 
   const after: IdeaFields = { state: "unsorted" };
   const idea: Idea = {
@@ -137,7 +145,7 @@ function deleteIdea(command: DeleteIdea, recorded: Recorded, snapshot: CircleSna
   const idea = ideaSeenBy(recorded.by, command.ideaId, snapshot);
   if (idea === undefined) return refused("notFound");
   if (idea.state === "deleted") return refused("changedSince");
-  const after: IdeaFields = { state: "deleted" };
+  const after: IdeaFields = { state: "deleted", deletedIn: recorded.id };
   return updateIdea(idea, valuesNow(idea, after), after, { ...recorded, verb: "idea.deleted" });
 }
 
@@ -158,7 +166,9 @@ function takeBack(command: TakeBack, recorded: Recorded, snapshot: CircleSnapsho
 function valuesNow(idea: Idea, fields: IdeaFields): IdeaFields {
   const values = { ...fields };
   fieldNames(fields).forEach(<K extends keyof IdeaFields>(key: K) => {
-    values[key] = idea[key];
+    // An absent field has no key, so storage never has to store undefined.
+    if (idea[key] === undefined) delete values[key];
+    else values[key] = idea[key];
   });
   return values;
 }
@@ -170,6 +180,12 @@ function stillThere(idea: Idea, fields: IdeaFields): boolean {
 function fieldNames(fields: IdeaFields): (keyof IdeaFields)[] {
   // Object.keys is typed string[]; these are an IdeaFields' own keys.
   return Object.keys(fields) as (keyof IdeaFields)[];
+}
+
+/** Whether these words can be an Idea. The app checks before sending, so a refusal never costs the typed words. */
+export function checkIdeaWords(text: string): "ok" | "blank" | "tooLong" {
+  if (isBlank(text)) return "blank";
+  return characters(text) > longestIdea ? "tooLong" : "ok";
 }
 
 /** As a person counts them: 👍🏽 and 🇬🇧 are one character each. */

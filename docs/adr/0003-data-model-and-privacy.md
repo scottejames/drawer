@@ -91,6 +91,7 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | `text` | The one sentence. | S1 |
 | `state` | `unsorted` \| `later` \| `deleted` \| `promoted` \| `added`. | S1 (`unsorted`, `deleted`), St2 (others) |
 | `laterUntil?` | Local date it returns (§3.4). | St2 |
+| `deletedIn?` | The id of the Delete that deleted it, so Undo from the "Deleted" row can take it back; removed when that Delete is taken back. Part of the fields the take-back condition checks (`src/domain/README.md` decision 17). | S1 |
 
 - **Visible only to `createdBy`, in every state** (round 3, Scott's Q1), including Later and deleted. Making it into a Project or adding it to one copies its words there, where the Project's audience sees them. This closes round 3's leak, where Jo's present for Sam showed in his list before she could make it private, and takes the privacy row off capture. Present ideas (round 1, the biggest trust breaker) get Only for when they're sorted into a Project.
 - **The Ideas list is newest first**, by `id` (a UUIDv7), as in the prototype.
