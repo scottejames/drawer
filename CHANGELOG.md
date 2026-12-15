@@ -1,0 +1,87 @@
+# Changelog
+
+What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
+
+## Round 10 and follow-up 10a (15 Dec 2026)
+Fix pass after the round 9 hands-on reviews and the first UI tester run. Report: [round-10.md](docs/rounds/round-10.md).
+
+**Fixed**
+- **Undo:** reverses one change only. Before, it restored a whole saved copy and wiped later work. It no longer closes what you're typing in.
+- **Nothing jumps (P20):** on desk, the right-hand pane jumped to the top after every action, including when a toast ran out. It now keeps its place.
+- **Adding lines:** after Add, the box sits directly under the line you just added, so you can see it and type the next one.
+- **Dates:**
+  - a past date or a wrong weekday stays Plain;
+  - a date with no year means the nearest one, backwards or forwards;
+  - a past date never asks anyone to agree, and moving a date into the past clears an open ask.
+- **Rename:** typed text survives a redraw.
+- **Focus** goes into rename, Reply and "What happened?" as they open.
+- **The toast** never covers a form or the thing just changed.
+- **Tap targets** on the phone are at least 44 px.
+
+**Changed**
+- **Dates:**
+  - a verb plus a future date gives a **Tick with a date** ("Book a van for Sat 9 Jan");
+  - Move date rewrites the date in the words too.
+- **The line editor** is just the words, the live label and the Plain/Tick escape. The kind chips are gone.
+- **Lists:**
+  - the Plain/Tick choice holds for the following lines until Where changes;
+  - Where starts at the section you last used;
+  - the toast says where the line went.
+- **Delete is a Drop,** so it always leaves a trace. "Not any more" on a Waiting on leaves "No longer waiting on …".
+- **Taking someone off a page** (Only for) clears their to-dos and asks there, with a note.
+- **The suggestion** reads "Suggested · not checked yet", with Looks right / No thanks.
+
+**Added**
+- **Ways back after the toast has gone:**
+  - remove your own note or reply, and Bring back;
+  - Take back on a chase, and on Fine by me;
+  - Cancel the ask;
+  - Put back as an Idea.
+- **"added by Izzy, Tue (3 lines)"** once per run of lines, and "changed by Jo".
+- **Principle 20:** "Don't move what the person is looking at".
+- **The `ui-tester` agent:** it checks every principle the screen can show, as pass/fail, in a real browser.
+- **Tests:** `prototype/tests/undo.cjs` and `prototype/tests/scroll.cjs`. Each fails on the old code and passes on the new.
+
+**Docs**
+- ADRs 0004 and 0005 updated to match. Both are still Proposed.
+
+## Round 9: inference only (14 Dec 2026)
+Report: [round-9.md](docs/rounds/round-9.md). Proposal: [inference-only-proposal.md](docs/rounds/inference-only-proposal.md).
+- **No kind picker:** a line's kind is worked out once, from its words and its section, shown in a live label, then stored. The only escapes are Plain and Tick.
+- **Ask someone to agree** is a quiet tap on a Date line.
+- **ADR 0004** (a Project page is a list of lines) and **ADR 0005** (meaning is inferred at entry) were written, both Proposed.
+- **A repo `CLAUDE.md`** holds the round playbook, so a fresh session can carry on.
+
+## Round 8: the live label (14 Dec 2026)
+Proposal: [triggers-proposal.md](docs/rounds/triggers-proposal.md).
+- **A live label** under the add box says what the line will be saved as.
+- **Next step** can be set from Add a line.
+- **Projects:** they can be renamed, and making one from an Idea asks "Who can see this?".
+- **"New since you looked"** marks on lines, notes and the project list.
+
+## Rounds 4–7: a project page is lines (14 Dec 2026)
+Reviews: [round-5-reviews.md](docs/rounds/round-5-reviews.md), [round-7.md](docs/rounds/round-7.md).
+- **Pages instead of steps:** a Project became a page of lines (plain, heading, tick, waiting on, date) rather than a list of Steps with a Briefing. Real projects aren't linear.
+- **"Add a line"** was chosen over a markdown document, as "less scary".
+- **Notes** are shown open, with avatars and replies.
+- **Budgets removed:** summing prices from the words on every render was hidden logic. That led to **principle 19**: meaning is inferred once, shown, then stored.
+- **Non-linear scenarios** for the simulated users ([scenarios-nonlinear.md](docs/scenarios-nonlinear.md)).
+
+## Round 3: simplify (14 Dec 2026)
+Report: [round-3.md](docs/rounds/round-3.md).
+- **Plain words** throughout, and a Calls chip in place of the "What fits now" tiles.
+- **Ask** sits under the capture box and says when it doesn't know.
+- **Privacy:** "Only for" (an allow-list) replaced "Hide from".
+
+## Rounds 1–2 and foundations (14 Dec 2026)
+Reports: [round-1.md](docs/rounds/round-1.md), [round-2.md](docs/rounds/round-2.md).
+- **Foundations:**
+  - the spec, principles, engineering rules and glossary;
+  - the agent team;
+  - Family Brain was renamed **Drawer**, and the family data anonymised.
+- **AI spike:** 43 eval cases on Claude Opus 5.5. Listen marks Events missed or cancelled instead of writing Facts.
+- **ADRs:**
+  - 0001 stack and 0002 Amplify Gen 2;
+  - 0003 data model and privacy (Proposed): sign-in by email code, and private items as an allow-list;
+  - principle 18: prefer the AWS way.
+- **Home** is "For you" plus a Calls chip. "What happened?" at Done is optional. Spoons (effort) were dropped.

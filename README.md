@@ -10,6 +10,7 @@ A shared family "drawer": capture needs in one sentence, always see the next sma
 - Parked ideas: [docs/LATER.md](docs/LATER.md)
 - Decisions: [docs/adr/](docs/adr/)
 - Design rounds: [docs/rounds/](docs/rounds/)
+- What changed, round by round: [CHANGELOG.md](CHANGELOG.md)
 - How Claude and its agents work here: [CLAUDE.md](CLAUDE.md)
 
 ## Status

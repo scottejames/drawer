@@ -34,4 +34,4 @@ The lead (the main session) orchestrates; agents do the work.
 ## Working rules
 - Plan first; build only after the owner's explicit go-ahead. When the owner's choice differs from the simulated users' views, the owner's choice wins.
 - Dates, times and money are plain code, never AI (P14). Keep words as the person typed them.
-- Keep docs current: the prototype README, the glossary, and the round file are part of finishing a change.
+- Keep docs current: the prototype README, the glossary, the round file and `CHANGELOG.md` are part of finishing a change.
