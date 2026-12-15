@@ -78,7 +78,7 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | Field | Why | When |
 |---|---|---|
 | `personId` | Who. Part of the key. | S1 |
-| `name` | This Circle's display name for them ("Jo"). A person can be "Dad" in Home and "Sam" in a club's Circle. Unique within the Circle, checked when someone joins or renames ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)). | S1 |
+| `name` | This Circle's display name for them ("Jo"). A person can be "Dad" in Home and "Sam" in a club's Circle. Unique within the Circle, enforced by a `NAME#` item written in the same transaction when someone joins or renames (§7) ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)). | S1 |
 | `seenUpTo` | *Superseded by ADR 0006 D8: `seen: { [projectId]: serverTime }`.* Server time the Member has seen this Circle's activity up to. Since-lines start here (§5). | St2 |
 | `leftAt?` | A Member who leaves this Circle can't read it. Their name then shows as "a former Member" (question 2). The membership check reads it from slice 1 (§4.3). | S1 (read), St2 (set) |
 
@@ -307,7 +307,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 
 ### 4.3 How A is built
 - **Auth:** Cognito user-pool auth only. Sign-in is Cognito's native passwordless email one-time code, sent through SES (set up for sending first; P18). No API key, no IAM and no identity-pool access to the API, table or bucket.
-- **Schema:** only `a.customType` views, custom `a.query` operations and one `act` mutation, all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
+- **Schema:** only `a.customType` views, custom `a.query` operations and two mutations, `act` for every command and `joinCircle` for redeeming an invite ("Joining a Circle", below), all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
 - **Table:** defined with CDK **in the function's stack** (`Stack.of(backend.drawerApi.resources.lambda)`), which avoids a circular dependency between the data and function stacks.
 - **Identity:** the Lambda reads `identity.sub` and looks up `COGNITO#{sub}` for the `personId`. Every query and command names its Circle; the Lambda **first checks that the person is a Member of that Circle: a Member item exists and has no `leftAt`**. If not, it returns the same "not found" as a missing item. Then it loads the Circle's Members. No Cognito groups.
 - **Joining a Circle** (Scott, 15 Dec):
@@ -321,8 +321,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
     1. hashes the token and reads `INVITE#{tokenHash}`;
     2. checks it exists, `expiresAt` is in the future (TTL deletes lazily, so this is checked, not assumed), and its `email` equals the signed-in person's verified Cognito email;
     3. takes the Circle from the invite's `circleId`, never from the request;
-    4. checks the name is unique in that Circle;
-    5. writes in one transaction: delete the invite (condition: it still exists), create the Person and `COGNITO#{sub}` if this person has none (condition: `attribute_not_exists`), the `MEMBER#` and `PERSON#` items (condition: not already a Member), and the activity record.
+    4. checks the name is free in that Circle (a quick read, for a friendly message; the transaction is what enforces it);
+    5. writes in one transaction: delete the invite (condition: it still exists **and** `expiresAt` is after the handler's current time, so an invite can't be used in the moment it expires), create the `NAME#{name}` item (condition: `attribute_not_exists`, so two people joining at once can't take the same name), create the Person and `COGNITO#{sub}` if this person has none (condition: `attribute_not_exists`), the `MEMBER#` and `PERSON#` items (condition: not already a Member), and the activity record.
   - **Every failure looks the same:** a missing, expired, used or other person's invite all give "This invite doesn't work. Ask for a new one." Nothing says which, so an invite link reveals nothing about the Circle.
   - Every other read and command goes through the membership check as normal, including for someone who has just joined.
 - **Reads:** `projects`, `ideas`, `project`, `thing` and `ask`. Each returns a view already filtered and shaped for its screen. *(The `since` read went with since-lines, ADR 0006 D8.)*
@@ -417,6 +417,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 |---|---|
 | `CIRCLE` | Circle |
 | `MEMBER#{personId}` | Member (this person's membership of this Circle) |
+| `NAME#{normalisedName}` | Holds a Member's name so it's unique in the Circle: written with `attribute_not_exists` on join, swapped (delete old, create new) in the same transaction on rename. Normalised = trimmed and lower-cased. |
 | `IDEA#{id}` | Idea |
 | `PROJECT#{projectId}` | Project header |
 | `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | Children of a Project |
