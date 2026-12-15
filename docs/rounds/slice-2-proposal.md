@@ -1,6 +1,6 @@
 # Proposal: slice 2, Projects with a page of lines (for Scott's decision)
 
-**Status:** proposed 15 Dec 2026.
+**Status:** **go-ahead from Scott, 15 Dec 2026, with every question as recommended.**
 **Builds on:** slice 1 (on main), ADRs 0003 to 0006, `docs/ENGINEERING.md` (§9 now ends with the live check before Scott).
 **Part of:** the plan to reach parity with the round-10 mock-up (spec §11 stage 2, no AI) in three slices:
 - **2, Projects.** This proposal.
@@ -58,6 +58,9 @@ Then: one redeploy and test-site upload (your word), the **live check** (househo
 5. **Seeing others' changes:** **the list and page refresh when you open them, come back to the app, or pull down.** Live updates (AppSync subscriptions) would be a later slice if the household run shows they're needed. Or live from the start?
 6. **Position keys:** **fractional string keys, with ties broken by line id.** The format is in ADR 0006's "Open for slice 2".
 7. **Process:** **one go-ahead for the whole slice** (four PRs, the reviewer and slop-hunter on each, then the live check). You merge each PR, and approve pushes and the deploy. That's the focus rule from today.
+
+## Scott's answers (15 Dec 2026)
+All seven as recommended: the Idea's words become the title; Add to infers a line with the label shown; Ideas and Projects tabs, opening on Projects; slice 2 cues are list item, heading, section and verbs; refresh on open, return or pull; fractional position keys; one go-ahead for the slice.
 
 ## Calls I made without you
 - Split stage 2 into slices 2 to 4 as above, with Projects first because it's the core of the app.
