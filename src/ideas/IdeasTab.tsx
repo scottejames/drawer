@@ -27,6 +27,10 @@ export function IdeasTab({
   /** The Delete the toast offers to undo. */
   const [deleted, setDeleted] = useState<{ ideaId: IdeaId; deleteId: ActivityId }>();
   const [showDeleted, setShowDeleted] = useState(false);
+  /** Refused words that didn't fit back in the box: kept on screen, never lost. */
+  const [notSaved, setNotSaved] = useState<{ key: number; text: string }[]>([]);
+  const keptCount = useRef(0);
+  const addedAgain = useRef(new Set<number>());
 
   useEffect(() => {
     if (deleted === undefined) return;
@@ -45,7 +49,21 @@ export function IdeasTab({
     if (check !== "ok") return;
     input.value = "";
     input.focus();
-    if (!(await ideas.capture(text)) && input.value === "") input.value = text;
+    await capture(text);
+  }
+
+  /** The words go back in the box if it's empty, otherwise under "Not saved", if the server refuses them. */
+  async function capture(text: string) {
+    if (await ideas.capture(text)) return;
+    if (box.current?.value === "") box.current.value = text;
+    else setNotSaved((kept) => [...kept, { key: keptCount.current++, text }]);
+  }
+
+  function addAgain({ key, text }: { key: number; text: string }) {
+    if (addedAgain.current.has(key)) return;
+    addedAgain.current.add(key);
+    setNotSaved((kept) => kept.filter((entry) => entry.key !== key));
+    void capture(text);
   }
 
   function deleteIdea(idea: IdeaShown) {
@@ -96,6 +114,18 @@ export function IdeasTab({
             </button>
           </form>
           {tooLong && <p role="alert">An idea can be up to 1,000 characters.</p>}
+          {notSaved.length > 0 && (
+            <ul className="rows" aria-label="Not saved">
+              {notSaved.map((entry) => (
+                <li key={entry.key} className="side-row">
+                  <span>{entry.text}</span>
+                  <button type="button" className="link" onClick={() => addAgain(entry)}>
+                    Add again
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="hint">Only you can see your ideas.</p>
           {unsorted.length === 0 ? (
             <p className="quiet empty">No ideas yet.</p>
@@ -130,7 +160,7 @@ export function IdeasTab({
               {showDeleted && (
                 <ul className="rows" aria-label="Deleted ideas">
                   {deletedIdeas.map(({ id, text, deletedIn }) => (
-                    <li key={id} className="deleted">
+                    <li key={id} className="side-row">
                       <span>{text}</span>
                       {/* An Idea deleted before Deletes kept their id has nothing to take back. */}
                       {deletedIn && (

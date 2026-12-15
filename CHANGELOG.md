@@ -22,6 +22,7 @@ The phone screen for Ideas, against the API from the backend PRs. Tested against
   - Delete and Undo ignore a second tap.
   - Sign out asks first if a change isn't saved yet, and stops the queue, so nothing is sent after signing out.
   - `createdAt` is no longer fetched (nothing shows it).
+  - **After the recheck:** when several saves waited too long, every one's words come back: the first in the box, the rest under "Not saved", each with Add again. A refused capture leaves the list at once, and a refused Delete's toast goes at once, without waiting for the rest of the queue. An answer that lands after Sign out no longer tells the next person they have unsaved changes.
 
 ## Slice 1: sign-in (15 Dec 2026)
 The app's first real screens, against fakes; nothing here has touched AWS.

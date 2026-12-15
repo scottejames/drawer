@@ -99,3 +99,18 @@ test("once stopped, nothing more is sent until started again", async () => {
   await Promise.resolve();
   expect(api.sent).toEqual([command(1), command(2)]);
 });
+
+test("once stopped, an answer still in flight reports nothing, so the next person isn't told of unsaved changes", async () => {
+  const api = scriptedApi();
+  const unsaved: boolean[] = [];
+  const watcher = saveWatcher(api, (now) => unsaved.push(now.unsaved));
+  void watcher.save(command(1));
+  void watcher.save(command(2));
+  await Promise.resolve();
+  const reportsBeforeStop = unsaved.length;
+
+  watcher.stop();
+  await api.answer({ outcome: "accepted" });
+
+  expect(unsaved).toHaveLength(reportsBeforeStop);
+});

@@ -428,3 +428,88 @@ test("an Idea deleted before Deletes kept their id is listed as deleted, without
 
   expect(deletedRow().getAllByRole("listitem").map((item) => item.textContent)).toEqual(["old one"]);
 });
+
+test("when several saves waited too long, every one's words come back, each with Add again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { backend } = openIdeas();
+  await screen.findByText("No ideas yet.");
+  backend.failNext(1);
+  add("repeat prescription");
+  add("call the council");
+  await screen.findByText(/Not saved yet/);
+
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await vi.waitFor(() => expect(screen.getByRole("list", { name: "Not saved" })).toBeDefined());
+  expect(ideaBox().value).toBe("repeat prescription");
+  const notSaved = within(screen.getByRole("list", { name: "Not saved" }));
+  expect(notSaved.getByRole("listitem").textContent).toBe("call the councilAdd again");
+  fireEvent.click(notSaved.getByRole("button", { name: "Add again" }));
+
+  await vi.waitFor(() => expect(backend.stored().ideas.map((i) => i.text)).toEqual(["call the council"]));
+  expect(screen.queryByRole("list", { name: "Not saved" })).toBeNull();
+});
+
+test("a refused Delete's toast goes at once, even while saves queued behind it are still failing", async () => {
+  const deleteAnswered = gate();
+  openIdeas([ago(1)], {
+    act: async (command) => {
+      if (command.type !== "deleteIdea") return { outcome: "failed" };
+      await deleteAnswered.opened;
+      return { outcome: "refused", reason: "changedSince" };
+    },
+  });
+  await screen.findByRole("list", { name: "Your ideas" });
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  add("call the council");
+
+  deleteAnswered.open();
+
+  await screen.findByText(/Not saved yet/);
+  await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+});
+
+test("a refused capture leaves the list at once, even while a save behind it is failing, so it never shows twice", async () => {
+  const firstAnswered = gate();
+  let calls = 0;
+  openIdeas([], {
+    act: async () => {
+      if (++calls > 1) return { outcome: "failed" };
+      await firstAnswered.opened;
+      return { outcome: "refused", reason: "invalid" };
+    },
+  });
+  await screen.findByText("No ideas yet.");
+  add("repeat prescription");
+  add("call the council");
+
+  firstAnswered.open();
+
+  await vi.waitFor(() => expect(ideaBox().value).toBe("repeat prescription"));
+  expect(shownIdeas()).toEqual(["call the council"]);
+});
+
+test("two taps on Add again before React re-renders add the words once", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { backend, sent } = openIdeas();
+  await screen.findByText("No ideas yet.");
+  backend.failNext(1);
+  add("repeat prescription");
+  add("call the council");
+  await screen.findByText(/Not saved yet/);
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  const addAgain = await screen.findByRole("button", { name: "Add again" });
+  const sentBefore = sent.length;
+
+  act(() => {
+    addAgain.click();
+    addAgain.click();
+  });
+
+  await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
+  await new Promise((settle) => setTimeout(settle, 20));
+  expect(sent.length - sentBefore).toBe(1);
+});

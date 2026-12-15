@@ -74,14 +74,15 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
     setList((now) => (typeof now === "string" ? now : update(now)));
   };
 
-  /** False if the server refused the command. */
+  /** False as soon as the server refuses the command; the list then reloads as the server has it. */
   async function save(command: Command): Promise<boolean> {
     setProblem(undefined);
     const saved = await watcher.save(command);
     if (saved.outcome === "accepted") return true;
     const stale = saved.reason === "invalid" && !withinClockWindow(command.id, Date.now());
     setProblem(stale ? waitedTooLong : refusals[saved.reason]);
-    await reload();
+    if (command.type === "captureIdea") change((ideas) => ideas.filter((idea) => idea.id !== command.ideaId));
+    void reload();
     return false;
   }
 

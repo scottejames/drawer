@@ -34,7 +34,8 @@ export function saveWatcher(api: Pick<DrawerApi, "act">, onState: (state: Watche
   let stopped = false;
 
   function report() {
-    onState({ failing, unsaved: queue.length > 0 });
+    // Once stopped, the screen that listened has gone: an answer still in flight tells nobody.
+    if (!stopped) onState({ failing, unsaved: queue.length > 0 });
     if (queue.length > 0) return;
     idleWaiters.forEach((settle) => settle());
     idleWaiters = [];

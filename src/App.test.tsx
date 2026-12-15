@@ -118,3 +118,32 @@ test("once signed out, changes still queued are never sent", async () => {
   await new Promise((settle) => setTimeout(settle, 20));
   expect(sent).toEqual(["captureIdea"]);
 });
+
+test("a save that lands after Sam signs out doesn't make Kit's Sign out warn about changes Kit never made", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  let answerFirst = () => {};
+  let calls = 0;
+  const api = {
+    ...backend.api,
+    act: async (command: Parameters<typeof backend.api.act>[0]) => {
+      if (++calls === 1) await new Promise<void>((settle) => (answerFirst = settle));
+      return backend.api.act(command);
+    },
+  };
+  render(<App backend={{ ...backend, api }} />);
+  for (const words of ["repeat prescription", "call the council"]) {
+    fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: words } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  }
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  answerFirst();
+  await signInAs("kit@example.com");
+  await screen.findByText("Ask someone for an invite.");
+  confirm.mockClear();
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockRestore();
+});

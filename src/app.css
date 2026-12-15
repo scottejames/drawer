@@ -41,7 +41,7 @@ input:focus { border-color: var(--spruce); outline: none; }
 .fold { display: block; width: 100%; text-align: left; background: none; border: 0; min-height: var(--tap); margin-top: 16px; padding: 0 4px; color: var(--muted); font-weight: 600; }
 .fold::after { content: " ▸"; }
 .fold[aria-expanded="true"]::after { content: " ▾"; }
-.deleted { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 6px 4px 18px; color: var(--muted); }
+.side-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 6px 4px 18px; color: var(--muted); }
 
 .toast { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
 .toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
