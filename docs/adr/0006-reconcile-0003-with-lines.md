@@ -77,7 +77,7 @@ New wording for 0001: "Claude API for research, answering Asks and Suggestions. 
 - **Whose "today".** Inference is a pure function in `src/domain/` that takes `today`: the date in the **Circle's time zone** (0003 §7), not the device's. **Today isn't past**, so "Dentist 15 Dec" typed on 15 Dec is a Date.
 - **The server doesn't re-infer.** The client sends the kind and fields the person accepted (P19). The server checks their shape: `dateText` occurs in the words, `date` is a real date, and `todo` and `agree` pass D1's audience check. It never rejects a past Date, because Move date can make one.
 - **The verb list lives in one place,** `src/domain/inference/verbs.ts`, starting from the round 10 prototype's `VERBS`. Changes go in CHANGELOG.md; under 0005's one-way door they only affect lines typed afterwards.
-- **Names.** `todo` is a `personId`, matched from "@Jo" or "Jo to …" against this Circle's Member names, which are **unique within a Circle** (checked when someone joins or renames). `waitOn` is the name as typed, not a person reference, because it's usually someone outside the Circle.
+- **Names.** `todo` is a `personId`, matched from "@Jo" or "Jo to …" against this Circle's Member names, which are **unique within a Circle** (enforced by a `NAME#` item when someone joins or renames, ADR 0003 §7). `waitOn` is the name as typed, not a person reference, because it's usually someone outside the Circle.
 - **"@Jo" when Jo can't see the page:** the label says "Jo can't see this page", and the line isn't Jo's to do (Q3). That tells the typer nothing new: they can already see the page's audience.
 - **Agree asks** go only to Members who can see the page (D1's check).
 

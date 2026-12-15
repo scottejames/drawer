@@ -78,7 +78,7 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | Field | Why | When |
 |---|---|---|
 | `personId` | Who. Part of the key. | S1 |
-| `name` | This Circle's display name for them ("Jo"). A person can be "Dad" in Home and "Sam" in a club's Circle. Unique within the Circle, checked when someone joins or renames ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)). | S1 |
+| `name` | This Circle's display name for them ("Jo"). A person can be "Dad" in Home and "Sam" in a club's Circle. Unique within the Circle, enforced by a `NAME#` item written in the same transaction when someone joins or renames (§7) ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)). | S1 |
 | `seenUpTo` | *Superseded by ADR 0006 D8: `seen: { [projectId]: serverTime }`.* Server time the Member has seen this Circle's activity up to. Since-lines start here (§5). | St2 |
 | `leftAt?` | A Member who leaves this Circle can't read it. Their name then shows as "a former Member" (question 2). The membership check reads it from slice 1 (§4.3). | S1 (read), St2 (set) |
 
@@ -281,7 +281,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - An activity line: if they can see **every** record it names, *now*, not when it happened.
   - A photo: if they can see the note or Fact it belongs to.
 - **Invariants** (domain core):
-  - **Circle membership is checked before any read or command; a Circle you aren't in looks exactly like not found.**
+  - **Circle membership is checked before any read or command; a Circle you aren't in looks exactly like not found.** The one exception is redeeming an Invite (§4.3, "Joining a Circle"), which the invite itself authorises.
   - **No reference crosses a Circle.** Every id a record points at is in the same partition. A Circle's AI prompts and stored Suggestions use only that Circle's data.
   - **The creator is always in `sharedWith`.** Making something private adds them; any change that would drop them (an edit or a Combine) is refused.
   - A Member who can't see something can't change it.
@@ -307,7 +307,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 
 ### 4.3 How A is built
 - **Auth:** Cognito user-pool auth only. Sign-in is Cognito's native passwordless email one-time code, sent through SES (set up for sending first; P18). No API key, no IAM and no identity-pool access to the API, table or bucket.
-- **Schema:** only `a.customType` views, custom `a.query` operations and one `act` mutation, all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
+- **Schema:** only `a.customType` views, custom `a.query` operations and two mutations, `act` for every command and `joinCircle` for redeeming an invite ("Joining a Circle", below), all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
 - **Table:** defined with CDK **in the function's stack** (`Stack.of(backend.drawerApi.resources.lambda)`), which avoids a circular dependency between the data and function stacks.
 - **Identity:** the Lambda reads `identity.sub` and looks up `COGNITO#{sub}` for the `personId`. Every query and command names its Circle; the Lambda **first checks that the person is a Member of that Circle: a Member item exists and has no `leftAt`**. If not, it returns the same "not found" as a missing item. Then it loads the Circle's Members. No Cognito groups.
 - **Joining a Circle** (Scott, 15 Dec):
@@ -317,12 +317,20 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - **An invite is single-use:** joining deletes it, in the same transaction that creates the Member.
   - The joiner picks their name, which must be unique in the Circle ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)).
   - On first join, the Person and its `COGNITO#{sub}` lookup are created, with the `MEMBER#` and `PERSON#` items (§7).
+  - **Redeeming an invite is the one operation allowed before membership.** It's a separate `joinCircle(token, name)` mutation, not an `act` command, because the person has no Member item yet. The handler:
+    1. hashes the token and reads `INVITE#{tokenHash}`;
+    2. checks it exists, `expiresAt` is in the future (TTL deletes lazily, so this is checked, not assumed), and its `email` equals the signed-in person's verified Cognito email;
+    3. takes the Circle from the invite's `circleId`, never from the request;
+    4. checks the name is free in that Circle (a quick read; the transaction is what enforces it). "That name's taken, pick another" is the one specific answer, and it can only be reached after steps 1 and 2 pass, so only the invited person, signed in with the invited email, ever sees it;
+    5. writes in one transaction: delete the invite (condition: it still exists **and** `expiresAt` is after the handler's current time, so an invite can't be used in the moment it expires), create the `NAME#{name}` item (condition: `attribute_not_exists`, so two people joining at once can't take the same name), create the Person and `COGNITO#{sub}` if this person has none (condition: `attribute_not_exists`), the `MEMBER#` and `PERSON#` items (condition: not already a Member), and the activity record.
+  - **Every invite failure looks the same:** a missing, expired, used or other person's invite all give "This invite doesn't work. Ask for a new one." Nothing says which, so an invite link reveals nothing about the Circle.
+  - Every other read and command goes through the membership check as normal, including for someone who has just joined.
 - **Reads:** `projects`, `ideas`, `project`, `thing` and `ask`. Each returns a view already filtered and shaped for its screen. *(The `since` read went with since-lines, ADR 0006 D8.)*
 - **Ask:** AppSync times out at about 30 s. Plain search (St2) fits easily. If AI Ask (St3) doesn't, `ask` starts a job and the client fetches the answer with a second query when it's ready (no subscriptions). Decide in St3 from measurements.
 - **Writes:**
   - `act` takes one domain command (`{ id, type, … }`), validated at the boundary. The domain core decides whether it's allowed and returns the changes plus the activity record.
   - The handler writes it all in one `TransactWriteItems`. Each change carries a **DynamoDB condition that the fields it changes still equal `before`**, so two Members editing at once can't overwrite each other. This replaces `version`.
-  - **Order of checks:** (1) the membership check; (2) if `ACT#{id}` already exists: the same caller gets the same result (a safe retry), anyone else gets "not found"; (3) the clock check (a command id more than 10 minutes from server time is refused, ADR 0006 D8); (4) the domain core decides. Creates are written with `attribute_not_exists(PK)`. The command id is the activity id (§6).
+  - **Order of checks** for `act` (joining has its own, above): (1) the membership check; (2) if `ACT#{id}` already exists: the same caller gets the same result (a safe retry), anyone else gets "not found"; (3) the clock check (a command id more than 10 minutes from server time is refused, ADR 0006 D8); (4) the domain core decides. Creates are written with `attribute_not_exists(PK)`. The command id is the activity id (§6).
   - *Trade-off:* one JSON command mutation loses per-operation GraphQL typing; the client shares the TypeScript command types from `src/domain/` instead (question 13).
 - **Photos:**
   - Upload is a **pre-signed POST** to `c/{circleId}/incoming/{id}` with a size limit (for example 10 MB) and image content types only.
@@ -409,6 +417,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 |---|---|
 | `CIRCLE` | Circle |
 | `MEMBER#{personId}` | Member (this person's membership of this Circle) |
+| `NAME#{normalisedName}` | Holds a Member's name so it's unique in the Circle: written with `attribute_not_exists` on join, swapped (delete old, create new) in the same transaction on rename. Normalised = trimmed and lower-cased. |
 | `IDEA#{id}` | Idea |
 | `PROJECT#{projectId}` | Project header |
 | `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | Children of a Project |

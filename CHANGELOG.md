@@ -1,6 +1,11 @@
 # Changelog
 
-What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
+What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
+
+## Docs follow-up: joining and AI (15 Dec 2026)
+From the automatic review comments on PR #2.
+- **Joining:** redeeming an invite is the one operation allowed before membership, authorised by a valid, unexpired invite for the signed-in email. Every failure gives the same message.
+- **AI:** the spec no longer says the AI drafts a page's structure (ADR 0006 D7).
 
 ## ADR clean-up before the domain core (15 Dec 2026)
 Docs only, from the ADR review, so slice 1 PR 2 has one direction. Index: [docs/adr/README.md](docs/adr/README.md).
