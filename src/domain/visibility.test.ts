@@ -136,7 +136,27 @@ describe("what a Member sees", () => {
     const dropped = tick(2, { dropped: done });
     const lines = [tick(3), tick(1, { removedAt: now }), dropped, lineOn(samsProject, 0)];
 
-    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)] });
+    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)], activity: [] });
+  });
+
+  test("a page brings the actions on it, newest first, for Undo on a line and who changed it since", () => {
+    const action = (n: number, more: Partial<PageActivity> = {}): PageActivity => ({ id: commandId(n), circleId: home.id, by: sam.personId, at: now, verb: "line.ticked", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {}, ...more });
+    const elsewhere = action(4, { projectId: projectBy(jo, 2).id });
+    const capture = { id: commandId(5), circleId: home.id, by: sam.personId, at: now, verb: "idea.captured" as const, ideaId: ideaId(1), after: { state: "unsorted" as const } };
+    const snapshot = { ...page([tick(1)]), activity: [action(1), action(3), elsewhere, capture] };
+
+    expect(projectPage(jo.personId, samsProject.id, snapshot)).toMatchObject({ activity: [action(3), action(1)] });
+  });
+
+  test("an action that sorted an Idea names the Idea only to its author: Ideas are private (decision 3)", () => {
+    const idea = { id: ideaId(1), before: { state: "unsorted" as const }, after: { state: "added" as const } };
+    const adding: PageActivity = { id: commandId(1), circleId: home.id, by: sam.personId, at: now, verb: "line.added", projectId: samsProject.id, lineId: lineId(1), after: { kind: "tick" }, idea };
+    const snapshot = { ...page([tick(1)]), activity: [adding] };
+    const { idea: _named, ...withoutIdea } = adding;
+
+    expect(projectPage(sam.personId, samsProject.id, snapshot)).toMatchObject({ activity: [adding] });
+    expect(projectPage(jo.personId, samsProject.id, snapshot)).toMatchObject({ activity: [withoutIdea] });
+    expect(JSON.stringify(projectPage(jo.personId, samsProject.id, snapshot))).not.toContain(ideaId(1));
   });
 
   test.each([

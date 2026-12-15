@@ -38,14 +38,29 @@ export function visibleProjects(person: PersonId, snapshot: CircleSnapshot): Pro
   return { outcome: "found", projects: seen.toSorted((a, b) => latestFirst({ at: a.lastActivityAt, id: a.lastActivity }, { at: b.lastActivityAt, id: b.lastActivity })) };
 }
 
-export type PageView = { outcome: "found"; project: Project; lines: readonly Line[] } | { outcome: "refused"; reason: "notFound" };
+export type PageView =
+  | { outcome: "found"; project: Project; lines: readonly Line[]; activity: readonly PageActivity[] }
+  | { outcome: "refused"; reason: "notFound" };
 
-/** A Project's page: its lines in order, dropped ones included (P16). Missing, hidden and not-yours all look the same. */
+/**
+ * A Project's page: its lines in order, dropped ones included (P16), and the actions on it, newest first,
+ * for Undo on a line and "Jo has changed this since". Missing, hidden and not-yours all look the same.
+ */
 export function projectPage(person: PersonId, projectId: ProjectId, snapshot: CircleSnapshot): PageView {
   const project = projectSeenBy(person, projectId, snapshot);
   if (project === undefined) return { outcome: "refused", reason: "notFound" };
   const lines = snapshot.lines.filter((line) => line.projectId === project.id && line.removedAt === undefined);
-  return { outcome: "found", project, lines: lines.toSorted(byPosition) };
+  const activity = snapshot.activity
+    .filter((action): action is PageActivity => "projectId" in action && action.projectId === project.id)
+    .map((action) => (action.by === person ? action : withoutIdea(action)));
+  return { outcome: "found", project, lines: lines.toSorted(byPosition), activity: activity.toSorted(latestFirst) };
+}
+
+/** An Idea is private to its author (decision 3), so another Member isn't told which one an action sorted. */
+function withoutIdea(action: PageActivity): PageActivity {
+  const shown = { ...action };
+  delete shown.idea;
+  return shown;
 }
 
 /**

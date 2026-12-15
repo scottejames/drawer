@@ -51,7 +51,7 @@ export type Change =
    */
   | { kind: "updateProject"; projectId: ProjectId; lastActivityWas: ActivityId; before: ProjectFields; after: ProjectFields; reworded?: Reworded }
   /** Written only if the line's fields still equal `before`, as for an Idea. */
-  | { kind: "updateLine"; lineId: LineId; before: LineFields; after: LineFields; reworded?: Reworded };
+  | { kind: "updateLine"; projectId: ProjectId; lineId: LineId; before: LineFields; after: LineFields; reworded?: Reworded };
 
 /**
  * New words (a title, for a Project), with the words they replace added to the end of `earlier`. Written only
@@ -76,8 +76,9 @@ export interface Accepted {
  * - `changedSince`: the record has changed since; nothing is overwritten.
  * - `invalid`: the command breaks a rule (blank or over-long words, a clock far off, Undo of a capture,
  *   or a command the rules would accept under an id that's already used).
+ * - `tooManyChanges`: the words a record keeps wouldn't fit in storage any more; add a new line instead.
  */
-export type Reason = "notFound" | "changedSince" | "invalid";
+export type Reason = "notFound" | "changedSince" | "invalid" | "tooManyChanges";
 
 export interface Refused {
   outcome: "refused";

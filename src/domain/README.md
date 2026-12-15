@@ -62,6 +62,12 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 
     As in the prototype: a dropped heading starts no section (a line added under it goes into the section above), and "@Name" anywhere stops a heading ("Ring @Bob:").
 
+*For the server (slice 2 PR 2), the builder's calls, proposed for Scott's review:*
+
+42. **Every line command names the line's Project** (`projectId` on change, tick, untick, drop and bring back, and on the `updateLine` change). A line is stored under its Project (ADR 0006 D9), so the server needs both to find it, and a line named on another page is `notFound`. So a line id need only be new on its page: no Circle-wide guard item, which would also tell a guesser that an id is used somewhere.
+43. **The words a record keeps must fit in storage** (DynamoDB holds 400 KB an item, and `earlier` only grows). A change, rename or Undo that would take a record's words past 300,000 UTF-8 bytes (each entry counted with 64 bytes for its id and names) is refused as `tooManyChanges`, a new reason, before anything is written. A failed write could only say "try again", which wouldn't help. At about 50 characters a change, that's some 2,600 changes to one line.
+44. **A page read brings the actions on it** (`projectPage(...).activity`, newest first by server time), for Undo on a line and "Jo has changed this since". An action that sorted an Idea names it (`idea`) only to that Idea's author: Ideas are private (decision 3).
+
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Project, Line, Activity, and the Circle snapshot `decide` reads. `ideaStates`, `lineKinds`, `verbs` and `pageVerbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.

@@ -9,6 +9,7 @@ const refusals: Record<Reason, string> = {
   invalid: "That didn't work. Check your phone's date and time are right, then try again.",
   notFound: "Couldn't make the invite. You may not be a Member here any more.",
   changedSince: "Couldn't make the invite. Try again.",
+  tooManyChanges: "Couldn't make the invite. Try again.",
 };
 
 /**

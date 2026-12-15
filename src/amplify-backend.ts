@@ -109,7 +109,7 @@ const cognitoSignIn: SignIn = {
 };
 
 const failed: Failed = { outcome: "failed" };
-const reasons: readonly Reason[] = ["notFound", "changedSince", "invalid"];
+const reasons: readonly Reason[] = ["notFound", "changedSince", "invalid", "tooManyChanges"];
 const isReason = (sent: string | null): sent is Reason => reasons.some((reason) => reason === sent);
 const joinRefusals: readonly JoinRefusal[] = ["inviteDoesntWork", "nameTaken", "nameInvalid"];
 const isJoinRefusal = (sent: string | null): sent is JoinRefusal => joinRefusals.some((reason) => reason === sent);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { commandId, home, ideaId, tokenHash } from "../../../src/domain/fixtures";
+import { commandId, home, ideaId, lineId, positions, projectId, tokenHash } from "../../../src/domain/fixtures";
 import { commandFrom } from "./command";
 
 const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: " Fix the gate " };
@@ -7,9 +7,33 @@ const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, idea
 const takeBack = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: commandId(2) };
 const invite = { type: "invite", id: commandId(4), circleId: home.id, email: " Jo@example.com ", tokenHash: tokenHash(1) };
 
+const page = { id: commandId(5), circleId: home.id, projectId: projectId(1) };
+const createProject = { ...page, type: "createProject", title: " Winter tyres " };
+const renameProject = { ...page, type: "renameProject", title: "Snow tyres", lastChange: commandId(4) };
+const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] };
+const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
+const marks = (["tickLine", "untickLine", "dropLine", "bringBackLine"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
+const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
+const addIdeaToProject = { ...page, type: "addIdeaToProject", ideaId: ideaId(1), lineId: lineId(2), words: "Tyres", kind: "heading", position: positions[1] };
+
 describe("reading a command at the boundary", () => {
   test.each([capture, deletion, takeBack, invite])("reads $type, keeping the words exactly as sent", (sent) => {
     expect(commandFrom(sent)).toEqual(sent);
+  });
+
+  test.each([createProject, renameProject, addLine, changeLine, ...marks, makeProject, addIdeaToProject])("reads $type on a page, and nothing else that was sent", (sent) => {
+    expect(commandFrom({ ...sent, createdBy: "someone else", done: { by: "someone else" }, earlier: [] })).toEqual(sent);
+  });
+
+  test.each([
+    ["a rename with no change seen, as for a title never changed", "lastChange", renameProject],
+    ["a change with no change seen", "lastChange", changeLine],
+    ["a change that doesn't untick", "untick", changeLine],
+    ["a line that isn't a list item", "listItem", addLine],
+  ])("reads %s: that field is left out", (_what, field, sent) => {
+    const without: Record<string, unknown> = { ...sent };
+    delete without[field];
+    expect(commandFrom(without)).toEqual(without);
   });
 
   test("reads a command sent as a JSON string, as AppSync may pass AWSJSON", () => {
@@ -31,6 +55,27 @@ describe("reading a command at the boundary", () => {
     ["an invite with no email", { ...invite, email: undefined }],
     ["an invite whose hash isn't 64 hex digits", { ...invite, tokenHash: "ABC" }],
     ["an invite with the token where its hash should be", { ...invite, tokenHash: "a-token-only-the-link-holds" }],
+    ["a Project id that isn't a UUIDv7", { ...createProject, projectId: "PROJECT#1" }],
+    ["a Project with no title", { ...createProject, title: undefined }],
+    ["a rename with no title", { ...renameProject, title: 7 }],
+    ["a rename whose change seen isn't an id", { ...renameProject, lastChange: "the last one" }],
+    ["a line with no Project", { ...addLine, projectId: undefined }],
+    ["a line id that isn't a UUIDv7", { ...addLine, lineId: "LINE#1" }],
+    ["a line whose words aren't a string", { ...addLine, words: ["Spares"] }],
+    ["a kind slice 2 doesn't have", { ...addLine, kind: "date" }],
+    ["a list item that says false rather than leaving it out", { ...addLine, listItem: false }],
+    ["a position that isn't a key", { ...addLine, position: "A1" }],
+    ["a line with no position", { ...addLine, position: undefined }],
+    ["a change with no Project", { ...changeLine, projectId: undefined }],
+    ["a change whose untick isn't true", { ...changeLine, untick: "yes" }],
+    ["a change whose change seen is null: leave a field out, never send null", { ...changeLine, lastChange: null }],
+    ["a line whose list item is null", { ...addLine, listItem: null }],
+    ["a change with no kind", { ...changeLine, kind: undefined }],
+    ["a tick with no line", { ...marks[0], lineId: undefined }],
+    ["a tick with no Project", { ...marks[0], projectId: undefined }],
+    ["Make a Project with no Idea", { ...makeProject, ideaId: undefined }],
+    ["Add to a Project with no position", { ...addIdeaToProject, position: undefined }],
+    ["Add to a Project with no Idea", { ...addIdeaToProject, ideaId: undefined }],
     ["JSON that doesn't parse", "{ type: captureIdea"],
     ["JSON that isn't an object", "42"],
     ["null", null],

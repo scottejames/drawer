@@ -167,6 +167,9 @@ describe("drawer-api through AppSync", () => {
     graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "changedSince" } } });
     expect(await api.act(command)).toEqual({ outcome: "refused", reason: "changedSince" });
 
+    graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "tooManyChanges" } } });
+    expect(await api.act(command)).toEqual({ outcome: "refused", reason: "tooManyChanges" });
+
     // A reason this app doesn't know would have no message to show.
     graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "somethingNew" } } });
     expect(await api.act(command)).toEqual({ outcome: "failed" });

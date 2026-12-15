@@ -104,12 +104,13 @@ const change = (line: LineId, words: string, more: Partial<Extract<Command, { ty
   type: "changeLine",
   id,
   circleId: home.id,
+  projectId: samsProject.id,
   lineId: line,
   words,
   kind: "tick",
   ...more,
 });
-const mark = (type: "tickLine" | "untickLine" | "dropLine" | "bringBackLine", line: LineId, cid = id): Command => ({ type, id: cid, circleId: home.id, lineId: line });
+const mark = (type: "tickLine" | "untickLine" | "dropLine" | "bringBackLine", line: LineId, cid = id): Command => ({ type, id: cid, circleId: home.id, projectId: samsProject.id, lineId: line });
 const takeBack = (activityId: ActivityId, cid = commandId(2)): Command => ({ type: "takeBack", id: cid, circleId: home.id, activityId });
 const makeProject = (idea: Idea, project = projectId(6), cid = id): Command => ({ type: "makeProject", id: cid, circleId: home.id, ideaId: idea.id, projectId: project });
 const addIdea = (idea: Idea, words: string, more: Partial<Extract<Command, { type: "addIdeaToProject" }>> = {}): Command => ({
@@ -231,7 +232,7 @@ describe("changing a line's words", () => {
 
     expect(decision).toEqual({
       outcome: "accepted",
-      changes: [{ kind: "updateLine", lineId: lineId(1), before: {}, after: {}, reworded: { words: "Fit snow chains", replaced: { words: "Tick 1", activityId: id }, earlierLength: 0 } }, touch()],
+      changes: [{ kind: "updateLine", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {}, reworded: { words: "Fit snow chains", replaced: { words: "Tick 1", activityId: id }, earlierLength: 0 } }, touch()],
       activity: { id, circleId: home.id, by: jo.personId, at: now, verb: "line.changed", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {}, reworded: true },
     });
   });
@@ -301,7 +302,7 @@ describe("ticking, unticking, dropping and bringing back", () => {
 
     expect(decision).toEqual({
       outcome: "accepted",
-      changes: [{ kind: "updateLine", lineId: lineId(1), before: {}, after: { done: ticked } }, touch()],
+      changes: [{ kind: "updateLine", projectId: samsProject.id, lineId: lineId(1), before: {}, after: { done: ticked } }, touch()],
       activity: { id, circleId: home.id, by: jo.personId, at: now, verb: "line.ticked", projectId: samsProject.id, lineId: lineId(1), before: {}, after: { done: ticked } },
     });
   });
@@ -312,7 +313,7 @@ describe("ticking, unticking, dropping and bringing back", () => {
     ["bring back", "bringBackLine", tick(1, { dropped: done }), { dropped: done }, {}],
   ] as const)("%s changes only its own field", (_what, type, line, before, after) => {
     expect(decide(mark(type, line.id), jo.personId, page([line]), now)).toMatchObject({
-      changes: [{ kind: "updateLine", lineId: line.id, before, after }, touch()],
+      changes: [{ kind: "updateLine", projectId: samsProject.id, lineId: line.id, before, after }, touch()],
       activity: { verb: { untickLine: "line.unticked", dropLine: "line.dropped", bringBackLine: "line.broughtBack" }[type], before, after },
     });
   });
@@ -347,7 +348,7 @@ describe("taking back an action on a page (Undo)", () => {
 
     expect(decide(takeBack(activity.id), sam.personId, snapshot, now)).toEqual({
       outcome: "accepted",
-      changes: [{ kind: "updateLine", lineId: lineId(1), before: activity.after, after: {} }, { ...touch(), lastActivityWas: activity.id }],
+      changes: [{ kind: "updateLine", projectId: samsProject.id, lineId: lineId(1), before: activity.after, after: {} }, { ...touch(), lastActivityWas: activity.id }],
       activity: { id: commandId(2), circleId: home.id, by: sam.personId, at: now, verb: "takenBack", projectId: samsProject.id, lineId: lineId(1), before: activity.after, after: {}, undoes: activity.id },
     });
   });
@@ -416,7 +417,7 @@ describe("taking back an action on a page (Undo)", () => {
     const redone = landed(undone, decide(takeBack(commandId(2), commandId(3)), sam.personId, undone, now));
 
     expect(undo).toMatchObject({
-      changes: [{ kind: "updateLine", before: {}, after: {}, reworded: { words: "Tick 1", replaced: { words: "Fit chains", activityId: commandId(2) }, earlierLength: 1, lastChange: commandId(10) } }, { kind: "updateProject" }],
+      changes: [{ kind: "updateLine", projectId: samsProject.id, before: {}, after: {}, reworded: { words: "Tick 1", replaced: { words: "Fit chains", activityId: commandId(2) }, earlierLength: 1, lastChange: commandId(10) } }, { kind: "updateProject" }],
       activity: { verb: "takenBack", reworded: true, undoes: commandId(10) },
     });
     expect(wordsOn(undone)).toEqual(["Tick 1"]);
@@ -452,7 +453,7 @@ describe("taking back an action on a page (Undo)", () => {
     const undo = decide(takeBack(commandId(10)), sam.personId, added, now);
     const hidden = landed(added, undo);
 
-    expect(undo).toMatchObject({ changes: [{ kind: "updateLine", before: {}, after: { removedAt: now } }, { kind: "updateProject" }], activity: { before: {}, after: { removedAt: now } } });
+    expect(undo).toMatchObject({ changes: [{ kind: "updateLine", projectId: samsProject.id, before: {}, after: { removedAt: now } }, { kind: "updateProject" }], activity: { before: {}, after: { removedAt: now } } });
     expect(wordsOn(hidden)).toEqual([]);
     expect(wordsOn(landed(hidden, decide(takeBack(commandId(2), commandId(3)), sam.personId, hidden, now)))).toEqual(["Milk"]);
   });
@@ -627,11 +628,48 @@ describe("a missing or hidden Project or line answers like one that was never th
     }
   });
 
+  test.each([
+    ["change", change(lineId(1), "Fit chains")],
+    ["tick", mark("tickLine", lineId(1))],
+    ["drop", mark("dropLine", lineId(1))],
+  ])("%s, naming the line on another page, is notFound: a line is found only on its own page", (_what, command) => {
+    const josProject = projectBy(jo, 2, "Christmas");
+    const elsewhere = lineOn(josProject, 1, { kind: "tick", words: "Tick 1" });
+
+    expect(decide(command, sam.personId, homeWith({ projects: [samsProject, josProject], lines: [elsewhere] }), now)).toEqual(notFound);
+  });
+
   test.each(commands)("%s by someone who isn't a current Member", (_what, command) => {
     const snapshot = page([tick(1)], { ideas: [idea] });
 
     expect(decide(command, izzy.personId, snapshot, now)).toEqual(notFound);
     expect(decide(command, kit, snapshot, now)).toEqual(notFound);
+  });
+});
+
+describe("the words a record keeps fit in storage, which holds 400 KB an item", () => {
+  // Each entry costs its words in UTF-8 bytes plus 64; the record's words now and its new words count as entries.
+  const big = (spare: number) => ({ words: "a".repeat(300_000 - spare), activityId: commandId(40) });
+  const tooMany: Decision = { outcome: "refused", reason: "tooManyChanges" };
+
+  test.each([
+    // "Tick 1" is 6 bytes and "😀" 4 (2 in JavaScript's length): 6 + 4 + 3 × 64 = 202 spare is needed.
+    ["changing a line", 202, (spare: number) => decide(change(lineId(1), "😀", { lastChange: commandId(40) }), sam.personId, page([tick(1, { earlier: [big(spare)] })]), now)],
+    // "Winter tyres" is 12 bytes: 208 spare is needed.
+    ["renaming a Project", 208, (spare: number) => decide(rename("😀", commandId(40)), sam.personId, homeWith({ projects: [{ ...samsProject, earlier: [big(spare)] }] }), now)],
+    // Undo puts back "Tick 1" (6) in place of "Fit chains" (10), and both earlier entries stay: 6 + 10 + 4 × 64 + 6 = 278.
+    [
+      "taking back a change",
+      278,
+      (spare: number) => {
+        const changed = tick(1, { words: "Fit chains", earlier: [big(spare), { words: "Tick 1", activityId: commandId(41) }] });
+        const changing: PageActivity = { id: commandId(41), circleId: home.id, by: jo.personId, at: now, verb: "line.changed", projectId: samsProject.id, lineId: changed.id, before: {}, after: {}, reworded: true };
+        return decide(takeBack(changing.id), sam.personId, page([changed], { activity: [changing] }), now);
+      },
+    ],
+  ] as const)("%s is refused as tooManyChanges, with nothing written, once it wouldn't fit", (_what, needed, decision) => {
+    expect(decision(needed).outcome).toBe("accepted");
+    expect(decision(needed - 1)).toEqual(tooMany);
   });
 });
 

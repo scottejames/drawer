@@ -18,6 +18,7 @@ const refusals: Record<Reason, string> = {
   invalid: "That didn't save. Check your phone's date and time are right, then try again.",
   changedSince: "This has changed since, so nothing was changed.",
   notFound: "That isn't in the Drawer any more.",
+  tooManyChanges: "That has been changed too many times to change again.",
 };
 /** The server refuses a command made more than 10 minutes ago, such as one that waited for Try again. */
 const waitedTooLong = "That waited too long to save, so it didn't. Try it again.";

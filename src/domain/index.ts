@@ -8,6 +8,6 @@ export { infer, keepsWords, sectionOf, type Escape, type Inferred, type Section 
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
 export type { AddIdeaToProject, AddLine, ChangeLine, CreateProject, MakeProject, MarkLine, PageCommand, RenameProject } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";
-export { ideaStates, verbs } from "./records";
+export { ideaStates, lineKinds, pageVerbs, verbs } from "./records";
 export type { Activity, Circle, CircleSnapshot, EarlierWords, Idea, IdeaActivity, IdeaFields, IdeaState, Invite, Line, LineFields, LineKind, Mark, Member, MemberActivity, PageActivity, Project, ProjectFields, Verb } from "./records";
 export { isCurrentMember, newestFirst, projectPage, visibleIdeas, visibleProjects, type IdeasView, type PageView, type ProjectsView } from "./visibility";
