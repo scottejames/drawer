@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Fix: a reused id reveals almost nothing (15 Dec 2026)
+- **Privacy:** a command under another Member's activity id now gets the same answer as one under an unused id (before, an old id gave "not found" if used and "invalid" if not). Only your own resend of the same command is answered as done; anything else under a used id goes through the clock and the rules, and is "invalid" where an unused id would be accepted. That one case still differs (a recent id with a command that would be accepted: "accepted" if unused, "invalid" if used). It isn't usable: ids are random (74 bits), never shown to another Member, and it works only within 10 minutes. Scott accepted that remaining case (15 Dec). Also a corrected handler comment, and an api test that couldn't fail removed (the membership guard is tested in `table.test.ts`).
+
 ## Slice 1: the backend's infrastructure (15 Dec 2026)
 The Amplify Gen2 backend in `amplify/`, checked offline; nothing deployed. Deploying waits for Scott: [backend-deploy-plan.md](docs/rounds/backend-deploy-plan.md).
 - **Sign-in:** Cognito's emailed one-time code on the Essentials plan, sent through SES from an address given at deploy time (`DRAWER_MAIL_FROM`; no domain in the repo). No self-sign-up, no password flows for the app, and account recovery is admin-only, so there's no forgot-password route to a password. Cognito still lists PASSWORD as a factor; the deploy plan says exactly what that leaves.

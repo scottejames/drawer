@@ -139,7 +139,8 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
   const found = await membershipOf(repository, person, command.circleId);
   if (found === undefined) return undefined;
   const target = command.type === "takeBack" ? await repository.activity(command.circleId, [command.activityId]) : [];
-  // An activity id is never an Idea's, so this lookup of a missing target finds nothing.
+  // The client makes both kinds of id, so an Idea could have this id. That's safe: when the target
+  // is missing, decide answers notFound without looking at the Idea, and the reads are the same.
   const ideaId = command.type === "takeBack" ? (target[0]?.ideaId ?? (command.activityId as string as IdeaId)) : command.ideaId;
   const named = await repository.ideas(command.circleId, [ideaId]);
   const own = await repository.activity(command.circleId, [command.id]);

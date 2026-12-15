@@ -220,18 +220,6 @@ describe("the act mutation", () => {
     });
   });
 
-  test("a Member who leaves between our load and our write: the write fails, the reload finds no membership, nothing is written", async () => {
-    const idea = ideaBy(sam, 1);
-    const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
-    repository.beforeNextWrite = () => repository.leave(home.id, sam.personId, now);
-    const command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
-
-    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual(notFound);
-    expect(repository.writes).toBe(1);
-    expect(repository.stored(home.id).ideas).toEqual([idea]);
-    expect(repository.stored(home.id).activity).toEqual([]);
-  });
-
   test("Undo of another Member's activity does the same reads as Undo of one that doesn't exist", async () => {
     const samsIdea = ideaBy(sam, 1, "deleted");
     const samsDelete = deleteOf(samsIdea, "unsorted", 10);
@@ -243,6 +231,19 @@ describe("the act mutation", () => {
     expect(await answer(request("act", "sub-jo", { command: undo(samsDelete.id) }), hidden, now)).toEqual(notFound);
     expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now)).toEqual(notFound);
     expect(hidden.reads).toEqual(missing.reads);
+  });
+
+  test("a command under another Member's recent activity id does the same reads as under an unused id", async () => {
+    const samsIdea = ideaBy(sam, 1, "deleted");
+    const samsDelete = { ...deleteOf(samsIdea, "unsorted", 10), id: commandId(10) };
+    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
+    const josDelete = (id: typeof samsDelete.id) => ({ type: "deleteIdea", id, circleId: home.id, ideaId: samsIdea.id });
+    const reused = fakeRepository(people, [snapshot]);
+    const unused = fakeRepository(people, [snapshot]);
+
+    expect(await answer(request("act", "sub-jo", { command: josDelete(samsDelete.id) }), reused, now)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: josDelete(commandId(99)) }), unused, now)).toEqual(notFound);
+    expect(reused.reads).toEqual(unused.reads);
   });
 });
 

@@ -317,15 +317,18 @@ describe("sending the same command again (a retry)", () => {
 
   const deletion = deleteOf(idea, "unsorted", 11);
 
-  test.each<[string, Command]>([
-    ["a capture reusing a Delete's id", capture(ideaId(2), "Something new", deletion.id)],
-    ["a Delete of another Idea", deleteIdea(ideaId(2), deletion.id)],
-    ["a Delete reusing a capture's id", deleteIdea(idea.id, capturing.id)],
-    ["a take-back reusing a Delete's id", takeBack(capturing.id, deletion.id)],
-  ])("that is a different command (%s) is invalid, so nothing is lost silently", (_what, command) => {
-    expect(decide(command, sam.personId, homeWith({ ideas: [idea], activity: [capturing, deletion] }), now)).toEqual(
-      invalid,
-    );
+  // Recent ids, so these check the used-id rule (decision 16) rather than the clock.
+  const recentCapture = { ...capturing, id: commandId(13) };
+  const recentDeletion = { ...deletion, id: commandId(11) };
+
+  test.each<[string, Command, Decision]>([
+    ["a capture reusing a Delete's id", capture(ideaId(2), "Something new", recentDeletion.id), invalid],
+    ["a Delete reusing a capture's id", deleteIdea(idea.id, recentCapture.id), invalid],
+    ["a take-back of a capture, reusing a Delete's id", takeBack(recentCapture.id, recentDeletion.id), invalid],
+    ["a Delete of an Idea that doesn't exist", deleteIdea(ideaId(2), recentDeletion.id), notFound],
+  ])("that is a different command (%s) gets the rules' answer, and invalid where they'd accept it", (_what, command, expected) => {
+    const withBoth = homeWith({ ideas: [idea], activity: [recentCapture, recentDeletion] });
+    expect(decide(command, sam.personId, withBoth, now)).toEqual(expected);
   });
 
   test("of a take-back returns the stored answer", () => {
@@ -350,8 +353,58 @@ describe("sending the same command again (a retry)", () => {
     });
   });
 
-  test("with someone else's command id is notFound", () => {
-    expect(decide(capture(ideaId(2), "Something else", capturing.id), jo.personId, snapshot, now)).toEqual(notFound);
+  test("with someone else's old command id is invalid, as an unused old id is", () => {
+    expect(decide(capture(ideaId(2), "Something else", capturing.id), jo.personId, snapshot, now)).toEqual(invalid);
+  });
+});
+
+describe("a used id that isn't the caller's retry is answered as an unused id would be", () => {
+  // ADR 0003 §4.1: the answer must not reveal that someone else's activity exists. One case remains
+  // (decision 16): a recent id with a command the rules would accept.
+  const samsIdea = ideaBy(sam, 1);
+  const josIdea = ideaBy(jo, 2);
+  const josDeleted = ideaBy(jo, 4, "deleted");
+  const samsOld = captureOf(samsIdea, 10);
+  const samsFresh = { ...deleteOf(samsIdea, "unsorted", 11), id: commandId(11) };
+  const josFresh = { ...captureOf(josIdea, 12), id: commandId(12) };
+  const used = homeWith({ ideas: [samsIdea, josIdea, josDeleted], activity: [samsOld, samsFresh, josFresh] });
+  const unused = homeWith({ ideas: [samsIdea, josIdea, josDeleted] });
+
+  const commands = (id: ActivityId): [string, Command][] => [
+    ["a capture", capture(ideaId(3), "Fix the gate", id)],
+    ["a blank capture", capture(ideaId(3), "  ", id)],
+    ["a capture with a taken Idea id", capture(samsIdea.id, "Fix the gate", id)],
+    ["a Delete of Sam's private Idea", deleteIdea(samsIdea.id, id)],
+    ["a Delete of an Idea that doesn't exist", deleteIdea(ideaId(9), id)],
+    ["a Delete of Jo's own Idea", deleteIdea(josIdea.id, id)],
+    ["a Delete of Jo's own Idea that's already deleted", deleteIdea(josDeleted.id, id)],
+    ["an Undo of Sam's Delete", takeBack(samsFresh.id, id)],
+  ];
+
+  test.each([
+    ...(
+      [
+        ["Sam's old", samsOld],
+        ["Sam's recent", samsFresh],
+        ["Jo's own recent", josFresh],
+      ] as const
+    ).flatMap(([whose, activity]) => commands(activity.id).map(([what, command]) => [what, whose, command] as const)),
+    // An Undo naming its own id finds that activity as its target; Sam's must look missing to Jo.
+    // (Under Jo's own id it finds her own capture, which she may know about.)
+    ["an Undo naming its own id", "Sam's old", takeBack(samsOld.id, samsOld.id)] as const,
+    ["an Undo naming its own id", "Sam's recent", takeBack(samsFresh.id, samsFresh.id)] as const,
+  ])("%s from Jo, under %s used id", (_what, _whose, command) => {
+    const asIfUnused = decide(command, jo.personId, unused, now);
+    // An id can't be written twice, so where an unused id would be accepted the used one is invalid (decision 4).
+    expect(decide(command, jo.personId, used, now)).toEqual(asIfUnused.outcome === "accepted" ? invalid : asIfUnused);
+  });
+
+  test("used and unused ids differ only where an unused one would be accepted", () => {
+    const capturing = capture(ideaId(3), "Fix the gate", samsFresh.id);
+
+    expect(decide(deleteIdea(samsIdea.id, samsFresh.id), jo.personId, used, now)).toEqual(notFound);
+    expect(decide(capturing, jo.personId, unused, now)).toMatchObject({ outcome: "accepted" });
+    expect(decide(capturing, jo.personId, used, now)).toEqual(invalid);
   });
 });
 
