@@ -28,7 +28,7 @@ Before PR 1: update ENGINEERING §5 for option A (no `a.model()` tables, all acc
 ## What it needs from you
 | Need | Why | Proposed |
 |---|---|---|
-| A GitHub repo | CI and protected main (ENGINEERING §9). The repo is local only today | Public repo `drawer` under your account; I give you the command, you push |
+| A GitHub repo | CI and protected main (ENGINEERING §9). The repo is local only today. CI only blocks a merge once main's protection requires the `check` job, so that is set up with the repo | Public repo `drawer` under your account (protected branches need public, or GitHub Pro for private); history checked for real names and secrets first; pushed only when you ask |
 | An AWS account and profile | Amplify sandbox and later deploys | Your existing account, a `drawer` profile, eu-west-2 |
 | An SES sending address | Sign-in codes | A verified address on a domain you own; SES stays in sandbox mode (only verified recipients) for the family trial |
 | A budget alert | Catch surprises | AWS Budgets alert at £10/month |
