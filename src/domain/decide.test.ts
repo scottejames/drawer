@@ -154,7 +154,7 @@ describe("deleting an Idea", () => {
       },
     });
     // No key for a value that isn't there, so storage never sees undefined.
-    expect(decision.outcome === "accepted" && Object.keys(decision.activity.before ?? {})).toEqual(["state"]);
+    expect(decision.outcome === "accepted" && "before" in decision.activity && Object.keys(decision.activity.before ?? {})).toEqual(["state"]);
   });
 
   test("deleting an Idea that is already deleted is changedSince", () => {

@@ -27,7 +27,7 @@ One human, with one id (`personId`) across all their Circles. Signing in finds t
 _Avoid_: User, account, profile
 
 **Invite**:
-How someone joins a Circle, and the only way. Any Member can invite by email. The invite works once, and only for the email it was sent to; the person picks their name in the Circle as they join. Someone signed in with no Circle sees "Ask someone for an invite".
+How someone joins a Circle, and the only way. Any Member can invite by email: the app makes a link, and the inviter sends it themselves (Drawer sends no invite email). The invite works once, only for the email it was made for, for 7 days; the person picks their name in the Circle as they join. Someone signed in with no Circle sees "Ask someone for an invite".
 _Avoid_: sign-up, registration, request to join
 
 **Only for**:

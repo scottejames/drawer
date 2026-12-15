@@ -17,7 +17,7 @@ All in **eu-west-2 (London)**, in one CloudFormation stack named like `amplify-d
 | auth | Identity pool with **no guest access**, and its two IAM roles with **no permissions**. Amplify always makes these; nothing uses them | `amplifyAuthIdentityPool…`, `…authenticatedUserRole…`, `…unauthenticatedUserRole…` |
 | data | AppSync GraphQL API: `ideas`, `circles`, `act`, `joinCircle`, signed-in people only | `amplifyData` |
 | data | Two small S3 buckets Amplify uses for generated code and schema, with helper Lambdas that empty them on delete, and 4 SSM parameters | `…codegenassets…`, `…modelintrospectionschema…` |
-| function | The `drawer-api` Lambda (Node 24, arm64) and its role, which may only get, query, put, update and condition-check items in the one table | `…drawerapilambda…` |
+| function | The `drawer-api` Lambda (Node 24, arm64) and its role, which may only get, query, put, update, delete and condition-check items in the one table, and read one person's email or create an invited person in the one user pool | `…drawerapilambda…` |
 | function | The DynamoDB table: on-demand, point-in-time recovery on, deletion protection on, TTL on `expiresAt` | `…DrawerTable…` |
 | account, once | The CDK bootstrap stack `CDKToolkit` (an S3 bucket, an ECR repository and deploy roles). `ampx` offers to create it on the first deploy | `cdk-hnb659fds-…` |
 

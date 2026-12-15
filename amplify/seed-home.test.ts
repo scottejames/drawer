@@ -44,9 +44,10 @@ describe("seeding Home", () => {
     });
     const repository = tableRepository(client, table);
     const signedIn = { identity: { sub } };
+    const userPool = { verifiedEmail: () => Promise.reject(new Error("not asked")), letSignIn: () => Promise.reject(new Error("not asked")) };
 
-    expect(await answer({ ...signedIn, fieldName: "circles" }, repository, now)).toEqual([home]);
-    expect(await answer({ ...signedIn, fieldName: "ideas", arguments: { circleId: home.id } }, repository, now)).toEqual({
+    expect(await answer({ ...signedIn, fieldName: "circles" }, repository, now, userPool)).toEqual([home]);
+    expect(await answer({ ...signedIn, fieldName: "ideas", arguments: { circleId: home.id } }, repository, now, userPool)).toEqual({
       outcome: "found",
       ideas: [],
     });

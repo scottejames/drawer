@@ -2,6 +2,19 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: invites, on the phone (15 Dec 2026)
+The screens for inviting and joining, against the in-memory fake; not yet tried on the sandbox.
+- **Invite:** a new **Invite** button at the top of Ideas opens "Invite someone": type their email, tap **Make an invite link**, then **Copy link** and send it yourself ("Drawer doesn't email them: you send them the link."). It says the link works once, only for that email, for 7 days. If the Drawer can't be reached, trying again resends the same invite, so there's never a second link.
+- **Join:** opening a link asks you to sign in "with the email your invite is for", then to choose the name the others will see. "That name's taken, pick another." and the 40-character limit are the only specific answers; every other failure is "This invite doesn't work. Ask for a new one.". **Not now** leaves it. After joining you land on your own, empty Ideas, and the link leaves the address bar.
+- **Privacy, end to end:** a Playwright test has Sam capture an Idea and invite Jo, then Jo join on the same phone. She sees none of Sam's Ideas in her list, and deleting or undoing by Sam's ids gets exactly the answer a made-up id gets.
+
+## Slice 1: invites, server side (15 Dec 2026)
+Any Member can invite someone by email, and they join by the link (ADR 0003 §4.3). Tested against fakes; nothing has touched AWS. **The schema is unchanged, but the Lambda's permissions and settings changed: the sandbox needs a redeploy.**
+- **Inviting** is an `act` command. The app makes the link's token and sends only its hash; the Invite holds the Circle, the email and a 7-day expiry. Drawer sends no email: the inviter sends the link. The invited email is set up in Cognito, with no message, so it can sign in by code.
+- **Joining** (`joinCircle(token, name)`): the Circle comes only from the invite, which must be there, unexpired (checked again inside the transaction) and for the signed-in, verified email. Every invite failure gives the same answer after the same reads. Then the name: unique in the Circle, ignoring case ("That name's taken" reaches only the invited person). One transaction uses up the invite and writes the name, the Person and sign-in lookup (if new), the Member, the membership and the activity. Sending the join again after it worked is answered as success.
+- **After review:** names are compared by one rule (`nameKey`: NFC, invisible characters removed, spaces folded, case ignored), so a look-alike name is "taken"; the join's Delete also checks the invite's Circle and email; the email is read with `AdminGetUser`, not `ListUsers`. Invites making uncapped Cognito accounts is accepted at friends-only scale (Scott, 15 Dec; LATER.md).
+- **New permissions for the Lambda:** delete an item (the invite) and, on the one user pool, `AdminGetUser` (the joiner's verified email, one person by username) and `AdminCreateUser` (the invited email). New dependency: `@aws-sdk/client-cognito-identity-provider`.
+
 ## Slice 1: a Delete keeps its id, for the Deleted row (15 Dec 2026)
 Server side of Undo from the Deleted row (Scott, 15 Dec). **The schema changed: the sandbox needs a redeploy.**
 - A Delete keeps its own activity id on the Idea (`deletedIn`), and the `ideas` read returns it (only to the Idea's author, as before).

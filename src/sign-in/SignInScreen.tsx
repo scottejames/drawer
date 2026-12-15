@@ -10,8 +10,8 @@ const problems: Partial<Record<Answer, string>> = {
   failed: "Something went wrong. Check your connection and try again.",
 };
 
-/** Sign in with an emailed code: the email, then the code (ADR 0003 §4.3). */
-export function SignInScreen({ signIn, onSignedIn }: { signIn: SignIn; onSignedIn: () => void }) {
+/** Sign in with an emailed code: the email, then the code (ADR 0003 §4.3). `invited` when opened from an invite link. */
+export function SignInScreen({ signIn, onSignedIn, invited = false }: { signIn: SignIn; onSignedIn: () => void; invited?: boolean }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
@@ -43,6 +43,7 @@ export function SignInScreen({ signIn, onSignedIn }: { signIn: SignIn; onSignedI
   return (
     <main className="sign-in">
       <h1>Family Drawer</h1>
+      {invited && <p>Sign in with the email your invite is for.</p>}
       <form onSubmit={submit}>
         {step === "email" ? (
           <>

@@ -22,12 +22,24 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 
 17. *For the Deleted row (Scott, 15 Dec 2026, slice 1 PR 4):* a Delete keeps its own activity id on the Idea as `deletedIn`, so Undo from the Deleted row can name it after a reload. It's one of the `IdeaFields`, so the Delete's activity records it in `after`, and ADR 0006 D2's take-back condition checks it with the state: a Delete can be taken back only while the Idea is still deleted *by that Delete*. Taking it back removes the field. An absent field has no key, and storage removes the attribute rather than storing undefined. Every deleted Idea has it: no Idea was stored before this (the sandbox held only Home and Scott), so there is no older shape to support.
 
+*For invites (slice 1 PR 5), proposed for Scott's review:*
+
+18. **Making an Invite is an `act` command (`invite`)**, so it gets the membership check, a safe retry, the clock check and an activity, like every command (ADR 0003 §4.3 has two mutations, `act` and `joinCircle`). Any current Member can invite.
+19. **The app makes the token and sends only its SHA-256** (`tokenHash`, 64 lower-case hex digits). The server never sees a token until someone joins with it, and a retry of the same command can't make a second link. The Invite holds the email, trimmed and lower-cased; its activity holds the hash, never the email.
+20. **An Invite lasts 7 days** (`expiresAt`, in seconds, which DynamoDB's TTL reads). An email must look like one (something@something.something, at most 254 characters), or the command is `invalid`.
+21. **`decideJoin(name, snapshot, now, fresh)`** answers `joinCircle`, in ADR 0003 §4.3's order: the invite first (there, unexpired, and for the signed-in email as Cognito has verified it), then the name. Every invite failure is the one `inviteDoesntWork`. A current Member of that Circle gets `alreadyMember`, which the handler answers as success: that covers a join sent again after it worked, found through the invite recorded on their membership. A former Member gets `inviteDoesntWork`; rejoining arrives with leaving (St2). A name is trimmed and 1 to 40 characters as a person counts them (`nameInvalid` otherwise), and unique in the Circle, ignoring case (`nameTaken`).
+22. **An Activity is an Idea's or a Member's** (`member.invited`, `member.joined`, each naming the invite's hash). Only an Idea's can be taken back in slice 1; anything else is `notFound`.
+
+23. **One rule for names, `cleanName` and `nameKey`** (after the PR 5 review): a name is stored and counted as its clean form (invisible format characters (the ones an Idea's blank check ignores) removed first, then NFC, runs of spaces folded to one, trimmed), and two names are the same if their clean forms match ignoring case. `nameKey` is the `NAME#` key, so "Sam" with a zero-width space, or "Zoë" typed with a separate accent, is `nameTaken`. The 1 to 40 characters are counted on the clean form. Full-width letters (NFC, not NFKC) count as a different name: accepted at friends-only scale.
+
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Activity, and the Circle snapshot `decide` reads. `ideaStates` and `verbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.
-- `decide.ts`: slice 1's commands (capture an Idea, delete it, take back) and `decide`; `checkIdeaWords`, which the app also uses to check words before sending.
+- `decide.ts`: slice 1's commands (capture an Idea, delete it, take back, invite) and `decide`; `checkIdeaWords`, which the app also uses to check words before sending.
+- `joining.ts`: names (`cleanName`, `nameKey`, and `checkName`, which the app also uses before sending a name, counting the clean form); making an Invite (`makeInvite`, called by `decide`), `emailFrom`, and joining a Circle (`inviteWorks`, `decideJoin`).
+- `words.ts`: blank and length as a person counts them, for every rule that limits what people type.
 - `visibility.ts`: who may see what: `visibleIdeas` for the Ideas list (in `newestFirst` order, which the app uses too), and the membership and Idea checks `decide` uses.
-- `fixtures.ts`: the invented family (Sam, Jo, Izzy who has left, Kit who never joined), for tests only.
+- `fixtures.ts`: the invented family (Sam, Jo, Izzy who has left, Kit who never joined) and invites, for tests only.
 
 ## Tests
 `npm run test` runs them with coverage; every file here must stay at 90% or more of lines and branches. Test data comes from `fixtures.ts`.
@@ -41,3 +53,5 @@ The `drawer-api` Lambda ([`amplify/functions/drawer-api/`](../../amplify/functio
 - **If a condition fails, reload and call `decide` again;** don't answer `changedSince` straight away. A retry that raced its first attempt then gets the retry's answer, and a real change by someone else gets `changedSince`. Three failed writes in a row is an error ("Something went wrong"), not `changedSince`: `changedSince` comes only from the core rules. `api.test.ts` reproduces both races.
 - Reads are strongly consistent, so the reload sees the write that beat ours.
 - Any failure reaches the caller as one plain message ("Something went wrong. Try again."); the detail goes to the log.
+- **An accepted `invite`** (new or a retry) then lets the email sign in to Cognito, with no message sent: after the write, so a refused invite lets nobody in, and on a retry too, in case Cognito failed the first time.
+- **`joinCircle`** hashes the token and reads the invite and the caller's verified email from Cognito (the app's access token carries no email), plus, if the caller is already a person, the Circle they joined with this invite. Every invite failure stops there, after the same reads. Only once the invite works (or they joined with it before) does it read their Member item and the name, call `decideJoin`, and write it all in one transaction (`table.ts`). A failed condition is reloaded and decided again, up to three times, as for `act`.

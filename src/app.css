@@ -48,3 +48,8 @@ input:focus { border-color: var(--spruce); outline: none; }
 .toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
 
 .sign-in form { display: grid; gap: 10px; }
+
+.invite, .join, .invite form { display: grid; gap: 10px; }
+.invite { margin-bottom: 16px; padding: 4px 16px 8px; border-radius: 16px; background: var(--card); }
+.invite h2 { font-size: 18px; margin: 8px 0 0; }
+.invite p { margin: 0; }

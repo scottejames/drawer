@@ -1,11 +1,13 @@
 // Test data only: the fictional family in Home. Imported by tests, never by the app.
-import { serverTime, type ActivityId, type CircleId, type IdeaId, type PersonId, type ServerTime } from "./ids";
-import type { Activity, Circle, CircleSnapshot, Idea, IdeaState, Member } from "./records";
+import { serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type PersonId, type ServerTime } from "./ids";
+import type { Circle, CircleSnapshot, IdeaActivity, Idea, IdeaState, Invite, Member } from "./records";
 
 /** 10:00 on Tue 15 Dec 2026, UTC: the server's "now" in every test. */
 export const nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
 export const now = serverTime(nowMs);
 export const minutes = 60_000;
+/** `now` in seconds since 1970, as an Invite's `expiresAt` counts. */
+export const nowSeconds = nowMs / 1000;
 
 
 /** A UUIDv7 whose time is `ms`, made unique by `n`. */
@@ -47,7 +49,7 @@ export function ideaBy(author: Member, n: number, state: IdeaState = "unsorted")
   };
 }
 
-export function homeWith(records: { ideas?: Idea[]; activity?: Activity[] } = {}): CircleSnapshot {
+export function homeWith(records: { ideas?: CircleSnapshot["ideas"]; activity?: CircleSnapshot["activity"] } = {}): CircleSnapshot {
   return {
     circle: home,
     members: [sam, jo, izzy],
@@ -59,7 +61,7 @@ export function homeWith(records: { ideas?: Idea[]; activity?: Activity[] } = {}
 const earlier = nowMs - 30 * minutes;
 
 /** The activity of capturing `idea`, half an hour ago. */
-export function captureOf(idea: Idea, n: number): Activity {
+export function captureOf(idea: Idea, n: number): IdeaActivity {
   return {
     id: commandId(n, earlier),
     circleId: home.id,
@@ -72,7 +74,7 @@ export function captureOf(idea: Idea, n: number): Activity {
 }
 
 /** The activity of its author deleting `idea` from state `before`, half an hour ago. */
-export function deleteOf(idea: Idea, before: IdeaState, n: number): Activity {
+export function deleteOf(idea: Idea, before: IdeaState, n: number): IdeaActivity {
   return {
     id: commandId(n, earlier),
     circleId: home.id,
@@ -83,4 +85,12 @@ export function deleteOf(idea: Idea, before: IdeaState, n: number): Activity {
     before: { state: before },
     after: { state: "deleted" },
   };
+}
+
+/** A made-up token hash: 64 hex digits, unique by `n`. */
+export const tokenHash = (n: number): InviteHash => n.toString(16).padStart(64, "0") as InviteHash;
+
+/** An Invite Sam made to Home for `email`, which expires in a day unless `expiresAt` says otherwise. */
+export function inviteFor(email: string, n = 1, expiresAt = nowSeconds + 24 * 60 * 60): Invite {
+  return { tokenHash: tokenHash(n), circleId: home.id, email, createdBy: sam.personId, expiresAt };
 }

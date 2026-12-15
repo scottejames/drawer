@@ -18,6 +18,9 @@ const backend =
       ? undefined
       : amplifyBackend(outputs);
 
+// The end-to-end tests read the fake's store and call its API directly, as a client guessing ids would.
+if (import.meta.env.MODE === "e2e") Object.assign(window, { drawerFake: backend });
+
 createRoot(container).render(
   <StrictMode>
     {backend ? (

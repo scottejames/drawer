@@ -1,7 +1,12 @@
+import { createHash } from "node:crypto";
 import {
   decide,
+  decideJoin,
+  emailFrom,
   idFrom,
+  inviteWorks,
   isCurrentMember,
+  newId,
   visibleIdeas,
   type Accepted,
   type Activity,
@@ -13,6 +18,10 @@ import {
   type IdeaId,
   type Idea,
   type IdeasView,
+  type Invite,
+  type InviteHash,
+  type Joining,
+  type JoinRefusal,
   type Member,
   type PersonId,
   type Reason,
@@ -35,9 +44,25 @@ export interface Repository {
   activity(circleId: CircleId, ids: readonly ActivityId[]): Promise<Activity[]>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
+  invite(tokenHash: InviteHash): Promise<Invite | undefined>;
+  /** The Circle this person joined with this invite, from their membership items. */
+  joinedWith(person: PersonId, tokenHash: InviteHash): Promise<CircleId | undefined>;
+  /** Whether a Member of the Circle holds this name, compared trimmed and lower-cased. */
+  nameTaken(circleId: CircleId, name: string): Promise<boolean>;
+  /** Everything joining writes, in one transaction with ADR 0003 §4.3's conditions. */
+  join(joining: Joining, cognitoSub: string): Promise<Written>;
+}
+
+/** Cognito's user pool, as the handler needs it: email lives only there and in a pending Invite (ADR 0003 §2). */
+export interface UserPool {
+  /** The person's email, only if Cognito has verified it. */
+  verifiedEmail(cognitoUsername: string): Promise<string | undefined>;
+  /** Makes sure this email can sign in, with no email from Cognito: the inviter sends the link themselves. */
+  letSignIn(email: string): Promise<void>;
 }
 
 export type ActAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: Reason };
+export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: JoinRefusal };
 
 const notFound = { outcome: "refused", reason: "notFound" } as const;
 /** All a caller ever learns of a failure: the detail could name records, tables or the account. */
@@ -50,9 +75,9 @@ const attempts = 3;
  * and the caller's `identity`. Only a user-pool caller has a `sub`; anyone else is nobody.
  * Any failure reaches the caller as one plain message; the detail goes to the log.
  */
-export async function answer(request: unknown, repository: Repository, now: ServerTime): Promise<unknown> {
+export async function answer(request: unknown, repository: Repository, now: ServerTime, userPool: UserPool): Promise<unknown> {
   try {
-    return await answerOrThrow(request, repository, now);
+    return await answerOrThrow(request, repository, now, userPool);
   } catch (error) {
     console.error(error);
     // No `cause`: the detail stays in the log and must not travel with the error to the caller.
@@ -61,11 +86,11 @@ export async function answer(request: unknown, repository: Repository, now: Serv
   }
 }
 
-async function answerOrThrow(request: unknown, repository: Repository, now: ServerTime): Promise<unknown> {
+async function answerOrThrow(request: unknown, repository: Repository, now: ServerTime, userPool: UserPool): Promise<unknown> {
   const { fieldName, arguments: args, identity } = request as {
     fieldName?: unknown;
     arguments?: Record<string, unknown>;
-    identity?: { sub?: unknown } | null;
+    identity?: { sub?: unknown; username?: unknown } | null;
   };
   const sub = identity?.sub;
   const person = typeof sub === "string" ? await repository.personFor(sub) : undefined;
@@ -75,7 +100,11 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
     case "circles":
       return person === undefined ? [] : circles(repository, person);
     case "act":
-      return act(repository, person, args?.["command"], now);
+      return act(repository, userPool, person, args?.["command"], now);
+    case "joinCircle":
+      return typeof sub === "string" && typeof identity?.username === "string"
+        ? joinCircle(repository, userPool, { sub, username: identity.username }, person, args, now)
+        : doesntWork;
     default:
       throw new Error(`No operation ${String(fieldName)}`);
   }
@@ -113,7 +142,7 @@ async function circles(repository: Repository, person: PersonId): Promise<Circle
  * raced its first attempt then gets the retry's answer, and a real change gets changedSince.
  * Three failed writes in a row is an error, not a refusal: no rule refused the command.
  */
-async function act(repository: Repository, person: PersonId | undefined, sent: unknown, now: ServerTime): Promise<ActAnswer> {
+async function act(repository: Repository, userPool: UserPool, person: PersonId | undefined, sent: unknown, now: ServerTime): Promise<ActAnswer> {
   const command = commandFrom(sent);
   if (command === undefined) return { outcome: "refused", reason: "invalid" };
   if (person === undefined) return notFound;
@@ -123,7 +152,11 @@ async function act(repository: Repository, person: PersonId | undefined, sent: u
     const decision = decide(command, person, snapshot, now);
     if (decision.outcome === "refused") return decision;
     // A retry has nothing to write: the first attempt already did.
-    if (decision.changes.length === 0 || (await repository.write(decision)) === "written") return { outcome: "accepted" };
+    if (decision.changes.length > 0 && (await repository.write(decision)) === "conflict") continue;
+    // After the write, so a refused invite lets nobody in; on a retry too, in case Cognito failed the first time.
+    const invited = command.type === "invite" && emailFrom(command.email);
+    if (invited) await userPool.letSignIn(invited);
+    return { outcome: "accepted" };
   }
   throw new Error(`act ${command.id}: the write failed its condition ${attempts} times`);
 }
@@ -138,11 +171,58 @@ async function act(repository: Repository, person: PersonId | undefined, sent: u
 async function snapshotFor(repository: Repository, person: PersonId, command: Command): Promise<CircleSnapshot | undefined> {
   const found = await membershipOf(repository, person, command.circleId);
   if (found === undefined) return undefined;
+  if (command.type === "invite") return { ...found, ideas: [], activity: await repository.activity(command.circleId, [command.id]) };
   const target = command.type === "takeBack" ? await repository.activity(command.circleId, [command.activityId]) : [];
   // The client makes both kinds of id, so an Idea could have this id. That's safe: when the target
   // is missing, decide answers notFound without looking at the Idea, and the reads are the same.
-  const ideaId = command.type === "takeBack" ? (target[0]?.ideaId ?? (command.activityId as string as IdeaId)) : command.ideaId;
+  const earlier = target[0];
+  const ideaId =
+    command.type === "takeBack"
+      ? earlier && "ideaId" in earlier
+        ? earlier.ideaId
+        : (command.activityId as string as IdeaId)
+      : command.ideaId;
   const named = await repository.ideas(command.circleId, [ideaId]);
   const own = await repository.activity(command.circleId, [command.id]);
   return { ...found, ideas: named, activity: [...target, ...own] };
+}
+
+const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
+
+/**
+ * Redeems an invite: the one operation allowed before membership, authorised by the invite (ADR 0003 §4.3).
+ * Every invite failure does the same reads: the invite, the caller's email, and (if the caller is already
+ * someone) which Circle they joined with it. Only once the invite works, or they joined with it before, is
+ * anything of a Circle read. A failed condition is reloaded and decided again, as for `act`.
+ */
+async function joinCircle(
+  repository: Repository,
+  userPool: UserPool,
+  { sub, username }: { sub: string; username: string },
+  signedIn: PersonId | undefined,
+  args: Record<string, unknown> | undefined,
+  now: ServerTime,
+): Promise<JoinAnswer> {
+  const token = args?.["token"];
+  const name = args?.["name"];
+  if (typeof token !== "string" || typeof name !== "string") return doesntWork;
+  // The token travels only in the link; the table holds its hash.
+  const tokenHash = createHash("sha256").update(token).digest("hex") as InviteHash;
+  let person = signedIn;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const [invite, email] = await Promise.all([repository.invite(tokenHash), userPool.verifiedEmail(username)]);
+    const joinedWith = person && (await repository.joinedWith(person, tokenHash));
+    const works = inviteWorks(invite, email, now);
+    const circleId = works ? invite.circleId : joinedWith;
+    const member = person && circleId && (await repository.member(circleId, person));
+    const nameTaken = works && (await repository.nameTaken(invite.circleId, name));
+    const random = () => crypto.getRandomValues(new Uint8Array(10));
+    const fresh = { person: newId<PersonId>(Date.parse(now), random()), activity: newId<ActivityId>(Date.parse(now), random()) };
+    const decision = decideJoin(name, { invite, email, person, joinedWith, member, nameTaken }, now, fresh);
+    if (decision.outcome === "refused") return decision;
+    if (decision.outcome === "alreadyMember" || (await repository.join(decision.joining, sub)) === "written") return { outcome: "accepted" };
+    // Another request (this person in another tab, perhaps) may have made their Person meanwhile.
+    person = await repository.personFor(sub);
+  }
+  throw new Error(`joinCircle: the write failed its condition ${attempts} times`);
 }

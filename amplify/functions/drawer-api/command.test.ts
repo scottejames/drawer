@@ -1,13 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { commandId, home, ideaId } from "../../../src/domain/fixtures";
+import { commandId, home, ideaId, tokenHash } from "../../../src/domain/fixtures";
 import { commandFrom } from "./command";
 
 const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: " Fix the gate " };
 const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) };
 const takeBack = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: commandId(2) };
+const invite = { type: "invite", id: commandId(4), circleId: home.id, email: " Jo@example.com ", tokenHash: tokenHash(1) };
 
 describe("reading a command at the boundary", () => {
-  test.each([capture, deletion, takeBack])("reads $type, keeping the words exactly as sent", (sent) => {
+  test.each([capture, deletion, takeBack, invite])("reads $type, keeping the words exactly as sent", (sent) => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
@@ -27,6 +28,9 @@ describe("reading a command at the boundary", () => {
     ["a capture with no words", { ...capture, text: undefined }],
     ["a capture whose words aren't a string", { ...capture, text: ["Fix", "the gate"] }],
     ["a take-back with no activity id", { ...takeBack, activityId: undefined }],
+    ["an invite with no email", { ...invite, email: undefined }],
+    ["an invite whose hash isn't 64 hex digits", { ...invite, tokenHash: "ABC" }],
+    ["an invite with the token where its hash should be", { ...invite, tokenHash: "a-token-only-the-link-holds" }],
     ["JSON that doesn't parse", "{ type: captureIdea"],
     ["JSON that isn't an object", "42"],
     ["null", null],

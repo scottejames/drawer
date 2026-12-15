@@ -1,7 +1,7 @@
 // The app's one seam to AWS: screens talk to these two shapes, never to Amplify (ENGINEERING §2).
 // amplify-backend.ts is the real one; fake-backend.ts stands in for tests and the end-to-end run.
 // Nothing here throws: a network or server failure comes back as `failed`, for the screen to say so plainly.
-import type { Circle, Command, Idea, Reason } from "./domain";
+import type { Circle, Command, Idea, JoinRefusal, Reason } from "./domain";
 
 export interface Backend {
   signIn: SignIn;
@@ -24,13 +24,16 @@ export type IdeaShown = Pick<Idea, "id" | "text" | "state" | "deletedIn">;
 
 export type Failed = { outcome: "failed" };
 
-/** drawer-api's three operations for slice 1 (ADR 0003 §4.3). */
+/** drawer-api's four operations for slice 1 (ADR 0003 §4.3). */
 export interface DrawerApi {
   /** The Circles you're a current Member of; none means "Ask someone for an invite". */
   circles(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   /** Your own Ideas in this Circle, in every state, newest first. */
   ideas(circleId: Circle["id"]): Promise<{ outcome: "found"; ideas: readonly IdeaShown[] } | { outcome: "refused"; reason: "notFound" } | Failed>;
   act(command: Command): Promise<ActAnswer>;
+  /** Joins the Circle the invite is for, under this name. Accepted too if you're already in it. */
+  joinCircle(token: string, name: string): Promise<JoinAnswer>;
 }
 
 export type ActAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: Reason } | Failed;
+export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: JoinRefusal } | Failed;
