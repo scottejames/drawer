@@ -30,6 +30,15 @@ describe("sign-in by emailed code", () => {
     });
   });
 
+  // Checked against the live pool (15 Dec): for an email with no account Cognito offers a choice of
+  // sign-in, and choosing EMAIL_OTP is then refused ("The selected challenge is not available").
+  test("when Cognito asks to choose how to sign in (its answer for an email with no account), it's answered like a sent code", async () => {
+    auth.signIn.mockResolvedValue(step("CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION"));
+
+    expect(await signIn.sendCode("kit@example.com")).toBe("codeSent");
+    expect(auth.confirmSignIn).not.toHaveBeenCalled();
+  });
+
   test("any other next step, such as a password, is a failure", async () => {
     auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_PASSWORD"));
 

@@ -53,6 +53,8 @@ const cognitoSignIn: SignIn = {
     try {
       const { nextStep } = await signIn({ username: email, options: { authFlowType: "USER_AUTH", preferredChallenge: "EMAIL_OTP" } });
       if (nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_EMAIL_CODE") return "codeSent";
+      // Cognito's answer for an email with no account: answered like a sent code, so the screen never says which emails have one.
+      if (nextStep.signInStep === "CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION") return "codeSent";
       return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep}, not an emailed code`), sendCodeErrors);
     } catch (error) {
       return answerFor(error, sendCodeErrors);
