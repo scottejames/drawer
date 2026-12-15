@@ -5,6 +5,15 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: Project pages, the server (15 Dec 2026)
+Slice 2 PR 2: drawer-api accepts and stores the page commands, and answers two new queries. Tested against fakes; nothing has touched AWS. **The GraphQL schema changed (new `projects` and `project` queries and their types): the sandbox needs a redeploy.** The table and the Lambda's permissions are unchanged.
+- **Stored** under the Circle as `PROJECT#{pid}` and `PROJECT#{pid}#LINE#{id}` (ADR 0003 §7, ADR 0006 D9). Every write to a page is conditioned on the Project's newest action, so two people at once are taken one at a time and both kept when they don't clash (two adds, a tick during a change); a lost race is decided again, never overwritten.
+- **`projects`** lists the Circle's Projects, newest action first; **`project`** gives a page: its lines in order and the actions on it, naming a sorted Idea only to its author.
+- **Line commands name their Project**, so a line is found only on its own page (decision 42).
+- **`tooManyChanges`**, a new answer: a line or title whose kept words would no longer fit in storage can't be changed again (decision 43).
+- **`unchanged`** reaches the app as its own answer (a tick someone else had just made), so it offers no Undo.
+- **Several writes to one page at once** (a run of ticks, a paste): each lost race waits a moment and tries again, up to 5 times, so all are kept; a device sends a page's writes one at a time.
+- **Live checks owed** on the sandbox before anyone tries it: see the PR description.
 
 ## Slice 2: Project pages, the rules (15 Dec 2026)
 The domain core for Projects with a page of lines (slice 2 PR 1). Pure rules and tests: no server, screen or AWS change yet, and the server still accepts only slice 1's commands.

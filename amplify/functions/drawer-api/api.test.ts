@@ -215,7 +215,7 @@ describe("the act mutation", () => {
     expect(repository.stored(home.id).activity.map((activity) => activity.id)).toEqual([fromPhone.id]);
   });
 
-  test("keeps failing its condition: gives up after three attempts with the plain error, since no rule refused it", async () => {
+  test("keeps failing its condition: gives up after five attempts with the plain error, since no rule refused it", async () => {
     const repository = fakeRepository(people, [homeWith()]);
     repository.write = async () => {
       repository.writes += 1;
@@ -225,7 +225,7 @@ describe("the act mutation", () => {
     await expect(answer(request("act", "sub-sam", { command: capture(1, "Fix the gate") }), repository, now, userPool)).rejects.toThrow(
       "Something went wrong. Try again.",
     );
-    expect(repository.writes).toBe(3);
+    expect(repository.writes).toBe(5);
     log.mockRestore();
   });
 
@@ -355,8 +355,8 @@ describe("when something goes wrong", () => {
 
   test("an operation the schema doesn't have gets the same plain message", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(answer(request("projects", "sub-sam"), fakeRepository(people, [homeWith()]), now, userPool)).rejects.toThrow(generic);
-    expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: "No operation projects" }));
+    await expect(answer(request("things", "sub-sam"), fakeRepository(people, [homeWith()]), now, userPool)).rejects.toThrow(generic);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: "No operation things" }));
     log.mockRestore();
   });
 });

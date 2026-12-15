@@ -135,12 +135,18 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 
   test("every operation is for signed-in people only, and there are no a.model() tables", () => {
-    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "joinCircle("]) {
+    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "projects(", "project(", "joinCircle("]) {
       expect(schemaText).toMatch(new RegExp(`${operation.replace("(", "\\(")}[^\\n]*@auth\\(rules: \\[\\{allow: private\\}\\]\\)`));
     }
     expect(schemaText).not.toContain("@model");
     expect(resourcesOf("AWS::DynamoDB::Table").flatMap((found) => Object.keys(found))).toHaveLength(1);
   });
+});
+
+test("an action on a page in the API carries ids and fields, never words", () => {
+  const pageActivity = /type PageActivity\b[^{]*\{([^}]*)\}/.exec(schemaText)?.[1] ?? "";
+  expect(pageActivity).toContain("after: LineFields!");
+  expect(pageActivity).not.toMatch(/\b(words|title|text)\b/);
 });
 
 test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {

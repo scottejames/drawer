@@ -16,10 +16,76 @@ export const schema = a.schema({
   Circle: a.customType({ id: a.id().required(), name: a.string().required() }),
   Answer: a.customType({ outcome: a.string().required(), reason: a.string() }),
 
+  // A Project's page (slice 2). Words are only on the Project and its lines, never on an action.
+  Mark: a.customType({ by: a.id().required(), at: a.string().required() }),
+  EarlierWords: a.customType({ words: a.string().required(), activityId: a.id().required() }),
+  Project: a.customType({
+    id: a.id().required(),
+    createdBy: a.id().required(),
+    createdAt: a.string().required(),
+    title: a.string().required(),
+    /** Titles a rename replaced; the editor sends the newest one's activity back (`lastChange`). */
+    earlier: a.ref("EarlierWords").required().array().required(),
+    lastActivity: a.id().required(),
+    lastActivityAt: a.string().required(),
+  }),
+  Line: a.customType({
+    id: a.id().required(),
+    projectId: a.id().required(),
+    createdBy: a.id().required(),
+    createdAt: a.string().required(),
+    kind: a.string().required(),
+    words: a.string().required(),
+    position: a.string().required(),
+    earlier: a.ref("EarlierWords").required().array().required(),
+    listItem: a.boolean(),
+    done: a.ref("Mark"),
+    dropped: a.ref("Mark"),
+  }),
+  LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string() }),
+  IdeaFields: a.customType({ state: a.string().required(), deletedIn: a.id() }),
+  /** The Idea an action sorted: sent only to that Idea's author. */
+  SortedIdea: a.customType({ id: a.id().required(), before: a.ref("IdeaFields").required(), after: a.ref("IdeaFields").required() }),
+  PageActivity: a.customType({
+    id: a.id().required(),
+    by: a.id().required(),
+    at: a.string().required(),
+    verb: a.string().required(),
+    projectId: a.id().required(),
+    lineId: a.id(),
+    before: a.ref("LineFields"),
+    after: a.ref("LineFields").required(),
+    reworded: a.boolean(),
+    idea: a.ref("SortedIdea"),
+    undoes: a.id(),
+  }),
+  ProjectsView: a.customType({ outcome: a.string().required(), reason: a.string(), projects: a.ref("Project").required().array() }),
+  PageView: a.customType({
+    outcome: a.string().required(),
+    reason: a.string(),
+    project: a.ref("Project"),
+    lines: a.ref("Line").required().array(),
+    activity: a.ref("PageActivity").required().array(),
+  }),
+
   ideas: a
     .query()
     .arguments({ circleId: a.id().required() })
     .returns(a.ref("IdeasView"))
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(drawerApi)),
+  /** Every Project in the Circle you may see, the one with the newest action first. */
+  projects: a
+    .query()
+    .arguments({ circleId: a.id().required() })
+    .returns(a.ref("ProjectsView"))
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(drawerApi)),
+  /** One Project's page: its lines in order and the actions on it. */
+  project: a
+    .query()
+    .arguments({ circleId: a.id().required(), projectId: a.id().required() })
+    .returns(a.ref("PageView"))
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
   circles: a

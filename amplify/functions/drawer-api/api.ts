@@ -9,7 +9,9 @@ import {
   inviteWorks,
   isCurrentMember,
   newId,
+  projectPage,
   visibleIdeas,
+  visibleProjects,
   type Accepted,
   type Activity,
   type ActivityId,
@@ -27,9 +29,11 @@ import {
   type Line,
   type LineId,
   type Member,
+  type PageView,
   type PersonId,
   type Project,
   type ProjectId,
+  type ProjectsView,
   type Reason,
   type ServerTime,
 } from "../../../src/domain";
@@ -83,8 +87,16 @@ export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason:
 const notFound = { outcome: "refused", reason: "notFound" } as const;
 /** All a caller ever learns of a failure: the detail could name records, tables or the account. */
 const somethingWentWrong = "Something went wrong. Try again.";
-/** A write that fails its condition three times running means the Idea keeps changing under us. */
-const attempts = 3;
+/**
+ * How often `act` decides and writes before giving up with the plain error: a page's writes take turns on its
+ * newest action, so a quick run of ticks or a paste loses races in the ordinary way. Each lost race waits a
+ * random 20 to 150 ms before deciding again, so those still in flight spread out rather than colliding again.
+ * At most four waits, about 0.6 s, well inside the function's 10 s.
+ */
+const actAttempts = 5;
+const afterLostRace = () => new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 130));
+/** Joining is one person's: a write that fails its condition three times running means it keeps changing under us. */
+const joinAttempts = 3;
 
 /**
  * Answers one AppSync request, as Amplify's generated resolver sends it: `fieldName`, `arguments`
@@ -113,6 +125,10 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
   switch (fieldName) {
     case "ideas":
       return ideas(repository, person, args?.["circleId"]);
+    case "projects":
+      return projects(repository, person, args?.["circleId"]);
+    case "project":
+      return project(repository, person, args?.["circleId"], args?.["projectId"]);
     case "circles":
       return person === undefined ? [] : circles(repository, person);
     case "act":
@@ -133,6 +149,28 @@ async function ideas(repository: Repository, person: PersonId | undefined, sentC
   const found = circleId && (await membershipOf(repository, person, circleId));
   if (person === undefined || circleId === undefined || !found) return notFound;
   return visibleIdeas(person, { ...found, ideas: await repository.ideas(circleId, "all") });
+}
+
+async function projects(repository: Repository, person: PersonId | undefined, sentCircleId: unknown): Promise<ProjectsView> {
+  const circleId = idFrom<CircleId>(sentCircleId);
+  const found = circleId && (await membershipOf(repository, person, circleId));
+  if (person === undefined || circleId === undefined || !found) return notFound;
+  return visibleProjects(person, { ...found, ideas: [], activity: [], lines: [], projects: await repository.projects(circleId, "all") });
+}
+
+/**
+ * A Project's page. The Project, its lines and its actions are all read whatever is found, so a missing
+ * Project, a hidden one and (from slice 4) one that isn't yours cost the same reads.
+ */
+async function project(repository: Repository, person: PersonId | undefined, sentCircleId: unknown, sentProjectId: unknown): Promise<PageView> {
+  const circleId = idFrom<CircleId>(sentCircleId);
+  const projectId = idFrom<ProjectId>(sentProjectId);
+  const found = circleId && projectId && (await membershipOf(repository, person, circleId));
+  if (person === undefined || circleId === undefined || projectId === undefined || !found) return notFound;
+  const named = await repository.projects(circleId, [projectId]);
+  const lines = await repository.lines(circleId, projectId, "all");
+  const activity = await repository.activityOn(circleId, projectId);
+  return projectPage(person, projectId, { ...found, ideas: [], projects: named, lines, activity });
 }
 
 /**
@@ -158,13 +196,14 @@ async function circles(repository: Repository, person: PersonId): Promise<Circle
  * Loads what the command names, lets the domain core decide, and writes the answer.
  * If a condition fails, it reloads and decides again (src/domain/README.md): a retry that
  * raced its first attempt then gets the retry's answer, and a real change gets changedSince.
- * Three failed writes in a row is an error, not a refusal: no rule refused the command.
+ * Five failed writes in a row is an error, not a refusal: no rule refused the command.
  */
 async function act(repository: Repository, userPool: UserPool, person: PersonId | undefined, sent: unknown, now: ServerTime): Promise<ActAnswer> {
   const command = commandFrom(sent);
   if (command === undefined) return { outcome: "refused", reason: "invalid" };
   if (person === undefined) return notFound;
-  for (let attempt = 0; attempt < attempts; attempt++) {
+  for (let attempt = 0; attempt < actAttempts; attempt++) {
+    if (attempt > 0) await afterLostRace();
     const snapshot = await snapshotFor(repository, person, command);
     if (snapshot === undefined) return notFound;
     const decision = decide(command, person, snapshot, now);
@@ -178,39 +217,71 @@ async function act(repository: Repository, userPool: UserPool, person: PersonId 
     if (invited) await userPool.letSignIn(invited);
     return { outcome: "accepted" };
   }
-  throw new Error(`act ${command.id}: the write failed its condition ${attempts} times`);
+  throw new Error(`act ${command.id}: the write failed its condition ${actAttempts} times`);
 }
 
 /**
  * For a current Member: the Circle's Members plus only the records the command names.
- * The order matters. The Idea is read before the command's own activity, so a resend whose
- * first delivery commits between the two reads sees that activity whenever it sees the change.
- * An Undo's target is read first (an activity never changes), and its Idea is looked up even
- * when the target is missing, so a missing activity and someone else's cost the same reads.
+ * The order matters. The command's own activity is read last, so a resend whose first delivery
+ * commits between two reads sees that activity whenever it sees any change it made. An Undo's
+ * target is read first (an activity never changes). The rest may be read at slightly different
+ * moments. That's safe only while every write to a line also writes its Project, conditioned on the
+ * Project's newest action: a decision made on a mixed read then fails and is made again. A write that
+ * touches a line alone (src/domain/README.md, "next step") must condition on everything it read.
  */
 async function snapshotFor(repository: Repository, person: PersonId, command: Command): Promise<CircleSnapshot | undefined> {
   const found = await membershipOf(repository, person, command.circleId);
   if (found === undefined) return undefined;
-  if (command.type === "invite") return { ...found, ...noPages, ideas: [], activity: await repository.activity(command.circleId, [command.id]) };
-  // command.ts doesn't accept page commands until slice 2 PR 2, which reads what they name.
-  if (command.type !== "captureIdea" && command.type !== "deleteIdea" && command.type !== "takeBack") return undefined;
-  const target = command.type === "takeBack" ? await repository.activity(command.circleId, [command.activityId]) : [];
-  // The client makes both kinds of id, so an Idea could have this id. That's safe: when the target
-  // is missing, decide answers notFound without looking at the Idea, and the reads are the same.
-  const earlier = target[0];
-  const ideaId =
-    command.type === "takeBack"
-      ? earlier && "ideaId" in earlier
-        ? earlier.ideaId
-        : (command.activityId as string as IdeaId)
-      : command.ideaId;
-  const named = await repository.ideas(command.circleId, [ideaId]);
-  const own = await repository.activity(command.circleId, [command.id]);
-  return { ...found, ...noPages, ideas: named, activity: [...target, ...own] };
+  const { circleId } = command;
+  const target = command.type === "takeBack" ? await repository.activity(circleId, [command.activityId]) : [];
+  const named = namedBy(command, target[0]);
+  const idea = named.ideaId ? await repository.ideas(circleId, [named.ideaId]) : [];
+  const page = named.projectId ? await repository.projects(circleId, [named.projectId]) : [];
+  const lines = named.projectId && named.lines ? await repository.lines(circleId, named.projectId, named.lines) : [];
+  const own = await repository.activity(circleId, [command.id]);
+  return { ...found, ideas: idea, projects: page, lines, activity: [...target, ...own] };
 }
 
-/** What an Idea or invite command reads of Projects: nothing. */
-const noPages = { projects: [], lines: [] };
+/** What a command names, to be read for it. */
+interface Named {
+  ideaId?: IdeaId;
+  projectId?: ProjectId;
+  lines?: readonly LineId[] | "all";
+}
+
+/**
+ * The records a command needs. An Undo reads an Idea, a Project and all that page's lines whatever its
+ * target is, even a missing one (with the activity's own id, which names nothing), so a missing target,
+ * someone else's and one on a hidden page all cost the same reads. Its page's lines are all read because
+ * taking back a create checks the page is still empty.
+ */
+function namedBy(command: Command, target: Activity | undefined): Named {
+  switch (command.type) {
+    case "invite":
+      return {};
+    case "captureIdea":
+    case "deleteIdea":
+      return { ideaId: command.ideaId };
+    case "takeBack": {
+      // The client makes every kind of id, so a record could have this one. That's safe: with the target
+      // missing, decide answers notFound without looking at what was read.
+      const namesNothing = command.activityId as string;
+      const page = target && "projectId" in target ? target : undefined;
+      const ideaId = target && "ideaId" in target ? target.ideaId : page?.idea?.id;
+      return { ideaId: ideaId ?? (namesNothing as IdeaId), projectId: page?.projectId ?? (namesNothing as ProjectId), lines: "all" };
+    }
+    case "createProject":
+      return { projectId: command.projectId };
+    case "makeProject":
+      return { ideaId: command.ideaId, projectId: command.projectId };
+    case "renameProject":
+      return { projectId: command.projectId };
+    case "addIdeaToProject":
+      return { ideaId: command.ideaId, projectId: command.projectId, lines: [command.lineId] };
+    default:
+      return { projectId: command.projectId, lines: [command.lineId] };
+  }
+}
 
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 
@@ -269,7 +340,7 @@ async function joinCircle(
   const name = args?.["name"];
   if (by === undefined || typeof name !== "string") return doesntWork;
   let person = signedIn;
-  for (let attempt = 0; attempt < attempts; attempt++) {
+  for (let attempt = 0; attempt < joinAttempts; attempt++) {
     const { invite, email, joinedWith } = await invitedBy(repository, userPool, username, person, by, now);
     const works = inviteWorks(invite, email, now);
     const circleId = works ? invite.circleId : joinedWith;
@@ -283,5 +354,5 @@ async function joinCircle(
     // Another request (this person in another tab, perhaps) may have made their Person meanwhile.
     person = await repository.personFor(sub);
   }
-  throw new Error(`joinCircle: the write failed its condition ${attempts} times`);
+  throw new Error(`joinCircle: the write failed its condition ${joinAttempts} times`);
 }

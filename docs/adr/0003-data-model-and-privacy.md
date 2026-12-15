@@ -464,7 +464,7 @@ Lookups under their own partition keys:
 
 *The since-lines row was removed (ADR 0006 D8): "new" is worked out from the activity the Project page already reads.*
 
-Reading activity for the Project page and the growing Notes for the Projects tab are the first candidates for an index if they get slow.
+Reading activity for the Project page and the growing Notes for the Projects tab are the first candidates for an index if they get slow. *In code (slice 2 PR 2):* the Projects list's `begins_with PROJECT#` also returns every line, which the handler drops; the page's activity is every `ACT#` item in the Circle, filtered to the page. Both are fine at family scale and are where an index goes first: **the trigger is a `project` read over 1 s with 5,000 activity items in the Circle** (a GSI on `projectId`, sorted by `at`). A line is read by its full key, so every line command names its Project. Every line write also writes its Project's newest action, so a page's writes take turns; if that contends in use, a line's write is conditioned on the line alone (src/domain/README.md, decision 45).
 
 ### Table settings
 On-demand capacity; point-in-time recovery **on**; deletion protection **on**; TTL attribute `expiresAt`; AWS-owned encryption at rest (question 11, decided; a customer-managed key can be switched in place later); region `eu-west-2`; no LSIs (so no 10 GB item-collection limit). *In code (slice 1 PR 3):* the table is kept if its stack is deleted, except in an Amplify sandbox, where Amplify makes everything delete with the stack and deletion protection is what keeps the data. The region comes from the deploy command, not the template.

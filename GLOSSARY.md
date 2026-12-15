@@ -149,6 +149,9 @@ _Avoid_: for Jo (the round-7 words), assigned to Jo
 Where a line sits on its page: a short string that sorts between its neighbours', so adding a line changes only that line. Two lines with the same position are ordered by which was made first.
 _Avoid_: order, index, rank
 
+**Sorted Idea** *(internal)*:
+The Idea an action on a page sorted (Make a Project, Add to a Project): its id and its state before and after (`SortedIdea` in the API). Only that Idea's author is told which Idea it was.
+
 **new**:
 A quiet mark on a Project, line, note or reply that someone else added since you last opened that Project. It clears once you've looked. Never a count. For a run of lines one person added together, it shows once, with "added by Sam, today (3 lines)"; a line someone else changed shows "changed by Jo".
 _Avoid_: unread, notification, badge
