@@ -162,6 +162,8 @@ export interface PageActivity extends Recorded {
   after: LineFields;
   /** It replaced the words (or the title), which are now the newest entry in `earlier`, under this activity's id. */
   reworded?: true;
+  /** The Idea it sorted: made into this Project, or added to it as this line. */
+  idea?: { id: IdeaId; before: IdeaFields; after: IdeaFields };
   /** Set on a take-back: the activity it took back. */
   undoes?: ActivityId;
 }

@@ -128,5 +128,5 @@ Found by the ADR review (15 Dec). None blocks slice 1; each is settled before th
 - **Waiting on:** types for `since` and `chased?`, and how "They replied" is stored.
 - **Undo of taking someone off (D1):** all or nothing?
 - **Setting or clearing `sharedWith`** as one guarded write.
-- **Idea → Project:** does the Idea become the title or a line, and does inference run on it? Answered by Scott (15 Dec): the title, and inference runs with the label shown. Built in slice 2 PR 4.
+- **Idea → Project:** does the Idea become the title or a line, and does inference run on it? **Settled** (Scott, 15 Dec): Make a Project uses the Idea's words as the title; Add to a Project infers a line, with the label shown, and the server checks only that the words are the Idea's (decision 34). The Idea is kept as `promoted` or `added`, so Undo works.
 - **Also settled by slice 2 PR 1** (new, not from the review): every page command writes the Project's `lastActivity` with a condition, so writes to one page never interleave and the Projects list is ordered without reading the activity record (decision 27); every change of a line adds to `earlier`, and the editor sends the change it saw (decision 29); taking back a create hides the record only while it's exactly as created, so a Project with lines can't be taken back (decision 31).

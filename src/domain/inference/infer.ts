@@ -105,3 +105,13 @@ export function sectionOf(page: readonly Line[], where: "top" | "end" | LineId):
 function startsSection(line: Line): boolean {
   return line.kind === "heading" && line.dropped === undefined;
 }
+
+/**
+ * Whether `words` are `typed` as `infer` could save them: trimmed, and perhaps without the list marker or
+ * a heading's ":". The server checks an Idea's words added to a Project with this, without inferring again
+ * (ADR 0006 D10).
+ */
+export function keepsWords(typed: string, words: string): boolean {
+  const trimmed = typed.trim();
+  return [trimmed, trimmed.replace(listMarker, ""), trimmed.replace(/\s*:$/u, "")].includes(words);
+}

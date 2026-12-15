@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { jo, lineOn, projectBy, sam } from "../fixtures";
 import type { Line, LineFields } from "../records";
-import { infer, sectionOf, type Section } from "./infer";
+import { infer, keepsWords, sectionOf, type Section } from "./infer";
 
 const done = { done: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as LineFields;
 const dropped = { dropped: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as LineFields;
@@ -169,5 +169,21 @@ describe("the section a line goes into", () => {
   test("the top of the page, or a line that isn't a heading, is no section", () => {
     expect(sectionOf(page, "top")).toBeUndefined();
     expect(sectionOf(page, first.id)).toBeUndefined();
+  });
+});
+
+describe("an Idea's words as a line", () => {
+  test("may lose only the list marker or a heading's colon, and their outer spaces", () => {
+    expect(keepsWords(" Book the van ", "Book the van")).toBe(true);
+    expect(keepsWords("- Milk", "Milk")).toBe(true);
+    expect(keepsWords("Tyres:", "Tyres")).toBe(true);
+    expect(keepsWords("Book the van", "Book the van!")).toBe(false);
+    expect(keepsWords("Book the van", "Book")).toBe(false);
+  });
+
+  test("are what infer saves, for every cue", () => {
+    for (const idea of ["- Milk", "Tyres:", "Call the garage", "  Spare wheel  "]) {
+      expect(keepsWords(idea, infer(idea, tickHeavy).words)).toBe(true);
+    }
   });
 });
