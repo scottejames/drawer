@@ -50,7 +50,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 
 ## 5. Amplify Gen2
 - **No `a.model()` tables** (ADR 0003, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket.
-- Every custom operation is `allow.authenticated()`; the handler checks Circle membership, then applies the domain visibility filter.
+- Every custom operation is `allow.authenticated()`; the handler checks Circle membership, then applies the domain visibility filter. The one exception is `joinCircle`, which is authorised by a valid, unexpired invite for the signed-in email instead (ADR 0003 §4.3, "Joining a Circle").
 - Writes are one `act` command, validated at the boundary, written in one transaction with conditions on the fields it changes. Arrays change one element at a time.
 - Amplify operations **resolve** with `{ data: null, errors }` on server errors. Every save goes through one save-watcher that surfaces failures. Test mocks use that shape.
 - Client-generated UUIDv7 ids on create (ADR 0003 §8), for optimistic updates and idempotent retries; the command id is the activity id.

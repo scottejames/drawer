@@ -30,7 +30,7 @@ Built for this family first, but each family is a separate Circle from day one. 
 - **Notes** → what's been said and done on a Project, newest first. One entry is a **note** (words or a photo), including whatever is written under "What happened?".
 - **Info** → on a page, information is just Plain lines (a reg, a phone number). The **Next step** card shows a phone number only when it's typed in that line; nothing is guessed from elsewhere on the page. How page lines feed long-term memory (Things) is decided with the Memory stage.
 - **Thing** → something the Circle has a lasting relationship with. Holds **Info**. Can be **retired** (old garage) so it stops being suggested.
-- **Suggestion** → anything the AI proposes (new lines, Info, Dates, structure, research). It's marked **not checked yet**, and becomes accepted only when a Member taps **Looks right**.
+- **Suggestion** → anything the AI proposes (new lines, Info, Dates, research). It's marked **not checked yet**, and becomes accepted only when a Member taps **Looks right**.
 - **Private** → an Idea is private to its author, in every state; its words reach others only when it's made into a Project or added to one. "Who can see this?" on a Project or Thing offers **Just me**, **Everyone** (the default for a new Project) or chosen Members (**Only for**, e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added. **Add to [Project]** on an Idea says who will see it when that's more than you.
 - **Who did what** → every note and accepted piece of info shows who added it and when. There are no other history screens.
 
@@ -62,7 +62,7 @@ Principle 14 applies: **AI for what it's good at, software for everything else.*
 | AI does | Plain software does |
 |---|---|
 | Turn a sentence, a note or a photo into Suggestions: new lines, Info and Dates | Store, list, order and link everything |
-| Draft a Project's structure when an Idea is made into a Project | Permissions and private items |
+| Nothing on a page's structure: a line's kind is plain code, and people make their own sections ([ADR 0006 D7](adr/0006-reconcile-0003-with-lines.md#d7-ai-doesnt-structure-a-page-corrects-0001)) | Permissions and private items |
 | Research small gaps without being asked (the garage's phone number and address), always with a source | Dates and reminders |
 | Spot that a new Project involves a known Thing ("use Smiths Garage again?") | Search, and working out a line's kind as it's typed ([ADR 0005](adr/0005-meaning-inferred-at-entry.md)) |
 | Answer Asks from accepted Info and Notes, saying where the answer came from | Who did what, and when |
