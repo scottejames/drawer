@@ -4,8 +4,8 @@
 import { Amplify } from "aws-amplify";
 import { generateClient, type GraphQLResult } from "aws-amplify/api";
 import { confirmSignIn, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
-import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, SignIn } from "./backend";
-import { idFrom, type ActivityId, type Circle, type Reason } from "./domain";
+import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, JoinAnswer, SignIn } from "./backend";
+import { idFrom, type ActivityId, type Circle, type JoinRefusal, type Reason } from "./domain";
 
 /** The Backend for the contents of amplify_outputs.json. */
 export function amplifyBackend(outputs: unknown): Backend {
@@ -80,12 +80,17 @@ const cognitoSignIn: SignIn = {
 const failed: Failed = { outcome: "failed" };
 const reasons: readonly Reason[] = ["notFound", "changedSince", "invalid"];
 const isReason = (sent: string | null): sent is Reason => reasons.some((reason) => reason === sent);
+const joinRefusals: readonly JoinRefusal[] = ["inviteDoesntWork", "nameTaken", "nameInvalid"];
+const isJoinRefusal = (sent: string | null): sent is JoinRefusal => joinRefusals.some((reason) => reason === sent);
 
 const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
   ideas(circleId: $circleId) { outcome ideas { id text state deletedIn } }
 }`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
+const joinMutation = /* GraphQL */ `mutation Join($token: String!, $name: String!) {
+  joinCircle(token: $token, name: $name) { outcome reason }
+}`;
 
 function appSyncApi(): DrawerApi {
   const client = generateClient();
@@ -128,6 +133,13 @@ function appSyncApi(): DrawerApi {
       const { outcome, reason } = data.act;
       if (outcome === "accepted") return { outcome };
       return isReason(reason) ? { outcome: "refused", reason } : failed;
+    },
+    joinCircle: async (token, name): Promise<JoinAnswer> => {
+      const data = await call<{ joinCircle: { outcome: string; reason: string | null } }>(joinMutation, { token, name });
+      if (data === undefined) return failed;
+      const { outcome, reason } = data.joinCircle;
+      if (outcome === "accepted") return { outcome };
+      return isJoinRefusal(reason) ? { outcome: "refused", reason } : failed;
     },
   };
 }

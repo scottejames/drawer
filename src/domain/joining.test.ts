@@ -18,7 +18,7 @@ import {
   uuidv7At,
 } from "./fixtures";
 import type { ActivityId, CircleId } from "./ids";
-import { cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
+import { checkName, cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
 import type { MemberActivity } from "./records";
 
 const invite = (email: string, hash = tokenHash(1), id = commandId(1)): Command => ({
@@ -101,6 +101,12 @@ describe("a name as typed", () => {
     expect(nameKey("Zo\u00eb")).toBe(nameKey("zoe\u0308"));
     expect(nameKey("Mary  Jo")).toBe(nameKey("mary jo"));
     expect(nameKey("Mary Jo")).not.toBe(nameKey("MaryJo"));
+  });
+
+  test("is blank, too long, or ok, as the app tells the person before sending", () => {
+    expect(checkName(" \u200b ")).toBe("blank");
+    expect(checkName(" " + "x".repeat(41) + " ")).toBe("tooLong");
+    expect(checkName(" " + "x".repeat(40) + " ")).toBe("ok");
   });
 });
 

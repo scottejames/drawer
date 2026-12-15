@@ -1,7 +1,7 @@
 import type { Decision } from "./decide";
 import type { ActivityId, CircleId, InviteHash, PersonId, ServerTime } from "./ids";
 import type { Activity, Invite, Member, MemberActivity } from "./records";
-import { characters } from "./words";
+import { characters, isBlank } from "./words";
 
 /** Any Member's command to invite someone. The app makes the token and sends only its hash. */
 export interface MakeInvite {
@@ -131,6 +131,12 @@ export function cleanName(name: string): string {
 /** What makes two names the same in a Circle (the `NAME#` key): the clean name, ignoring case. */
 export function nameKey(name: string): string {
   return cleanName(name).toLowerCase();
+}
+
+/** Whether this can be a Member's name. The app checks before sending, as the server would. */
+export function checkName(name: string): "ok" | "blank" | "tooLong" {
+  if (isBlank(name)) return "blank";
+  return characters(name.trim()) > longestName ? "tooLong" : "ok";
 }
 
 function secondsOf(time: ServerTime): number {

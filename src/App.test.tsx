@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { fakeBackend, fakeCode } from "./fake-backend";
 
@@ -146,4 +146,109 @@ test("a save that lands after Sam signs out doesn't make Kit's Sign out warn abo
 
   expect(confirm).not.toHaveBeenCalled();
   confirm.mockRestore();
+});
+
+describe("inviting and joining", () => {
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  /** Sam makes an invite for `email` from the Ideas screen, and gets the link's hash part. */
+  async function samInvites(email: string): Promise<string> {
+    fireEvent.click(await screen.findByRole("button", { name: "Invite" }));
+    fireEvent.change(screen.getByLabelText("Their email"), { target: { value: email } });
+    fireEvent.click(screen.getByRole("button", { name: "Make an invite link" }));
+    return new URL((await screen.findByLabelText<HTMLInputElement>("Invite link")).value).hash;
+  }
+
+  async function opensLink(hash: string) {
+    location.hash = hash;
+    await vi.waitFor(() => expect(location.hash).toBe(hash));
+  }
+
+  test("Sam invites Jo; Jo opens the link, signs in, picks a name and lands on her own empty Ideas", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: "Jo's present: the blue scarf" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const link = await samInvites("jo@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByLabelText("Their email")).toBeNull();
+    await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await opensLink(link);
+    expect(await screen.findByText("Sign in with the email your invite is for.")).toBeDefined();
+    await signInAs("jo@example.com");
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Sam" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That name's taken, pick another.");
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Jo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+
+    expect(await screen.findByText("No ideas yet.")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Ideas" })).toBeDefined();
+    expect(document.body.textContent).not.toContain("blue scarf");
+    expect(location.hash).toBe("");
+  });
+
+  test("someone signed in with another email gets the one message for every failed invite, and Not now leaves it", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    const link = await samInvites("jo@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await opensLink(link);
+    await signInAs("kit@example.com");
+
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Kit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This invite doesn't work. Ask for a new one.");
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
+    expect(location.hash).toBe("");
+  });
+
+  test("a link opened with an Idea not yet saved keeps it: Not now goes back to it, still waiting to save", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    await screen.findByText("No ideas yet.");
+    backend.failNext(1);
+    fireEvent.change(screen.getByLabelText("New idea"), { target: { value: "repeat prescription" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await screen.findByText(/Not saved yet/);
+
+    await opensLink("#invite=someone-elses-token");
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+    await vi.waitFor(() => expect(backend.stored().ideas.map((idea) => idea.text)).toEqual(["repeat prescription"]));
+  });
+
+  test("a link opened while already signed in goes straight to choosing a name", async () => {
+    history.replaceState(null, "", "/#invite=not-a-real-token");
+    render(<App backend={fakeBackend({ signedInAs: "kit@example.com" })} />);
+
+    expect(await screen.findByLabelText("Your name")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Join" })).toBeDefined();
+  });
+
+  test("a blank name sends nothing; a long one gets a plain reason; a lost connection says so", async () => {
+    history.replaceState(null, "", "/#invite=not-a-real-token");
+    const backend = fakeBackend({ signedInAs: "kit@example.com" });
+    const join = vi.spyOn(backend.api, "joinCircle");
+    render(<App backend={backend} />);
+
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(join).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "K".repeat(41) } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "A name can be up to 40 characters.");
+    expect(join).not.toHaveBeenCalled();
+
+    backend.failNext(1);
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Kit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(await screen.findByText("Something went wrong. Check your connection and try again.")).toBeDefined();
+  });
 });
