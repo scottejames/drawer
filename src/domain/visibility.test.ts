@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { decide } from "./decide";
-import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, now, nowMs, personId, sam, serverTime } from "./fixtures";
+import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, now, nowMs, personId, sam } from "./fixtures";
+import { serverTime } from "./ids";
 import type { CircleSnapshot, IdeaState, Member } from "./records";
 import { visibleIdeas } from "./visibility";
 

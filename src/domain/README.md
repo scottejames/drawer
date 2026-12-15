@@ -20,8 +20,8 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 15. Property tests use fast-check.
 
 ## Files
-- `ids.ts`: the id types, server time, `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
-- `records.ts`: Circle, Member, Idea, Activity, and the Circle snapshot `decide` reads. A Circle's time zone arrives with Later, the first rule that needs a local day.
+- `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
+- `records.ts`: Circle, Member, Idea, Activity, and the Circle snapshot `decide` reads. `ideaStates` and `verbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.
 - `decide.ts`: slice 1's commands (capture an Idea, delete it, take back) and `decide`.
 - `visibility.ts`: who may see what: `visibleIdeas` for the Ideas list, and the membership and Idea checks `decide` uses.
 - `fixtures.ts`: the invented family (Sam, Jo, Izzy who has left, Kit who never joined), for tests only.
@@ -29,8 +29,12 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 ## Tests
 `npm run test` runs them with coverage; every file here must stay at 90% or more of lines and branches. Test data comes from `fixtures.ts`.
 
-## How it's used (PR 3)
-- Read every id in a request with `idFrom`; anything else is refused before `decide` is called.
-- Load a snapshot of the Circle the command names, holding what the command names (the Members, the Idea, the activity), and call `decide`.
-- Write the changes and the activity in one transaction: creates only if nothing has that id, updates only if the fields still equal `before`.
-- **If a condition fails, reload and call `decide` again;** don't answer `changedSince` straight away. A retry that raced its first attempt then gets the retry's answer, and a real change by someone else gets `changedSince`. PR 3 needs a test that reproduces that race.
+## How it's used
+The `drawer-api` Lambda ([`amplify/functions/drawer-api/`](../../amplify/functions/drawer-api/)) does this; later handlers copy it.
+- Read every id in a request with `idFrom`; anything else is refused before `decide` is called (`command.ts`).
+- Read the caller's own Member item first and stop with `notFound` unless it exists with no `leftAt`, so a non-member, a former Member and a missing Circle all stop after that one read. Then load the Circle's Members and what the command names, and call `decide` (`api.ts`).
+- Read the Idea before the command's own activity, so a resend whose first delivery commits between the two reads sees that activity whenever it sees the change. An Undo's target activity is read first, and its Idea is looked up even when the target is missing, so a missing activity and someone else's cost the same reads.
+- Write the changes and the activity in one transaction: creates only if nothing has that id, updates only if the fields still equal `before`, and all of it only if the actor's Member item still has no `leftAt` (`table.ts`).
+- **If a condition fails, reload and call `decide` again;** don't answer `changedSince` straight away. A retry that raced its first attempt then gets the retry's answer, and a real change by someone else gets `changedSince`. Three failed writes in a row is an error ("Something went wrong"), not `changedSince`: `changedSince` comes only from the core rules. `api.test.ts` reproduces both races.
+- Reads are strongly consistent, so the reload sees the write that beat ours.
+- Any failure reaches the caller as one plain message ("Something went wrong. Try again."); the detail goes to the log.

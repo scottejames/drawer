@@ -15,7 +15,11 @@
       "files": ["src/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
-          { "group": ["@anthropic-ai/*"], "message": "The Anthropic SDK is server-side only (ENGINEERING §0)." }
+          { "group": ["@anthropic-ai/*"], "message": "The Anthropic SDK is server-side only (ENGINEERING §0)." },
+          {
+            "group": ["**/amplify/**", "@aws-sdk/*", "aws-cdk-lib", "aws-cdk-lib/*", "@aws-amplify/backend", "@aws-amplify/backend-*"],
+            "message": "Backend code stays out of the app's bundle (ENGINEERING §0)."
+          }
         ] }]
       }
     },
@@ -25,7 +29,7 @@
         "no-restricted-imports": ["error", { "patterns": [
           { "group": ["@anthropic-ai/*"], "message": "The Anthropic SDK is server-side only (ENGINEERING §0)." },
           {
-            "group": ["react", "react/*", "react-dom", "react-dom/*", "aws-amplify", "aws-amplify/*", "@aws-amplify/*", "@aws-sdk/*", "aws-cdk-lib", "aws-cdk-lib/*"],
+            "group": ["**/amplify/**", "react", "react/*", "react-dom", "react-dom/*", "aws-amplify", "aws-amplify/*", "@aws-amplify/*", "@aws-sdk/*", "aws-cdk-lib", "aws-cdk-lib/*"],
             "message": "The domain core is pure: no React or AWS (ENGINEERING §1)."
           }
         ] }],

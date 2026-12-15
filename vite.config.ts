@@ -13,6 +13,7 @@ export default defineConfig({
           environment: "jsdom",
         },
       },
+      { test: { name: "backend", include: ["amplify/**/*.test.ts"], environment: "node" } },
     ],
     coverage: {
       provider: "v8",
