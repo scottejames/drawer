@@ -39,6 +39,8 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 10. No AI where software would do (principle 14). Dates, ordering, permissions and money are plain code.
 11. No silently swallowed errors: an empty `catch {}` needs a comment saying why.
 12. No `any`, no non-null `!` without a reason, and no relaxing tsconfig to get rid of an error.
+13. No two tests in a file that check the same thing. Make them one `test.each`, or cut one.
+14. One function for each value worked out from the same source (such as seconds from a server time). Rule 6 covers abstractions; this covers repeated sums.
 
 ## 4. React and TypeScript
 - Strict mode, always (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`).
@@ -99,8 +101,9 @@ The order for every PR:
 3. **slop-hunter** (read-only) proposes cuts against §3.
 4. builder fixes the findings.
 5. **Scott** reads the tests and interfaces, then merges.
+6. **Live check, before Scott tries anything** (after the sandbox and the test site are updated): the lead runs every live check the reviewer listed as owed, then the `household` agent (two or more people, real sign-in, the twists in its brief) and the `ui-tester`, on the hosted test site. Scott is the backstop, not the tester: nothing goes to him until this passes or its failures are fixed (Scott, 15 Dec 2026).
 
 - No agent merges, pushes to main, deploys or touches AWS without Scott's explicit OK in that round.
 - Agents copy the patterns of **slice 1**, which Scott pairs on. If a pattern seems wrong, raise it; don't quietly invent a variation.
 - Every round report and PR description includes a **"calls I made without you"** section.
-- Simulated users test at the end of each stage, against the deployed sandbox.
+- Every slice proposal lists its **real moments**: the designed path plus the off-path ones (another order, another device, no link, two people at once, an email with no account). The reviewer checks each has a test, and the live check plays them.
