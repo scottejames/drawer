@@ -112,3 +112,16 @@ Run these in a normal terminal, from the repo root, with your `drawer` AWS profi
 - That a user created by `admin-create-user` without a password is confirmed straight away and can sign in by code. AWS's docs say so; I haven't tried it.
 - Whether Cognito's ChangePassword lets a passwordless user set a first password (see Passwords above).
 - The prices and free tiers above.
+
+## The test front end on the internet (15 Dec 2026)
+So people can try the sandbox on their own phones, anywhere, the built app is served by **Amplify Hosting** at `https://test.drawer.<DOMAIN>`. It's still the sandbox: test data only. It isn't linked to GitHub, so a merge doesn't update it.
+
+- One Amplify app (`drawer-test`, eu-west-2), branch `main`, manual deploys. Amplify issues and renews the certificate (ACM); Cloudflare holds two DNS-only CNAMEs: the certificate's validation record and `test.drawer` → the app's CloudFront name.
+- **To update it** after a merge (the build bakes in `amplify_outputs.json`, so it targets whichever sandbox you last deployed):
+  ```sh
+  npm run build && (cd dist && zip -qr /tmp/drawer-test.zip .)
+  read JOB URL <<< $(aws amplify create-deployment --app-id <APP_ID> --branch-name main --query '[jobId,zipUploadUrl]' --output text)
+  curl -T /tmp/drawer-test.zip -H "Content-Type: application/zip" "$URL"
+  aws amplify start-deployment --app-id <APP_ID> --branch-name main --job-id $JOB
+  ```
+- Real use needs the permanent branch deploy from `main` (its own user pool, deploys on merge). That's a separate plan.

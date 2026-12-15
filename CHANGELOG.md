@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Test front end on the internet (15 Dec 2026)
+- The sandbox's app is now served over HTTPS by Amplify Hosting at a test address, so invites can be tried on real phones anywhere. Test data only; updated by hand (see `docs/rounds/backend-deploy-plan.md`).
+
 ## Process: two more slop rules (15 Dec 2026)
 - `docs/ENGINEERING.md` §3 gains rule 13 (no two tests checking the same thing) and rule 14 (one function per value derived from the same source), from the slop-hunter's invites review.
 
