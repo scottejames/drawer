@@ -1,6 +1,7 @@
 // Test data only: the fictional family in Home. Imported by tests, never by the app.
-import { serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type PersonId, type ServerTime } from "./ids";
-import type { Circle, CircleSnapshot, IdeaActivity, Idea, IdeaState, Invite, Member } from "./records";
+import { serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
+import { positionBetween, type Position } from "./position";
+import type { Circle, CircleSnapshot, IdeaActivity, Idea, IdeaState, Invite, Line, Member, Project } from "./records";
 
 /** 10:00 on Tue 15 Dec 2026, UTC: the server's "now" in every test. */
 export const nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
@@ -55,11 +56,13 @@ export function ideaBy(author: Member, n: number, state: IdeaState = "unsorted")
   };
 }
 
-export function homeWith(records: { ideas?: CircleSnapshot["ideas"]; activity?: CircleSnapshot["activity"] } = {}): CircleSnapshot {
+export function homeWith(records: Partial<Omit<CircleSnapshot, "circle" | "members">> = {}): CircleSnapshot {
   return {
     circle: home,
     members: [sam, jo, izzy],
     ideas: records.ideas ?? [],
+    projects: records.projects ?? [],
+    lines: records.lines ?? [],
     activity: records.activity ?? [],
   };
 }
@@ -99,4 +102,34 @@ export const tokenHash = (n: number): InviteHash => n.toString(16).padStart(64, 
 /** An Invite Sam made to Home for `email`, which expires in a day unless `expiresAt` says otherwise. */
 export function inviteFor(email: string, n = 1, expiresAt = nowSeconds + 24 * 60 * 60): Invite {
   return { tokenHash: tokenHash(n), circleId: home.id, email, createdBy: sam.personId, expiresAt };
+}
+
+export const projectId = (n: number, ms = nowMs - 60 * minutes): ProjectId => uuidv7At<ProjectId>(ms, 2000 + n);
+export const lineId = (n: number, ms = nowMs - 60 * minutes): LineId => uuidv7At<LineId>(ms, 3000 + n);
+
+/** A Project `creator` made an hour ago, never renamed. */
+export function projectBy(creator: Member, n: number, title = `${creator.name}'s project ${n}`): Project {
+  return { id: projectId(n), circleId: home.id, createdBy: creator.personId, createdAt: serverTime(nowMs - 60 * minutes), title, earlier: [] };
+}
+
+/** Positions for the first lines of a page, in order. */
+export const positions: readonly Position[] = Array.from({ length: 40 }).reduce<Position[]>(
+  (made) => [...made, positionBetween(made.at(-1), undefined)],
+  [],
+);
+
+/** Line `n` of `project`, added by Sam an hour ago at the nth position: Plain, never changed, unless `fields` says otherwise. */
+export function lineOn(project: Project, n: number, fields: Partial<Line> = {}): Line {
+  return {
+    id: lineId(n),
+    projectId: project.id,
+    circleId: home.id,
+    createdBy: sam.personId,
+    createdAt: serverTime(nowMs - 60 * minutes),
+    kind: "plain",
+    words: `Line ${n}`,
+    position: positions[n % positions.length] ?? positionBetween(undefined, undefined),
+    earlier: [],
+    ...fields,
+  };
 }

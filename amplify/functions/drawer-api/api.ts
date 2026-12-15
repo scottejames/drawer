@@ -122,7 +122,7 @@ async function ideas(repository: Repository, person: PersonId | undefined, sentC
   const circleId = idFrom<CircleId>(sentCircleId);
   const found = circleId && (await membershipOf(repository, person, circleId));
   if (person === undefined || circleId === undefined || !found) return notFound;
-  return visibleIdeas(person, { ...found, ideas: await repository.ideas(circleId, "all"), activity: [] });
+  return visibleIdeas(person, { ...found, ideas: await repository.ideas(circleId, "all") });
 }
 
 /**
@@ -134,7 +134,7 @@ async function membershipOf(repository: Repository, person: PersonId | undefined
   const member = person === undefined ? undefined : await repository.member(circleId, person);
   if (person === undefined || member === undefined || member.leftAt !== undefined) return undefined;
   const found = await repository.circle(circleId);
-  return found && isCurrentMember(person, { ...found, ideas: [], activity: [] }) ? found : undefined;
+  return found && isCurrentMember(person, found) ? found : undefined;
 }
 
 async function circles(repository: Repository, person: PersonId): Promise<Circle[]> {
@@ -179,7 +179,7 @@ async function act(repository: Repository, userPool: UserPool, person: PersonId 
 async function snapshotFor(repository: Repository, person: PersonId, command: Command): Promise<CircleSnapshot | undefined> {
   const found = await membershipOf(repository, person, command.circleId);
   if (found === undefined) return undefined;
-  if (command.type === "invite") return { ...found, ideas: [], activity: await repository.activity(command.circleId, [command.id]) };
+  if (command.type === "invite") return { ...found, ...noPages, ideas: [], activity: await repository.activity(command.circleId, [command.id]) };
   const target = command.type === "takeBack" ? await repository.activity(command.circleId, [command.activityId]) : [];
   // The client makes both kinds of id, so an Idea could have this id. That's safe: when the target
   // is missing, decide answers notFound without looking at the Idea, and the reads are the same.
@@ -192,8 +192,11 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
       : command.ideaId;
   const named = await repository.ideas(command.circleId, [ideaId]);
   const own = await repository.activity(command.circleId, [command.id]);
-  return { ...found, ideas: named, activity: [...target, ...own] };
+  return { ...found, ...noPages, ideas: named, activity: [...target, ...own] };
 }
+
+/** What an Idea or invite command reads of Projects: nothing. */
+const noPages = { projects: [], lines: [] };
 
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 

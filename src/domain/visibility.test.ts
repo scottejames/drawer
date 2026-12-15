@@ -62,6 +62,8 @@ const circles = fc
       members,
       // `?? sam` is never used: the index is taken modulo the length.
       ideas: ideas.map(({ author, state }, n) => ideaBy(members[author % members.length] ?? sam, n, state)),
+      projects: [],
+      lines: [],
       activity: [],
     };
   });

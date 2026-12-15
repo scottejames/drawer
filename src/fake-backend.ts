@@ -65,6 +65,8 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
     circle: fakeHome,
     members: [{ circleId: fakeHome.id, personId: people["sam@example.com"] as PersonId, name: "Sam" }],
     ideas: [...(start.ideas ?? [])],
+    projects: [],
+    lines: [],
     activity: [...(start.activity ?? [])],
   };
   const dropped = () => {
