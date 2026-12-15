@@ -27,7 +27,19 @@ h1 { font-size: 22px; margin: 8px 0; }
 .btn { min-height: var(--tap); padding: 10px 18px; border-radius: 12px; border: 1.5px solid var(--line); font-weight: 600; background: var(--card); }
 .btn-primary { background: var(--spruce); border-color: var(--spruce); color: #fff; }
 .link { background: none; border: 0; min-height: var(--tap); padding: 0 8px; color: var(--spruce); font-weight: 600; }
+.field-row { display: flex; gap: 8px; margin-bottom: 8px; }
 input { flex: 1; min-width: 0; min-height: var(--tap); padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); }
 input:focus { border-color: var(--spruce); outline: none; }
+.hint { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.empty { padding: 16px 4px; }
+
+.rows { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 16px; overflow: hidden; }
+.rows li + li { border-top: 1px solid var(--line); }
+.row { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 14px 18px; min-height: 64px; font-weight: 600; font-size: 18px; }
+.row[aria-expanded="true"], .choices { background: var(--open); }
+.choices { padding: 4px 18px 16px; }
+
+.toast { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+.toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
 
 .sign-in form { display: grid; gap: 10px; }

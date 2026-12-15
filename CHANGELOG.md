@@ -2,6 +2,13 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: the Ideas tab (15 Dec 2026)
+The phone screen for Ideas, against the API from the backend PRs. Tested against an in-memory fake; not yet tried on the sandbox.
+- **Capture:** one sentence, kept exactly as typed, at the top of the list straight away, with the box ready for the next. Blank words send nothing; over 1,000 characters (counted as a person counts them) stays in the box with a plain message. The app checks with the core rules' own `checkIdeaWords`. There's no Undo of a capture.
+- **List:** your unsorted Ideas, newest first, only once loaded ("Loading your ideas…" until then). "Only you can see your ideas."
+- **Delete with Undo:** tap an Idea, then Delete; it goes at once, and "Deleted. Undo" shows for 6 seconds. Undo puts it back in its place.
+- **Saving:** every change goes through one save-watcher, one command at a time and in order, so an Undo never overtakes its Delete. If a save fails, the change stays on screen with "Not saved yet. Check your connection. Try again"; Try again resends the same command under the same id, so nothing is written twice. Nothing retries on its own. If the server refuses, the list is reloaded as the server has it, with a plain reason, and refused words go back in the box. New ids are UUIDv7s made on the phone.
+
 ## Slice 1: sign-in (15 Dec 2026)
 The app's first real screens, against fakes; nothing here has touched AWS.
 - **Sign in** with an emailed code (Cognito's choice-based sign-in, emailed code only, no passwords): your email, then the code. Plain messages for a wrong or expired code, too many tries, and anything else. **Sign out** from the top of the screen; it leaves the signed-in screens at once, even if Cognito's sign-out fails.

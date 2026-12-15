@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { decide, type Command, type Decision } from "./decide";
+import { checkIdeaWords, decide, type Command, type Decision } from "./decide";
 import {
   captureOf,
   commandId,
@@ -442,5 +442,16 @@ describe("the clock check: a command id's time must be within 10 minutes of the 
     const id = commandId(1, nowMs + 60 * minutes);
 
     expect(decide(capture(ideaId(1), "Fix the gate", id), kit, homeWith(), now)).toEqual(notFound);
+  });
+});
+
+describe("checking an Idea's words before sending (the app uses the same rule as decide)", () => {
+  test.each(["", "   ", "\u200B \uFEFF"])("blank words (%j) are blank", (words) => {
+    expect(checkIdeaWords(words)).toBe("blank");
+  });
+
+  test("1,000 characters as a person counts them are fine, 1,001 are too long", () => {
+    expect(checkIdeaWords("👍🏽".repeat(1000))).toBe("ok");
+    expect(checkIdeaWords("a".repeat(1001))).toBe("tooLong");
   });
 });

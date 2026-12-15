@@ -115,7 +115,7 @@ type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
 function captureIdea(command: CaptureIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   // Taken is notFound, not invalid, so a guessed id can't confirm that someone else's Idea exists.
   if (snapshot.ideas.some((idea) => idea.id === command.ideaId)) return refused("notFound");
-  if (isBlank(command.text) || characters(command.text) > longestIdea) return refused("invalid");
+  if (checkIdeaWords(command.text) !== "ok") return refused("invalid");
 
   const after: IdeaFields = { state: "unsorted" };
   const idea: Idea = {
@@ -170,6 +170,12 @@ function stillThere(idea: Idea, fields: IdeaFields): boolean {
 function fieldNames(fields: IdeaFields): (keyof IdeaFields)[] {
   // Object.keys is typed string[]; these are an IdeaFields' own keys.
   return Object.keys(fields) as (keyof IdeaFields)[];
+}
+
+/** Whether these words can be an Idea. The app checks before sending, so a refusal never costs the typed words. */
+export function checkIdeaWords(text: string): "ok" | "blank" | "tooLong" {
+  if (isBlank(text)) return "blank";
+  return characters(text) > longestIdea ? "tooLong" : "ok";
 }
 
 /** As a person counts them: 👍🏽 and 🇬🇧 are one character each. */

@@ -10,8 +10,12 @@ export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome
 export function visibleIdeas(person: PersonId, snapshot: CircleSnapshot): IdeasView {
   if (!isCurrentMember(person, snapshot)) return { outcome: "refused", reason: "notFound" };
   const own = snapshot.ideas.filter((idea) => idea.createdBy === person);
-  // UUIDv7 ids sort by the time they were made, so the newest has the largest id.
-  return { outcome: "found", ideas: own.toSorted((a, b) => (a.id < b.id ? 1 : -1)) };
+  return { outcome: "found", ideas: own.toSorted(newestFirst) };
+}
+
+/** The Ideas list's order. UUIDv7 ids sort by the time they were made, so the newest has the largest id. */
+export function newestFirst(a: Pick<Idea, "id">, b: Pick<Idea, "id">): number {
+  return a.id < b.id ? 1 : -1;
 }
 
 /** A Member of this Circle who hasn't left. Checked before anything else is read or changed. */

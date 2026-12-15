@@ -4,7 +4,7 @@ import { decide } from "./decide";
 import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, now, nowMs, personId, sam } from "./fixtures";
 import { serverTime } from "./ids";
 import type { CircleSnapshot, IdeaState, Member } from "./records";
-import { visibleIdeas } from "./visibility";
+import { newestFirst, visibleIdeas } from "./visibility";
 
 describe("the Ideas a person sees", () => {
   test("are only their own, in every state, newest first", () => {
@@ -97,4 +97,10 @@ describe("in any Circle (property)", () => {
       }),
     );
   });
+});
+
+test("newestFirst puts the latest-made id first, so the app can put an Idea back where the server lists it", () => {
+  const ideas = [ideaBy(sam, 1), ideaBy(sam, 3), ideaBy(sam, 2)];
+
+  expect(ideas.toSorted(newestFirst).map((idea) => idea.id)).toEqual([ideaId(3), ideaId(2), ideaId(1)]);
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Backend } from "./backend";
 import type { Circle } from "./domain";
+import { IdeasTab } from "./ideas/IdeasTab";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] };
@@ -49,7 +50,8 @@ export function App({ backend }: { backend: Backend }) {
           </button>
         </p>
       )}
-      {typeof where !== "string" && circle === undefined && <p>Ask someone for an invite.</p>}
+      {typeof where !== "string" &&
+        (circle ? <IdeasTab api={backend.api} circleId={circle.id} /> : <p>Ask someone for an invite.</p>)}
     </main>
   );
 }
