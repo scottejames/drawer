@@ -13,12 +13,13 @@ import {
   nowMs,
   nowSeconds,
   personId,
+  runners,
   sam,
   tokenHash,
   uuidv7At,
 } from "./fixtures";
 import type { ActivityId, CircleId } from "./ids";
-import { checkName, cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
+import { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, workingInviteTo, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
 import type { MemberActivity } from "./records";
 
 const invite = (email: string, hash = tokenHash(1), id = commandId(1)): Command => ({
@@ -210,6 +211,55 @@ describe("joining a Circle with an Invite (ADR 0003 §4.3)", () => {
     test("having joined with this invite and since left: This invite doesn't work", () => {
       const left = { ...joined, leftAt: now };
       expect(decideJoin("Jo", { email: "jo@example.com", person: fresh.person, joinedWith: home.id, member: left, nameTaken: false }, now, fresh)).toEqual(doesntWork);
+    });
+  });
+});
+
+describe("invites found by the signed-in email, with no link (slice 1, after the first live try)", () => {
+  const day = 24 * 60 * 60;
+  const toHome = inviteFor("jo@example.com", 1);
+  const toRunners = { ...inviteFor("jo@example.com", 2, nowSeconds + 2 * day), circleId: runners.id };
+
+  test("Jo, signed in with the invited email, is invited to both Circles, the newest invite first", () => {
+    expect(circlesInvitedTo([toHome, toRunners], "jo@example.com", [], now)).toEqual([runners.id, home.id]);
+  });
+
+  test("the email matches whatever its case, as for a link", () => {
+    expect(circlesInvitedTo([toHome], "Jo@Example.com", [], now)).toEqual([home.id]);
+  });
+
+  test("two invites to one Circle (Sam made a second link): the Circle once, and a join by it uses the one lasting longest", () => {
+    const again = inviteFor("jo@example.com", 3, nowSeconds + 6 * day);
+    expect(circlesInvitedTo([toHome, again], "jo@example.com", [], now)).toEqual([home.id]);
+    expect(workingInviteTo(home.id, [toHome, again], "jo@example.com", now)).toEqual(again);
+  });
+
+  test("two lasting exactly as long: the choice doesn't depend on the order they were read in", () => {
+    const twin = { ...toHome, tokenHash: tokenHash(9) };
+    expect(workingInviteTo(home.id, [twin, toHome], "jo@example.com", now)).toEqual(workingInviteTo(home.id, [toHome, twin], "jo@example.com", now));
+  });
+
+  test.each<[string, Parameters<typeof circlesInvitedTo>]>([
+    ["an expired invite", [[inviteFor("jo@example.com", 1, nowSeconds)], "jo@example.com", [], now]],
+    ["someone else's invite", [[inviteFor("theo@example.com")], "jo@example.com", [], now]],
+    ["an email Cognito hasn't verified", [[toHome], undefined, [], now]],
+    ["a Circle Jo is already a Member of", [[toHome], "jo@example.com", [home.id], now]],
+    ["a Circle Izzy has left (rejoining arrives with leaving)", [[inviteFor("izzy@example.com")], "izzy@example.com", [home.id], now]],
+  ])("%s: not shown", (_what, args) => {
+    expect(circlesInvitedTo(...args)).toEqual([]);
+  });
+
+  test.each<[string, Parameters<typeof workingInviteTo>]>([
+    ["an expired invite", [home.id, [inviteFor("jo@example.com", 1, nowSeconds)], "jo@example.com", now]],
+    ["someone else's invite", [home.id, [inviteFor("theo@example.com")], "jo@example.com", now]],
+    ["an email Cognito hasn't verified", [home.id, [toHome], undefined, now]],
+    ["an invite to another Circle", [runners.id, [toHome], "jo@example.com", now]],
+  ])("joining by Circle with %s: no invite, so This invite doesn't work", (_what, args) => {
+    const found = workingInviteTo(...args);
+    expect(found).toBeUndefined();
+    expect(decideJoin("Jo", { invite: found, email: "jo@example.com", nameTaken: false }, now, { person: personId(9), activity: commandId(9) })).toEqual({
+      outcome: "refused",
+      reason: "inviteDoesntWork",
     });
   });
 });

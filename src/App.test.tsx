@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
-import { fakeBackend, fakeCode } from "./fake-backend";
+import type { CircleId } from "./domain";
+import { fakeBackend, fakeCode, fakeHome } from "./fake-backend";
 
 afterEach(cleanup);
 
@@ -251,5 +252,106 @@ describe("inviting and joining", () => {
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Kit" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(await screen.findByText("Something went wrong. Check your connection and try again.")).toBeDefined();
+  });
+
+  describe("with no link: the invite is found by the signed-in email", () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** Sam invites Jo and signs out, and Jo never opens the link. */
+    async function samInvitesJoAndSignsOut(backend: ReturnType<typeof fakeBackend>) {
+      render(<App backend={backend} />);
+      const link = await samInvites("jo@example.com");
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      return link;
+    }
+
+    test("Jo signs in before opening any link: You're invited to Home, Join, a name, and she's in", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+
+      expect(await screen.findByText("You're invited to Home.")).toBeDefined();
+      expect(screen.queryByText("Ask someone for an invite.")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Join Home" }));
+      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
+      fireEvent.click(screen.getByRole("button", { name: "Join" }));
+
+      expect(await screen.findByText("No ideas yet.")).toBeDefined();
+      expect(backend.stored().members.map((m) => m.name)).toEqual(["Sam", "Jo"]);
+      expect(backend.stored().invites).toEqual([]);
+    });
+
+    test("Not now goes back to the invite, still there to join", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+
+      fireEvent.click(await screen.findByRole("button", { name: "Join Home" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+
+      expect(await screen.findByRole("button", { name: "Join Home" })).toBeDefined();
+    });
+
+    test("the invite stops working while Jo is choosing a name: after the refusal, Not now doesn't offer it again", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+      fireEvent.click(await screen.findByRole("button", { name: "Join Home" }));
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
+      fireEvent.click(screen.getByRole("button", { name: "Join" }));
+      expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This invite doesn't work. Ask for a new one.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+
+      expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
+      expect(screen.queryByRole("button", { name: "Join Home" })).toBeNull();
+    });
+
+    test("Jo taps Join and signs out without joining: Kit, signing in next on the same phone, isn't on Jo's Join step", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+      fireEvent.click(await screen.findByRole("button", { name: "Join Home" }));
+      await screen.findByLabelText("Your name");
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+      await signInAs("kit@example.com");
+
+      expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
+      expect(screen.queryByLabelText("Your name")).toBeNull();
+    });
+
+    test("invited to two Circles: each is offered, and Join names the one tapped", async () => {
+      const runners = { id: "01900000-0000-7000-8000-0000000000aa" as CircleId, name: "Millbrook Runners" };
+      const backend = fakeBackend({ signedInAs: "kit@example.com" });
+      const join = vi.fn(async () => ({ outcome: "refused" as const, reason: "inviteDoesntWork" as const }));
+      const api = { ...backend.api, invitedTo: async () => ({ outcome: "found" as const, circles: [runners, fakeHome] }), joinCircle: join };
+      render(<App backend={{ ...backend, api }} />);
+
+      const offered = await screen.findAllByRole("listitem");
+      expect(offered.map((item) => item.textContent)).toEqual(["You're invited to Millbrook Runners.Join Millbrook Runners", "You're invited to Home.Join Home"]);
+      fireEvent.click(within(offered[0] as HTMLElement).getByRole("button", { name: "Join Millbrook Runners" }));
+      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Kit" } });
+      fireEvent.click(screen.getByRole("button", { name: "Join" }));
+
+      expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This invite doesn't work. Ask for a new one.");
+      expect(join).toHaveBeenCalledWith({ circleId: runners.id }, "Kit");
+    });
+
+    test("if the invites can't be fetched, says so plainly, and Try again carries on", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+      cleanup();
+      const failing = { ...backend.api, invitedTo: vi.fn(backend.api.invitedTo).mockResolvedValueOnce({ outcome: "failed" }) };
+      render(<App backend={{ ...backend, api: failing }} />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+      expect(await screen.findByRole("button", { name: "Join Home" })).toBeDefined();
+    });
   });
 });

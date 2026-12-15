@@ -8,7 +8,7 @@ type Fake = {
   api: {
     act(command: object): Promise<unknown>;
     ideas(circleId: string): Promise<unknown>;
-    joinCircle(token: string, name: string): Promise<unknown>;
+    joinCircle(invite: { token: string }, name: string): Promise<unknown>;
   };
   stored(): { ideas: { id: string; text: string; state: string }[]; activity: { id: string }[]; members: { circleId: string }[] };
 };
@@ -76,7 +76,7 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
         deleteMissing: await api.act({ type: "deleteIdea", id: id(2), circleId, ideaId: missing }),
         undoSams: await api.act({ type: "takeBack", id: id(3), circleId, activityId: captureId }),
         undoMissing: await api.act({ type: "takeBack", id: id(4), circleId, activityId: missing }),
-        joinAgain: await api.joinCircle(inviteToken, "Jo"),
+        joinAgain: await api.joinCircle({ token: inviteToken }, "Jo"),
       };
     },
     { ...sams, inviteToken: tokenInLink },
@@ -100,5 +100,39 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
   await page.getByLabel("Your name").fill("Kit");
   await page.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("alert")).toHaveText("This invite doesn't work. Ask for a new one.");
+  expect(pageErrors).toEqual([]);
+});
+
+test("Jo never opens the link: she signs in on her own phone, sees she's invited to Home, and joins", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await page.getByRole("button", { name: "Invite" }).click();
+  await page.getByLabel("Their email").fill("jo@example.com");
+  await page.getByRole("button", { name: "Make an invite link" }).click();
+  await expect(page.getByLabel("Invite link")).not.toHaveValue("");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  // Kit, signed in with another email, is shown nothing of it.
+  await signIn(page, "kit@example.com");
+  await expect(page.getByText("Ask someone for an invite.")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Home");
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await signIn(page, "jo@example.com");
+  await expect(page.getByText("You're invited to Home.")).toBeVisible();
+  for (const button of await page.getByRole("button").all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByRole("button", { name: "Join Home" }).click();
+  await page.getByLabel("Your name").fill("Jo");
+  await page.getByRole("button", { name: "Join" }).click();
+
+  await expect(page.getByText("No ideas yet.")).toBeVisible();
+  await expect(page.getByLabel("New idea")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("body")).not.toContainText("invited");
   expect(pageErrors).toEqual([]);
 });

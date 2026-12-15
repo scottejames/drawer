@@ -56,6 +56,12 @@ function everyAction(): string[] {
 }
 
 describe("sign-in", () => {
+  test("nobody can change their own email to one they haven't verified, since a verified email is what lets them join by Circle", () => {
+    auth.hasResourceProperties("AWS::Cognito::UserPool", {
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: Match.arrayWith(["email"]) },
+    });
+  });
+
   test("is by an emailed one-time code, on the Essentials plan passwordless sign-in needs", () => {
     auth.hasResourceProperties("AWS::Cognito::UserPool", {
       UserPoolTier: "ESSENTIALS",
@@ -129,7 +135,7 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 
   test("every operation is for signed-in people only, and there are no a.model() tables", () => {
-    for (const operation of ["ideas(", "circles", "act(", "joinCircle("]) {
+    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "joinCircle("]) {
       expect(schemaText).toMatch(new RegExp(`${operation.replace("(", "\\(")}[^\\n]*@auth\\(rules: \\[\\{allow: private\\}\\]\\)`));
     }
     expect(schemaText).not.toContain("@model");

@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import {
+  circlesInvitedTo,
   decide,
   decideJoin,
   emailFrom,
   idFrom,
+  workingInviteTo,
   inviteWorks,
   isCurrentMember,
   newId,
@@ -40,11 +42,15 @@ export interface Repository {
   /** The person's Member item in this Circle, read before anything else of the Circle. */
   member(circleId: CircleId, person: PersonId): Promise<Member | undefined>;
   circle(circleId: CircleId): Promise<Pick<CircleSnapshot, "circle" | "members"> | undefined>;
+  /** The Circle item alone, without its Members: all someone invited to it may see. */
+  circleOnly(circleId: CircleId): Promise<Circle | undefined>;
   ideas(circleId: CircleId, ids: readonly IdeaId[] | "all"): Promise<Idea[]>;
   activity(circleId: CircleId, ids: readonly ActivityId[]): Promise<Activity[]>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
   invite(tokenHash: InviteHash): Promise<Invite | undefined>;
+  /** The Invites stored for this email, whether or not they still work. */
+  invitesFor(email: string): Promise<Invite[]>;
   /** The Circle this person joined with this invite, from their membership items. */
   joinedWith(person: PersonId, tokenHash: InviteHash): Promise<CircleId | undefined>;
   /** Whether a Member of the Circle holds this name, compared trimmed and lower-cased. */
@@ -55,7 +61,7 @@ export interface Repository {
 
 /** Cognito's user pool, as the handler needs it: email lives only there and in a pending Invite (ADR 0003 §2). */
 export interface UserPool {
-  /** The person's email, only if Cognito has verified it. */
+  /** The person's email, lower-cased as an Invite's is, only if Cognito has verified it. */
   verifiedEmail(cognitoUsername: string): Promise<string | undefined>;
   /** Makes sure this email can sign in, with no email from Cognito: the inviter sends the link themselves. */
   letSignIn(email: string): Promise<void>;
@@ -101,6 +107,8 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
       return person === undefined ? [] : circles(repository, person);
     case "act":
       return act(repository, userPool, person, args?.["command"], now);
+    case "invitedTo":
+      return typeof sub === "string" && typeof identity?.username === "string" ? invitedTo(repository, userPool, identity.username, person, now) : [];
     case "joinCircle":
       return typeof sub === "string" && typeof identity?.username === "string"
         ? joinCircle(repository, userPool, { sub, username: identity.username }, person, args, now)
@@ -189,11 +197,48 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
 
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 
+/** Only the caller's own email's invites are read, and only each Circle's own item is sent. */
+async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Circle[]> {
+  const email = await userPool.verifiedEmail(username);
+  if (email === undefined) return [];
+  const [invites, memberOf] = await Promise.all([repository.invitesFor(email), person ? repository.circlesOf(person) : []]);
+  const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circleOnly(circleId)));
+  return found.flatMap((circle) => (circle ? [circle] : []));
+}
+
+/** A join names its invite by the link's token, or by the Circle when found by email: never both. */
+type JoinBy = { tokenHash: InviteHash } | { circleId: CircleId };
+
+function joinByFrom(args: Record<string, unknown> | undefined): JoinBy | undefined {
+  // An argument that wasn't given may arrive as null.
+  const token = args?.["token"] ?? undefined;
+  const sentCircle = args?.["circleId"] ?? undefined;
+  // The token travels only in the link; the table holds its hash.
+  if (typeof token === "string" && sentCircle === undefined) return { tokenHash: createHash("sha256").update(token).digest("hex") as InviteHash };
+  const circleId = idFrom<CircleId>(sentCircle);
+  return token === undefined && circleId !== undefined ? { circleId } : undefined;
+}
+
+/**
+ * The invite a join names, the caller's verified email, and the Circle a join sent again would find them in.
+ * By Circle, only this email's own invites are read, so naming a Circle reveals nothing unless they're invited to it,
+ * and a current Member of it gets the success a join sent again after it worked gets.
+ */
+async function invitedBy(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, by: JoinBy, now: ServerTime) {
+  const email = await userPool.verifiedEmail(username);
+  if ("tokenHash" in by) {
+    return { invite: await repository.invite(by.tokenHash), email, joinedWith: person && (await repository.joinedWith(person, by.tokenHash)) };
+  }
+  const invite = email === undefined ? undefined : workingInviteTo(by.circleId, await repository.invitesFor(email), email, now);
+  return { invite, email, joinedWith: person && by.circleId };
+}
+
 /**
  * Redeems an invite: the one operation allowed before membership, authorised by the invite (ADR 0003 §4.3).
- * Every invite failure does the same reads: the invite, the caller's email, and (if the caller is already
- * someone) which Circle they joined with it. Only once the invite works, or they joined with it before, is
- * anything of a Circle read. A failed condition is reloaded and decided again, as for `act`.
+ * By link, every invite failure does the same reads: the invite, the caller's email, and (if the caller is
+ * already someone) which Circle they joined with it. Only once the invite works, or they joined with it before,
+ * is anything of a Circle read. By Circle, the caller's own invites take the place of the first and last.
+ * A failed condition is reloaded and decided again, as for `act`.
  */
 async function joinCircle(
   repository: Repository,
@@ -203,15 +248,12 @@ async function joinCircle(
   args: Record<string, unknown> | undefined,
   now: ServerTime,
 ): Promise<JoinAnswer> {
-  const token = args?.["token"];
+  const by = joinByFrom(args);
   const name = args?.["name"];
-  if (typeof token !== "string" || typeof name !== "string") return doesntWork;
-  // The token travels only in the link; the table holds its hash.
-  const tokenHash = createHash("sha256").update(token).digest("hex") as InviteHash;
+  if (by === undefined || typeof name !== "string") return doesntWork;
   let person = signedIn;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const [invite, email] = await Promise.all([repository.invite(tokenHash), userPool.verifiedEmail(username)]);
-    const joinedWith = person && (await repository.joinedWith(person, tokenHash));
+    const { invite, email, joinedWith } = await invitedBy(repository, userPool, username, person, by, now);
     const works = inviteWorks(invite, email, now);
     const circleId = works ? invite.circleId : joinedWith;
     const member = person && circleId && (await repository.member(circleId, person));

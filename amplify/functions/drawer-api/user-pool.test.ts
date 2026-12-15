@@ -32,6 +32,11 @@ describe("the signed-in person's email", () => {
     expect((sent as AdminGetUserCommand).input).toEqual({ UserPoolId: pool, Username: username });
   });
 
+  test("is lower-cased, as an Invite's email is, whatever case Cognito holds it in", async () => {
+    const { client } = clientAnswering(() => withAttributes({ email: "Jo@Example.com", email_verified: "true" }));
+    expect(await cognitoUserPool(client, pool).verifiedEmail(username)).toBe("jo@example.com");
+  });
+
   test.each([
     ["not verified", withAttributes({ email: "jo@example.com", email_verified: "false" })],
     ["with no verified flag", withAttributes({ email: "jo@example.com" })],

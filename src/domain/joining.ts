@@ -48,7 +48,10 @@ export interface JoinSnapshot {
   email?: string;
   /** The person this sign-in already is, if any. */
   person?: PersonId;
-  /** The Circle this person already joined with this invite: how a join sent again finds it once the invite is gone. */
+  /**
+   * Where a join sent again finds them once the invite is gone: by link, the Circle this person joined with
+   * this invite; by Circle (an invite found by email), the Circle the request names.
+   */
   joinedWith?: CircleId;
   /** The person's Member item in the Circle being joined, read only once the invite works or `joinedWith` names it. */
   member?: Member;
@@ -81,6 +84,26 @@ export type JoinDecision =
 /** Whether the invite can be used by this email now. TTL removes an invite late, so expiry is checked here. */
 export function inviteWorks(invite: Invite | undefined, email: string | undefined, now: ServerTime): invite is Invite {
   return invite !== undefined && email?.toLowerCase() === invite.email && invite.expiresAt > secondsOf(now);
+}
+
+/** The Circles this email can join without the link, leaving out any they have a Member item in (rejoining arrives with St2). */
+export function circlesInvitedTo(invites: readonly Invite[], email: string | undefined, memberOf: readonly CircleId[], now: ServerTime): CircleId[] {
+  return workingInvites(invites, email, now)
+    .map((invite) => invite.circleId)
+    .filter((circleId) => !memberOf.includes(circleId));
+}
+
+/** The invite a join by Circle uses: this email's working one to that Circle, lasting longest if there are several. */
+export function workingInviteTo(circleId: CircleId, invites: readonly Invite[], email: string | undefined, now: ServerTime): Invite | undefined {
+  return workingInvites(invites, email, now).find((invite) => invite.circleId === circleId);
+}
+
+/** One per Circle, the one lasting longest; the hash settles a tie, so the answer doesn't depend on read order. */
+function workingInvites(invites: readonly Invite[], email: string | undefined, now: ServerTime): Invite[] {
+  const working = invites
+    .filter((invite) => inviteWorks(invite, email, now))
+    .toSorted((a, b) => b.expiresAt - a.expiresAt || (a.tokenHash < b.tokenHash ? -1 : 1));
+  return working.filter((invite, n) => working.findIndex((other) => other.circleId === invite.circleId) === n);
 }
 
 /** A name is up to 40 characters as a person counts them: enough for a nickname, short enough for a label. */

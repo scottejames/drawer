@@ -113,10 +113,12 @@ describe("reading the table", () => {
     await repository.circlesOf(sam.personId);
     await repository.member(home.id, sam.personId);
     await repository.circle(home.id);
+    await repository.circleOnly(home.id);
     await repository.ideas(home.id, "all");
     await repository.ideas(home.id, [idea.id]);
     await repository.activity(home.id, [commandId(1)]);
     await repository.invite(tokenHash(1));
+    await repository.invitesFor("jo@example.com");
     await repository.joinedWith(sam.personId, tokenHash(1));
     await repository.nameTaken(home.id, "Jo");
     const reads = send.mock.calls.map(([command]) => command as GetCommand | QueryCommand);
@@ -199,6 +201,14 @@ describe("reading the table", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  test("reads a Circle's own item alone, without its Members, and nothing for one that isn't there", async () => {
+    const { client, send } = clientAnswering((command) => ((command as GetCommand).input.Key?.["PK"] === pk ? { Item: { PK: pk, SK: "CIRCLE", ...home } } : {}));
+    const repository = tableRepository(client, table);
+    expect(await repository.circleOnly(home.id)).toEqual(home);
+    expect(send.mock.calls.map(([command]) => (command as GetCommand).input.Key)).toEqual([{ PK: pk, SK: "CIRCLE" }]);
+    expect(await repository.circleOnly(uuidv7At(nowMs, 77))).toBeUndefined();
+  });
+
   test("a Circle with no CIRCLE item is not there", async () => {
     const { client } = clientAnswering(() => ({ Items: [] }));
     expect(await tableRepository(client, table).circle(home.id)).toBeUndefined();
@@ -261,11 +271,13 @@ describe("invites and joining in the table", () => {
   };
   const put = (Item: Record<string, unknown>) => ({ Put: { TableName: table, Item, ConditionExpression: "attribute_not_exists(PK)" } });
 
-  test("making an invite stores it under its hash, only if no invite has that hash, with expiresAt in seconds for TTL", () => {
+  test("making an invite stores it under its hash, and a lookup under its email, each only if new, with expiresAt in seconds for TTL", () => {
     const decision = accepted(decide(making, sam.personId, homeWith(), now));
-    expect(transactionFor(table, decision).TransactItems?.[0]).toEqual(
-      put({ PK: `INVITE#${tokenHash(1)}`, SK: "INVITE", ...invite, expiresAt: nowSeconds + 7 * 24 * 3600 }),
-    );
+    const expiresAt = nowSeconds + 7 * 24 * 3600;
+    expect(transactionFor(table, decision).TransactItems?.slice(0, 2)).toEqual([
+      put({ PK: `INVITE#${tokenHash(1)}`, SK: "INVITE", ...invite, expiresAt }),
+      put({ PK: "EMAIL#jo@example.com", SK: `INVITE#${tokenHash(1)}`, tokenHash: tokenHash(1), expiresAt }),
+    ]);
   });
 
   test("joining as a new person: one transaction that uses up the unexpired invite and creates the name, Person, sign-in lookup, Member, membership and activity, each only if new", () => {
@@ -280,6 +292,7 @@ describe("invites and joining in the table", () => {
             ExpressionAttributeValues: { ":now": nowSeconds, ":circle": home.id, ":email": "jo@example.com" },
           },
         },
+        { Delete: { TableName: table, Key: { PK: "EMAIL#jo@example.com", SK: `INVITE#${tokenHash(1)}` } } },
         put({ PK: pk, SK: "NAME#jo", personId: theo }),
         put({ PK: `PERSON#${theo}`, SK: "PERSON", id: theo, createdAt: now }),
         put({ PK: "COGNITO#sub-jo", SK: "PERSON", personId: theo }),
@@ -302,8 +315,10 @@ describe("invites and joining in the table", () => {
 
   test("joining as someone who already has a Person creates no second Person or lookup", () => {
     const items = joinTransaction(table, joiningAs(kit), "sub-kit").TransactItems ?? [];
-    expect(items.map((item) => `${item.Put?.Item?.["PK"] ?? "INVITE"} ${item.Put?.Item?.["SK"] ?? ""}`)).toEqual([
-      "INVITE ",
+    const keyOf = (item: (typeof items)[number]) => item.Put?.Item ?? item.Delete?.Key;
+    expect(items.map((item) => `${keyOf(item)?.["PK"]} ${keyOf(item)?.["SK"]}`)).toEqual([
+      `INVITE#${tokenHash(1)} INVITE`,
+      `EMAIL#jo@example.com INVITE#${tokenHash(1)}`,
       `C#${home.id} NAME#jo`,
       `C#${home.id} MEMBER#${kit}`,
       `PERSON#${kit} CIRCLE#${home.id}`,
@@ -311,10 +326,10 @@ describe("invites and joining in the table", () => {
     ]);
   });
 
-  test("what joining writes reads back: the invite is gone, the name is taken, and the membership names its invite", async () => {
-    const items = new Map<string, Record<string, unknown>>();
+  /** A table in memory that applies transactions without their conditions: enough to read back what was written. */
+  function inMemoryTable(start: Record<string, unknown>[] = []) {
     const keyOf = (key: Record<string, unknown> | undefined) => `${key?.["PK"]} ${key?.["SK"]}`;
-    items.set(keyOf({ PK: `INVITE#${tokenHash(1)}`, SK: "INVITE" }), { PK: `INVITE#${tokenHash(1)}`, SK: "INVITE", ...invite });
+    const items = new Map(start.map((item) => [keyOf(item), item]));
     const { client } = clientAnswering((command) => {
       if (command instanceof TransactWriteCommand) {
         for (const item of command.input.TransactItems ?? []) {
@@ -329,7 +344,29 @@ describe("invites and joining in the table", () => {
       }
       return { Item: items.get(keyOf((command as GetCommand).input.Key)) };
     });
-    const repository = tableRepository(client, table);
+    return { items, repository: tableRepository(client, table) };
+  }
+
+  test("an invite is found by its email until it's used", async () => {
+    const { repository } = inMemoryTable();
+    expect(await repository.write(accepted(decide(making, sam.personId, homeWith(), now)))).toBe("written");
+    const made = { ...invite, expiresAt: nowSeconds + 7 * 24 * 3600 };
+
+    expect(await repository.invitesFor("jo@example.com")).toEqual([made]);
+    expect(await repository.invitesFor("theo@example.com")).toEqual([]);
+    const decision = decideJoin("Jo", { invite: made, email: "jo@example.com", nameTaken: false }, now, { person: theo, activity: uuidv7At(nowMs, 9) });
+    if (decision.outcome !== "joined") throw new Error("expected the join to work");
+    expect(await repository.join(decision.joining, "sub-jo")).toBe("written");
+    expect(await repository.invitesFor("jo@example.com")).toEqual([]);
+  });
+
+  test("a lookup whose invite TTL has already removed finds nothing", async () => {
+    const { repository } = inMemoryTable([{ PK: "EMAIL#jo@example.com", SK: `INVITE#${tokenHash(1)}`, tokenHash: tokenHash(1), expiresAt: nowSeconds }]);
+    expect(await repository.invitesFor("jo@example.com")).toEqual([]);
+  });
+
+  test("what joining writes reads back: the invite is gone, the name is taken, and the membership names its invite", async () => {
+    const { repository } = inMemoryTable([{ PK: `INVITE#${tokenHash(1)}`, SK: "INVITE", ...invite }]);
     expect(await repository.invite(tokenHash(1))).toEqual(invite);
 
     const joining = joiningAs(undefined);

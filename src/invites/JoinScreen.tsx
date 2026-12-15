@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import type { DrawerApi } from "../backend";
+import type { DrawerApi, JoinBy } from "../backend";
 import { checkName, type JoinRefusal } from "../domain";
 
 /** Every invite failure has the one message, so a link reveals nothing about the Circle. */
@@ -10,8 +10,8 @@ const problems: Record<JoinRefusal | "failed", string> = {
   failed: "Something went wrong. Check your connection and try again.",
 };
 
-/** Opening an invite link once signed in: choose your name in the Circle, then join (ADR 0003 §4.3). */
-export function JoinScreen({ api, token, onJoined, onNotNow }: { api: DrawerApi; token: string; onJoined: () => void; onNotNow: () => void }) {
+/** Joining by an invite link, or one found by email, once signed in: choose your name in the Circle, then join (ADR 0003 §4.3). */
+export function JoinScreen({ api, invite, onJoined, onNotNow }: { api: DrawerApi; invite: JoinBy; onJoined: () => void; onNotNow: () => void }) {
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string>();
   const busy = useRef(false);
@@ -22,7 +22,7 @@ export function JoinScreen({ api, token, onJoined, onNotNow }: { api: DrawerApi;
     if (busy.current || check === "blank") return;
     if (check === "tooLong") return setProblem(problems.nameInvalid);
     busy.current = true;
-    const answer = await api.joinCircle(token, name);
+    const answer = await api.joinCircle(invite, name);
     busy.current = false;
     if (answer.outcome === "accepted") return onJoined();
     setProblem(problems[answer.outcome === "refused" ? answer.reason : "failed"]);

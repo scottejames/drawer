@@ -2,6 +2,18 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: joining without the link, on the phone (15 Dec 2026)
+- Someone signed in with no Circle now sees "You're invited to Home." with **Join Home** for each Circle their email is invited to, instead of only "Ask someone for an invite". Join goes to the same name step as a link, and **Not now** goes back to the list. With no working invite (none, expired, or for another email) it's "Ask someone for an invite." as before.
+- The link works as before. Joining on one device and tapping Join on another still lands you in the Circle. Signing out mid-join leaves nothing on screen for the next person.
+- Tested with the in-memory fake (component tests and a Playwright run on the phone); not yet tried on the sandbox.
+
+## Slice 1: joining without the link, server side (15 Dec 2026)
+Found on the owner's first live try: Jo couldn't get Sam's link onto her phone, signed in with her own email, and landed on "Ask someone for an invite" with a working invite waiting. Tested against fakes; nothing has touched AWS. **The GraphQL schema changed (a new `invitedTo` query, and `joinCircle` takes a token or a Circle): the sandbox needs a redeploy.** The table and the Lambda's permissions are unchanged.
+- **`invitedTo`** lists the Circles the signed-in, verified email has a working invite to, by name only, newest invite first, each once, leaving out any Circle the person is (or was) a Member of.
+- **`joinCircle(circleId, name)`** joins one of those without the token, by the same rules as a link: the invite checked inside the transaction, the name only once it works, one answer for every invite failure, and a join sent again answered as success.
+- **How invites are found by email:** making an invite also writes an `EMAIL#` lookup item in the same transaction, and joining deletes it. **Invites made before this deploy have no lookup**, so they still work by link but aren't listed: make a new one.
+- **After review:** Not now after a refused join goes back to the list as the server has it now, so a dead invite isn't offered again. `invitedTo` reads only the Circle's own item, not its Members, and ENGINEERING §5 names it beside `joinCircle` as the operations an invite authorises. A test pins Cognito's rule that an email must be verified before it changes, since a verified email is the only proof for a join by Circle. The verified email is lower-cased in one place, where it's read from Cognito. Duplicate tests at the higher layers were cut.
+
 ## Process: Scott is the backstop (15 Dec 2026)
 - A **live check** comes before Scott tries anything: the reviewer's owed live checks, then the new `household` agent (two or more people on separate phones, real sign-in, passing things between them outside the app) and the `ui-tester`, on the hosted test site (`docs/ENGINEERING.md` §9).
 - Slice proposals list their real moments, including off-path ones.

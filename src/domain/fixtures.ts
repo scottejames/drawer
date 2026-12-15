@@ -26,6 +26,12 @@ export const home: Circle = {
   name: "Home",
 };
 
+/** A second Circle, for someone invited to two. */
+export const runners: Circle = {
+  id: uuidv7At<CircleId>(Date.UTC(2026, 0, 2), 0),
+  name: "Millbrook Runners",
+};
+
 function member(name: string, n: number, leftAt?: ServerTime): Member {
   const joined = { circleId: home.id, personId: personId(n), name };
   return leftAt === undefined ? joined : { ...joined, leftAt };
