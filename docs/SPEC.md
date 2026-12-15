@@ -77,7 +77,7 @@ Rules:
 None by default. The only push is a heads-up the day before a **Date**. Changes made by others ("Jo found the reg") show when you open the app, with no pings.
 
 ## 9. Accounts and data
-- Sign-in by an emailed one-time code (Cognito's own passwordless sign-in, so SES is set up for sending; P18), no passwords. Members are invited by link.
+- Sign-in by an emailed one-time code (Cognito's own passwordless sign-in, so SES is set up for sending; P18), no passwords. Members are invited by email: the app makes a link, and someone signed in with that email can also join from the app without it.
 - Anyone can be a full Member, wherever they live.
 - **v1 builds one Circle (Home), but the data model is designed for several per person** ([ADR 0003](adr/0003-data-model-and-privacy.md), [`rounds/circles.md`](rounds/circles.md)). Several Circles come after the family trial: gathered views across Circles, capture into your own Ideas with confirmation before an item reaches a shared Circle, and busy blocks. No rules are set for particular kinds of Circle; what Circles people make will emerge.
 - All data is encrypted at rest and kept in a UK/EU region. Members decide what's sensitive, and the app doesn't police content.

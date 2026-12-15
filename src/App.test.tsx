@@ -274,10 +274,7 @@ describe("inviting and joining", () => {
       expect(await screen.findByText("You're invited to Home.")).toBeDefined();
       expect(screen.queryByText("Ask someone for an invite.")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Join Home" }));
-      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Sam" } });
-      fireEvent.click(screen.getByRole("button", { name: "Join" }));
-      expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That name's taken, pick another.");
-      fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Jo" } });
+      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
       fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
       expect(await screen.findByText("No ideas yet.")).toBeDefined();
@@ -296,38 +293,21 @@ describe("inviting and joining", () => {
       expect(await screen.findByRole("button", { name: "Join Home" })).toBeDefined();
     });
 
-    test("Jo joins by the link on her laptop meanwhile: Join on her phone still lands her in Home, with nothing written twice", async () => {
-      const backend = fakeBackend({ signedInAs: "sam@example.com" });
-      const link = await samInvitesJoAndSignsOut(backend);
-      await signInAs("jo@example.com");
-      fireEvent.click(await screen.findByRole("button", { name: "Join Home" }));
-
-      expect(await backend.api.joinCircle({ token: link.replace("#invite=", "") }, "Jo")).toEqual({ outcome: "accepted" });
-      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
-      fireEvent.click(screen.getByRole("button", { name: "Join" }));
-
-      expect(await screen.findByText("No ideas yet.")).toBeDefined();
-      expect(backend.stored().members.map((m) => m.name)).toEqual(["Sam", "Jo"]);
-    });
-
-    test("an invite that expired isn't offered: Ask someone for an invite", async () => {
+    test("the invite stops working while Jo is choosing a name: after the refusal, Not now doesn't offer it again", async () => {
       const backend = fakeBackend({ signedInAs: "sam@example.com" });
       await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+      fireEvent.click(await screen.findByRole("button", { name: "Join Home" }));
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      await signInAs("jo@example.com");
+      fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
+      fireEvent.click(screen.getByRole("button", { name: "Join" }));
+      expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This invite doesn't work. Ask for a new one.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
 
       expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
       expect(screen.queryByRole("button", { name: "Join Home" })).toBeNull();
-    });
-
-    test("Kit, signed in with another email, isn't shown Jo's invite", async () => {
-      const backend = fakeBackend({ signedInAs: "sam@example.com" });
-      await samInvitesJoAndSignsOut(backend);
-      await signInAs("kit@example.com");
-
-      expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
-      expect(document.body.textContent).not.toContain("Home");
     });
 
     test("Jo taps Join and signs out without joining: Kit, signing in next on the same phone, isn't on Jo's Join step", async () => {

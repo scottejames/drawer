@@ -33,9 +33,6 @@ import type { Repository } from "./api";
 
 type Item = Record<string, unknown>;
 
-/** Lower-cased, as an Invite's email is, so Cognito's spelling of the email still finds it. */
-const emailPartition = (email: string) => `EMAIL#${email.toLowerCase()}`;
-
 /** The table's keys (ADR 0003 §7). A Circle is one partition; lookups have their own. */
 export const keys = {
   circle: (circleId: CircleId) => ({ PK: `C#${circleId}`, SK: "CIRCLE" }),
@@ -50,7 +47,7 @@ export const keys = {
   membership: (person: PersonId, circleId: CircleId) => ({ PK: `PERSON#${person}`, SK: `CIRCLE#${circleId}` }),
   invite: (tokenHash: InviteHash) => ({ PK: `INVITE#${tokenHash}`, SK: "INVITE" }),
   /** Finds an email's invites without the link: made and removed with the invite, and TTL removes it too. */
-  inviteByEmail: (email: string, tokenHash: InviteHash) => ({ PK: emailPartition(email), SK: `INVITE#${tokenHash}` }),
+  inviteByEmail: (email: string, tokenHash: InviteHash) => ({ PK: `EMAIL#${email}`, SK: `INVITE#${tokenHash}` }),
 };
 
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {
@@ -94,6 +91,10 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
       const [item, members] = await Promise.all([get(keys.circle(circleId)), query(`C#${circleId}`, "MEMBER#")]);
       return item && { circle: circleFrom(item), members: members.map(memberFrom) };
     },
+    circleOnly: async (circleId) => {
+      const item = await get(keys.circle(circleId));
+      return item && circleFrom(item);
+    },
     ideas: async (circleId, ids) =>
       (ids === "all"
         ? await query(`C#${circleId}`, "IDEA#")
@@ -106,7 +107,7 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
       return item && inviteFrom(item);
     },
     invitesFor: async (email) => {
-      const found = await query(emailPartition(email), "INVITE#");
+      const found = await query(`EMAIL#${email}`, "INVITE#");
       const invites = await getEach(found.map((item) => keys.invite(field(item, "tokenHash", inviteHashFrom))));
       return invites.map(inviteFrom);
     },

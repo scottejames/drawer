@@ -113,6 +113,7 @@ describe("reading the table", () => {
     await repository.circlesOf(sam.personId);
     await repository.member(home.id, sam.personId);
     await repository.circle(home.id);
+    await repository.circleOnly(home.id);
     await repository.ideas(home.id, "all");
     await repository.ideas(home.id, [idea.id]);
     await repository.activity(home.id, [commandId(1)]);
@@ -200,6 +201,14 @@ describe("reading the table", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  test("reads a Circle's own item alone, without its Members, and nothing for one that isn't there", async () => {
+    const { client, send } = clientAnswering((command) => ((command as GetCommand).input.Key?.["PK"] === pk ? { Item: { PK: pk, SK: "CIRCLE", ...home } } : {}));
+    const repository = tableRepository(client, table);
+    expect(await repository.circleOnly(home.id)).toEqual(home);
+    expect(send.mock.calls.map(([command]) => (command as GetCommand).input.Key)).toEqual([{ PK: pk, SK: "CIRCLE" }]);
+    expect(await repository.circleOnly(uuidv7At(nowMs, 77))).toBeUndefined();
+  });
+
   test("a Circle with no CIRCLE item is not there", async () => {
     const { client } = clientAnswering(() => ({ Items: [] }));
     expect(await tableRepository(client, table).circle(home.id)).toBeUndefined();
@@ -283,7 +292,6 @@ describe("invites and joining in the table", () => {
             ExpressionAttributeValues: { ":now": nowSeconds, ":circle": home.id, ":email": "jo@example.com" },
           },
         },
-        // No condition: an invite made before the lookup existed has none.
         { Delete: { TableName: table, Key: { PK: "EMAIL#jo@example.com", SK: `INVITE#${tokenHash(1)}` } } },
         put({ PK: pk, SK: "NAME#jo", personId: theo }),
         put({ PK: `PERSON#${theo}`, SK: "PERSON", id: theo, createdAt: now }),
@@ -339,12 +347,12 @@ describe("invites and joining in the table", () => {
     return { items, repository: tableRepository(client, table) };
   }
 
-  test("an invite is found by its email, whatever case Cognito has it in, until it's used", async () => {
+  test("an invite is found by its email until it's used", async () => {
     const { repository } = inMemoryTable();
     expect(await repository.write(accepted(decide(making, sam.personId, homeWith(), now)))).toBe("written");
     const made = { ...invite, expiresAt: nowSeconds + 7 * 24 * 3600 };
 
-    expect(await repository.invitesFor("Jo@Example.com")).toEqual([made]);
+    expect(await repository.invitesFor("jo@example.com")).toEqual([made]);
     expect(await repository.invitesFor("theo@example.com")).toEqual([]);
     const decision = decideJoin("Jo", { invite: made, email: "jo@example.com", nameTaken: false }, now, { person: theo, activity: uuidv7At(nowMs, 9) });
     if (decision.outcome !== "joined") throw new Error("expected the join to work");

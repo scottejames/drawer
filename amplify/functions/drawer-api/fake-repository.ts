@@ -4,7 +4,7 @@
 import { nameKey, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type PersonId } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
-type Read = "member" | "circle" | "ideas" | "activity" | "invite" | "invitesFor" | "joinedWith" | "name";
+type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "invite" | "invitesFor" | "joinedWith" | "name";
 
 export interface FakeRepository extends Repository {
   /** What is stored now in this Circle. */
@@ -71,6 +71,10 @@ export function fakeRepository(
       const stored = store.get(circleId);
       return stored && structuredClone({ circle: stored.circle, members: stored.members });
     },
+    circleOnly: async (circleId) => {
+      fake.reads.push(["circleOnly", 1]);
+      return structuredClone(store.get(circleId)?.circle);
+    },
     ideas: async (circleId, ids) =>
       contentRead(
         "ideas",
@@ -90,9 +94,11 @@ export function fakeRepository(
       fake.reads.push(["invite", 1]);
       return structuredClone(invites.get(tokenHash));
     },
+    // Counted as one read; the table does one Query and a Get per lookup item. Both depend only on the
+    // caller's own email, never on the Circle a request names, which is what the "same reads" tests rely on.
     invitesFor: async (email) => {
       fake.reads.push(["invitesFor", 1]);
-      return structuredClone([...invites.values()].filter((invite) => invite.email === email.toLowerCase()));
+      return structuredClone([...invites.values()].filter((invite) => invite.email === email));
     },
     joinedWith: async (person, tokenHash) => {
       fake.reads.push(["joinedWith", 1]);

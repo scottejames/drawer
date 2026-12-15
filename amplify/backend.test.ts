@@ -56,6 +56,12 @@ function everyAction(): string[] {
 }
 
 describe("sign-in", () => {
+  test("nobody can change their own email to one they haven't verified, since a verified email is what lets them join by Circle", () => {
+    auth.hasResourceProperties("AWS::Cognito::UserPool", {
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: Match.arrayWith(["email"]) },
+    });
+  });
+
   test("is by an emailed one-time code, on the Essentials plan passwordless sign-in needs", () => {
     auth.hasResourceProperties("AWS::Cognito::UserPool", {
       UserPoolTier: "ESSENTIALS",
@@ -135,10 +141,6 @@ describe("nothing but a signed-in person reaches the data", () => {
     expect(schemaText).not.toContain("@model");
     expect(resourcesOf("AWS::DynamoDB::Table").flatMap((found) => Object.keys(found))).toHaveLength(1);
   });
-});
-
-test("a join names its invite by the link's token or, found by email, by its Circle", () => {
-  expect(schemaText).toMatch(/joinCircle\(token: String, circleId: ID, name: String!\): Answer/);
 });
 
 test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {

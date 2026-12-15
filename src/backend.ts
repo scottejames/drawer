@@ -33,7 +33,7 @@ export interface DrawerApi {
   circles(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   /** Your own Ideas in this Circle, in every state, newest first. */
   ideas(circleId: Circle["id"]): Promise<{ outcome: "found"; ideas: readonly IdeaShown[] } | { outcome: "refused"; reason: "notFound" } | Failed>;
-  /** The Circles your verified email has a working invite to, by name only: joining needs no link. */
+  /** The Circles your verified email has a working invite to, by name only. */
   invitedTo(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   act(command: Command): Promise<ActAnswer>;
   /** Joins the Circle the invite is for, under this name. Accepted too if you're already in it. */

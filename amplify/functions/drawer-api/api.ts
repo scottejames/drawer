@@ -5,7 +5,7 @@ import {
   decideJoin,
   emailFrom,
   idFrom,
-  inviteTo,
+  workingInviteTo,
   inviteWorks,
   isCurrentMember,
   newId,
@@ -42,6 +42,8 @@ export interface Repository {
   /** The person's Member item in this Circle, read before anything else of the Circle. */
   member(circleId: CircleId, person: PersonId): Promise<Member | undefined>;
   circle(circleId: CircleId): Promise<Pick<CircleSnapshot, "circle" | "members"> | undefined>;
+  /** The Circle item alone, without its Members: all someone invited to it may see. */
+  circleOnly(circleId: CircleId): Promise<Circle | undefined>;
   ideas(circleId: CircleId, ids: readonly IdeaId[] | "all"): Promise<Idea[]>;
   activity(circleId: CircleId, ids: readonly ActivityId[]): Promise<Activity[]>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
@@ -59,7 +61,7 @@ export interface Repository {
 
 /** Cognito's user pool, as the handler needs it: email lives only there and in a pending Invite (ADR 0003 §2). */
 export interface UserPool {
-  /** The person's email, only if Cognito has verified it. */
+  /** The person's email, lower-cased as an Invite's is, only if Cognito has verified it. */
   verifiedEmail(cognitoUsername: string): Promise<string | undefined>;
   /** Makes sure this email can sign in, with no email from Cognito: the inviter sends the link themselves. */
   letSignIn(email: string): Promise<void>;
@@ -195,29 +197,26 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
 
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 
-/**
- * The Circles the caller's verified email has a working invite to, so they can join without the link
- * (on another phone, or before opening it). Only that email's own invites are read, and only each
- * Circle's name is sent.
- */
+/** Only the caller's own email's invites are read, and only each Circle's own item is sent. */
 async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Circle[]> {
   const email = await userPool.verifiedEmail(username);
   if (email === undefined) return [];
   const [invites, memberOf] = await Promise.all([repository.invitesFor(email), person ? repository.circlesOf(person) : []]);
-  const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circle(circleId)));
-  return found.flatMap((circle) => (circle ? [circle.circle] : []));
+  const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circleOnly(circleId)));
+  return found.flatMap((circle) => (circle ? [circle] : []));
 }
 
 /** A join names its invite by the link's token, or by the Circle when found by email: never both. */
 type JoinBy = { tokenHash: InviteHash } | { circleId: CircleId };
 
 function joinByFrom(args: Record<string, unknown> | undefined): JoinBy | undefined {
+  // An argument that wasn't given may arrive as null.
   const token = args?.["token"] ?? undefined;
   const sentCircle = args?.["circleId"] ?? undefined;
   // The token travels only in the link; the table holds its hash.
   if (typeof token === "string" && sentCircle === undefined) return { tokenHash: createHash("sha256").update(token).digest("hex") as InviteHash };
-  const circleId = token === undefined ? idFrom<CircleId>(sentCircle) : undefined;
-  return circleId && { circleId };
+  const circleId = idFrom<CircleId>(sentCircle);
+  return token === undefined && circleId !== undefined ? { circleId } : undefined;
 }
 
 /**
@@ -226,12 +225,11 @@ function joinByFrom(args: Record<string, unknown> | undefined): JoinBy | undefin
  * and a current Member of it gets the success a join sent again after it worked gets.
  */
 async function invitedBy(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, by: JoinBy, now: ServerTime) {
-  if ("tokenHash" in by) {
-    const [invite, email] = await Promise.all([repository.invite(by.tokenHash), userPool.verifiedEmail(username)]);
-    return { invite, email, joinedWith: person && (await repository.joinedWith(person, by.tokenHash)) };
-  }
   const email = await userPool.verifiedEmail(username);
-  const invite = email === undefined ? undefined : inviteTo(by.circleId, await repository.invitesFor(email), email, now);
+  if ("tokenHash" in by) {
+    return { invite: await repository.invite(by.tokenHash), email, joinedWith: person && (await repository.joinedWith(person, by.tokenHash)) };
+  }
+  const invite = email === undefined ? undefined : workingInviteTo(by.circleId, await repository.invitesFor(email), email, now);
   return { invite, email, joinedWith: person && by.circleId };
 }
 

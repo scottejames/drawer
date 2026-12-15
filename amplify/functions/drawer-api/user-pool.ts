@@ -17,7 +17,7 @@ export function cognitoUserPool(client: CognitoIdentityProviderClient, userPoolI
       const found = await client.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: username }));
       const attributes = found.UserAttributes ?? [];
       const value = (name: string) => attributes.find((attribute) => attribute.Name === name)?.Value;
-      return value("email_verified") === "true" ? value("email") : undefined;
+      return value("email_verified") === "true" ? value("email")?.toLowerCase() : undefined;
     },
     letSignIn: async (email) => {
       try {

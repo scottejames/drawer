@@ -5,7 +5,7 @@ import {
   circlesInvitedTo,
   decide,
   decideJoin,
-  inviteTo,
+  workingInviteTo,
   inviteWorks,
   nameKey,
   newId,
@@ -137,7 +137,7 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
           invite = invites.get(tokenHash);
           joinedWith = joins.some((join) => join.person === joiner && join.invite === tokenHash) ? fakeHome.id : undefined;
         } else {
-          invite = inviteTo(by.circleId, [...invites.values()], signedInAs, now);
+          invite = workingInviteTo(by.circleId, [...invites.values()], signedInAs, now);
           joinedWith = joiner && by.circleId;
         }
         const works = inviteWorks(invite, signedInAs, now);

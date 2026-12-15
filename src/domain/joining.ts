@@ -86,11 +86,7 @@ export function inviteWorks(invite: Invite | undefined, email: string | undefine
   return invite !== undefined && email?.toLowerCase() === invite.email && invite.expiresAt > secondsOf(now);
 }
 
-/**
- * The Circles this email has a working invite to, newest invite first, each once: so someone who signs in
- * without the link (on another phone, or before opening it) can still join. A Circle they have a Member
- * item in is left out: they're in it already, or they left it and rejoining arrives with leaving (St2).
- */
+/** The Circles this email can join without the link, leaving out any they have a Member item in (rejoining arrives with St2). */
 export function circlesInvitedTo(invites: readonly Invite[], email: string | undefined, memberOf: readonly CircleId[], now: ServerTime): CircleId[] {
   return workingInvites(invites, email, now)
     .map((invite) => invite.circleId)
@@ -98,7 +94,7 @@ export function circlesInvitedTo(invites: readonly Invite[], email: string | und
 }
 
 /** The invite a join by Circle uses: this email's working one to that Circle, lasting longest if there are several. */
-export function inviteTo(circleId: CircleId, invites: readonly Invite[], email: string | undefined, now: ServerTime): Invite | undefined {
+export function workingInviteTo(circleId: CircleId, invites: readonly Invite[], email: string | undefined, now: ServerTime): Invite | undefined {
   return workingInvites(invites, email, now).find((invite) => invite.circleId === circleId);
 }
 

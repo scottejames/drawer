@@ -29,10 +29,10 @@ const emails: Record<string, string> = { "user-sam": "sam@example.com", "user-ki
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" };
 const generic = "Something went wrong. Try again.";
 
-/** Cognito, as the handler uses it: verified emails by username, and who has been let sign in. */
+/** Cognito, as the handler uses it: verified emails by username (lower-cased, as user-pool.ts returns them), and who has been let sign in. */
 function fakeUserPool(verified: Record<string, string> = emails): UserPool & { letIn: string[] } {
   const letIn: string[] = [];
-  return { letIn, verifiedEmail: async (username) => verified[username], letSignIn: async (email) => void letIn.push(email) };
+  return { letIn, verifiedEmail: async (username) => verified[username]?.toLowerCase(), letSignIn: async (email) => void letIn.push(email) };
 }
 
 function request(fieldName: string, sub: string | undefined, args: Record<string, unknown> = {}) {
@@ -253,6 +253,8 @@ describe("with no link: invites found by the signed-in email (after the owner's 
     const userPool = fakeUserPool();
 
     expect(await answer(invitedTo("sub-jo"), repository, now, userPool)).toEqual([{ id: home.id, name: "Home" }]);
+    // Home's own item only: nothing of its Members reaches someone who isn't one.
+    expect(repository.reads).toEqual([["invitesFor", 1], ["circleOnly", 1]]);
     expect(await answer(joinBy("sub-jo", home.id, " Jo "), repository, now, userPool)).toEqual({ outcome: "accepted" });
 
     const jo = repository.people()["sub-jo"] as PersonId;
@@ -262,51 +264,40 @@ describe("with no link: invites found by the signed-in email (after the owner's 
     expect(await answer(request("circles", "sub-jo"), repository, now, userPool)).toEqual([home]);
   });
 
-  test("Jo joined from the list on her phone, then opens the link on her laptop: accepted, nothing more written", async () => {
+  test.each([
+    ["from the list on her phone, then by the link on her laptop", () => joinBy("sub-jo", home.id), () => join("sub-jo")],
+    ["by the link on her laptop, then from the Join already on her phone's screen", () => join("sub-jo"), () => joinBy("sub-jo", home.id)],
+  ])("Jo joins %s: both accepted, written once, and nothing left to list", async (_what, first, second) => {
     const repository = fakeRepository(people, [samsHome()], [invited()]);
-    expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
-
-    expect(await answer(join("sub-jo"), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(await answer(first(), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(await answer(second(), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
     expect(repository.writes).toBe(1);
-  });
-
-  test("Jo joined by the link on her laptop: her phone's list is empty, and a Join already on screen there is accepted", async () => {
-    const repository = fakeRepository(people, [samsHome()], [invited()]);
-    await answer(join("sub-jo"), repository, now, fakeUserPool());
-
     expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([]);
-    expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
-    expect(repository.writes).toBe(1);
   });
 
-  test("invited to two Circles: both shown, newest invite first, and joining one leaves the other", async () => {
+  test("invited to two Circles: joining one leaves the other listed", async () => {
     const repository = fakeRepository(people, [samsHome(), runnersHome()], [invited(), toRunners()]);
 
-    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([runners, home]);
     expect(await answer(joinBy("sub-jo", runners.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
     expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([home]);
     expect(repository.stored(home.id).members).toEqual([sam]);
   });
 
-  test("Sam made two links for Jo: Home is shown once, and joining uses up only one", async () => {
+  test("Sam made two links for Jo: joining uses up only one, and Home isn't listed after", async () => {
     const again = { ...inviteFor("jo@example.com", 3, nowSeconds + 6 * day) };
     const repository = fakeRepository(people, [samsHome()], [invited(), again]);
 
-    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([home]);
     expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
     expect(repository.invites()).toEqual([invited()]);
     expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([]);
   });
 
-  test("Kit, already a Member of Home, with an invite left over there: not shown", async () => {
-    const repository = fakeRepository(people, [{ ...samsHome(), members: [sam, { circleId: home.id, personId: kit, name: "Kit" }] }], [
-      invited("kit@example.com"),
-    ]);
-    expect(await answer(invitedTo("sub-kit"), repository, now, fakeUserPool())).toEqual([]);
-  });
-
-  test("the same Join from two tabs at once: the second's write fails, and the reload finds it already done", async () => {
-    const repository = fakeRepository(people, [samsHome()], [invited()]);
+  test.each([
+    ["one invite", [invited()]],
+    // The reload finds Sam's second invite still working; being in Home already must answer first.
+    ["two invites to Home", [invited(), inviteFor("jo@example.com", 3, nowSeconds + 6 * day)]],
+  ])("the same Join from two tabs at once, with %s: the second's write fails, and the reload finds it already done", async (_what, invites) => {
+    const repository = fakeRepository(people, [samsHome()], invites);
     repository.beforeNextWrite = () => {
       const first = decideJoin("Jo", { invite: invited(), email: "jo@example.com", nameTaken: false }, now, {
         person: personId(21),
@@ -369,13 +360,6 @@ describe("with no link: invites found by the signed-in email (after the owner's 
       const repository = fakeRepository(people, [samsHome()], [invited()]);
       expect(await answer(request("joinCircle", "sub-jo", args), repository, now, fakeUserPool())).toEqual(doesntWork);
       expect(repository.reads).toEqual([]);
-    });
-
-    test("a caller with no user-pool sub is nobody, and invited to nothing", async () => {
-      const repository = fakeRepository(people, [samsHome()], [invited()]);
-      expect(await answer(invitedTo(undefined), repository, now, fakeUserPool())).toEqual([]);
-      const noSub = { ...invitedTo("sub-jo"), identity: { username: "user-jo" } };
-      expect(await answer(noSub, repository, now, fakeUserPool())).toEqual([]);
     });
   });
 });

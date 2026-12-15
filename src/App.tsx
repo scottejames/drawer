@@ -9,7 +9,7 @@ import { JoinScreen } from "./invites/JoinScreen";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 /** Signed in: your Circles, or with none, the Circles your email is invited to. */
-type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[]; invitedTo: Circle[] };
+type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] } | { invitedTo: Circle[] };
 
 /**
  * Slice 1 has only Ideas, so the app opens there with no tab bar (P3). The three tabs, opening on
@@ -27,9 +27,9 @@ export function App({ backend }: { backend: Backend }) {
     setWhere("loading");
     const answer = await backend.api.circles();
     if (answer.outcome !== "found") return setWhere("failed");
-    if (answer.circles.length > 0) return setWhere({ circles: answer.circles, invitedTo: [] });
+    if (answer.circles.length > 0) return setWhere({ circles: answer.circles });
     const invited = await backend.api.invitedTo();
-    setWhere(invited.outcome === "found" ? { circles: [], invitedTo: invited.circles } : "failed");
+    setWhere(invited.outcome === "found" ? { invitedTo: invited.circles } : "failed");
   }, [backend]);
 
   useEffect(() => {
@@ -63,7 +63,10 @@ export function App({ backend }: { backend: Backend }) {
   const joinBy = inviteToken !== undefined ? { token: inviteToken } : joiningCircle && { circleId: joiningCircle.id };
   const joining = joinBy !== undefined && where !== "checking";
   // v1 has one Circle, Home (spec §9).
-  const circle = typeof where === "string" ? undefined : where.circles[0];
+  const circle = typeof where !== "string" && "circles" in where ? where.circles[0] : undefined;
+  // By Circle, the list is read again: the invite may have stopped working. Only someone with no Circle
+  // joins that way, so there are no Ideas waiting to save that reading again could drop.
+  const notNow = inviteToken === undefined ? () => (leaveInvite(), void findCircles()) : leaveInvite;
   return (
     <main>
       <header className="top">
@@ -81,7 +84,7 @@ export function App({ backend }: { backend: Backend }) {
           )}
         </span>
       </header>
-      {joining && <JoinScreen api={backend.api} invite={joinBy} onJoined={() => (leaveInvite(), void findCircles())} onNotNow={leaveInvite} />}
+      {joining && <JoinScreen api={backend.api} invite={joinBy} onJoined={() => (leaveInvite(), void findCircles())} onNotNow={notNow} />}
       {!joining && (where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
       {!joining && where === "failed" && (
         <p role="alert">
@@ -95,10 +98,10 @@ export function App({ backend }: { backend: Backend }) {
       {/* Hidden, not unmounted, while joining: unmounting would drop Ideas still waiting to save. */}
       {typeof where !== "string" && (
         <div hidden={joining}>
-          {circle ? (
-            <IdeasTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current = now)} />
-          ) : (
+          {"invitedTo" in where ? (
             <InvitedTo circles={where.invitedTo} onJoin={setJoiningCircle} />
+          ) : (
+            circle && <IdeasTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current = now)} />
           )}
         </div>
       )}
