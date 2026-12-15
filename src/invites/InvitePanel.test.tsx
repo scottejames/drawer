@@ -108,3 +108,32 @@ test("Done closes it", () => {
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(onClose).toHaveBeenCalled();
 });
+
+test("trying again more than 10 minutes after a failure makes a fresh invite, so the server's clock check doesn't refuse it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<InvitePanel api={backend.api} circleId={fakeHome.id} onClose={() => {}} />);
+    backend.failNext(1);
+    makeInvite("jo@example.com");
+    await screen.findByText("Couldn't make the invite. Check your connection and try again.");
+
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    fireEvent.click(screen.getByRole("button", { name: "Make an invite link" }));
+
+    await screen.findByLabelText("Invite link");
+    expect(backend.stored().invites).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a refusal that isn't about the clock doesn't blame the phone's clock", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  const api = { ...backend.api, act: async () => ({ outcome: "refused", reason: "notFound" }) as const };
+  render(<InvitePanel api={api} circleId={fakeHome.id} onClose={() => {}} />);
+
+  makeInvite("jo@example.com");
+
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Couldn't make the invite. You may not be a Member here any more.");
+});

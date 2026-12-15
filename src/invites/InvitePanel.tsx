@@ -1,9 +1,15 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { DrawerApi } from "../backend";
-import { emailFrom, newId, type ActivityId, type CircleId, type Command } from "../domain";
+import { emailFrom, newId, withinClockWindow, type ActivityId, type CircleId, type Command, type Reason } from "../domain";
 import { inviteHashOf, inviteLink, newInviteToken } from "./invite-link";
 
 type Made = { email: string; link: string };
+
+const refusals: Record<Reason, string> = {
+  invalid: "That didn't work. Check your phone's date and time are right, then try again.",
+  notFound: "Couldn't make the invite. You may not be a Member here any more.",
+  changedSince: "Couldn't make the invite. Try again.",
+};
 
 /**
  * Any Member invites someone by email (ADR 0003 §4.3). Drawer sends no email: this shows the link,
@@ -15,7 +21,10 @@ export function InvitePanel({ api, circleId, onClose }: { api: DrawerApi; circle
   const [problem, setProblem] = useState<string>();
   const [copied, setCopied] = useState<string>();
   const busy = useRef(false);
-  /** The invite that couldn't be sent, so trying again resends the same one rather than making a second link. */
+  /**
+   * The invite that couldn't be sent, so trying again resends the same one rather than making a second link.
+   * Past the server's 10-minute clock window it would be refused, so a fresh one is made instead.
+   */
   const unsent = useRef<{ email: string; command: Command; link: string }>(undefined);
 
   async function submit(event: FormEvent) {
@@ -25,7 +34,7 @@ export function InvitePanel({ api, circleId, onClose }: { api: DrawerApi; circle
     if (invited === undefined) return setProblem("That doesn't look like an email address.");
     busy.current = true;
     setProblem(undefined);
-    if (unsent.current?.email !== invited) {
+    if (unsent.current?.email !== invited || !withinClockWindow(unsent.current.command.id, Date.now())) {
       const token = newInviteToken();
       const id = newId<ActivityId>(Date.now(), crypto.getRandomValues(new Uint8Array(10)));
       const command: Command = { type: "invite", id, circleId, email: invited, tokenHash: await inviteHashOf(token) };
@@ -36,7 +45,7 @@ export function InvitePanel({ api, circleId, onClose }: { api: DrawerApi; circle
     busy.current = false;
     if (answer.outcome === "failed") return setProblem("Couldn't make the invite. Check your connection and try again.");
     unsent.current = undefined;
-    if (answer.outcome === "refused") return setProblem("That didn't work. Check your phone's date and time are right, then try again.");
+    if (answer.outcome === "refused") return setProblem(refusals[answer.reason]);
     setMade({ email: invited, link });
   }
 
