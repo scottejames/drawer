@@ -103,6 +103,11 @@ describe("a name as typed", () => {
     expect(nameKey("Mary Jo")).not.toBe(nameKey("MaryJo"));
   });
 
+  test("an invisible character between a letter and its accent can't make a second Zoë, and cleaning twice changes nothing", () => {
+    expect(nameKey("Zoe\u200b\u0308")).toBe(nameKey("Zo\u00eb"));
+    expect(cleanName(cleanName("Zoe\u200b\u0308"))).toBe(cleanName("Zoe\u200b\u0308"));
+  });
+
   test("is blank, too long, or ok, as the app tells the person before sending", () => {
     expect(checkName(" \u200b ")).toBe("blank");
     expect(checkName(" " + "x".repeat(41) + " ")).toBe("tooLong");
@@ -180,12 +185,8 @@ describe("joining a Circle with an Invite (ADR 0003 §4.3)", () => {
     expect(decideJoin("Jo\u200b", jos, now, fresh)).toMatchObject({ joining: { member: { name: "Jo" } } });
   });
 
-  test("a name of 40 characters, counted as a person counts them once cleaned, is fine", () => {
-    expect(decideJoin("x".repeat(40) + "\u200b".repeat(5), jos, now, fresh).outcome).toBe("joined");
-  });
-
-  test("a name of 40 characters, counted as a person counts them, is fine", () => {
-    expect(decideJoin("👍🏽".repeat(40), jos, now, fresh).outcome).toBe("joined");
+  test.each(["x".repeat(40) + "\u200b".repeat(5), "👍🏽".repeat(40)])("a name of 40 characters, counted as a person counts them once cleaned, is fine: %j", (name) => {
+    expect(decideJoin(name, jos, now, fresh).outcome).toBe("joined");
   });
 
   describe("someone who is already a Member", () => {

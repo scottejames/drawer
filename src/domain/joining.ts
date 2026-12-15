@@ -120,12 +120,13 @@ export function decideJoin(
 }
 
 /**
- * A name as it's stored and counted: one Unicode form (NFC), no invisible format characters (the
- * ones an Idea's `isBlank` ignores), and runs of spaces folded to one and trimmed. So "Sam" with a
- * zero-width space, or "Zoë" typed with a separate accent, can't pass for a different name.
+ * A name as it's stored and counted: no invisible format characters (the ones an Idea's `isBlank`
+ * ignores), then one Unicode form (NFC), and runs of spaces folded to one and trimmed. Stripping
+ * comes first, or an invisible character between a letter and its accent would survive into the key.
+ * So "Sam" with a zero-width space, or "Zoë" typed with a separate accent, can't pass for a different name.
  */
 export function cleanName(name: string): string {
-  return name.normalize("NFC").replace(/\p{Cf}/gu, "").replace(/\s+/gu, " ").trim();
+  return name.replace(/\p{Cf}/gu, "").normalize("NFC").replace(/\s+/gu, " ").trim();
 }
 
 /** What makes two names the same in a Circle (the `NAME#` key): the clean name, ignoring case. */
@@ -140,6 +141,7 @@ export function checkName(name: string): "ok" | "blank" | "tooLong" {
   return characters(clean) > longestName ? "tooLong" : "ok";
 }
 
-function secondsOf(time: ServerTime): number {
+/** A server time in whole seconds, as invite expiry (and DynamoDB TTL) counts it. */
+export function secondsOf(time: ServerTime): number {
   return Math.floor(Date.parse(time) / 1000);
 }

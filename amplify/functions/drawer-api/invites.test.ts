@@ -169,6 +169,12 @@ describe("joinCircle(token, name)", () => {
     expect(await answer(join("sub-jo", "SAM\u200b"), repository, now, fakeUserPool())).toEqual({ outcome: "refused", reason: "nameTaken" });
   });
 
+  test("an invisible character between a letter and its accent: That name's taken, not a write that keeps failing", async () => {
+    const zoe = { ...sam, name: "Zo\u00eb" };
+    const repository = fakeRepository(people, [{ ...samsHome(), members: [zoe] }], [invited()]);
+    expect(await answer(join("sub-jo", "Zoe\u200b\u0308"), repository, now, fakeUserPool())).toEqual({ outcome: "refused", reason: "nameTaken" });
+  });
+
   test("a blank name: nameInvalid", async () => {
     const repository = fakeRepository(people, [samsHome()], [invited()]);
     expect(await answer(join("sub-jo", " "), repository, now, fakeUserPool())).toEqual({ outcome: "refused", reason: "nameInvalid" });

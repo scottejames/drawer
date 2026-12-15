@@ -27,6 +27,7 @@ import {
   type PersonId,
   type ServerTime,
   nameKey,
+  secondsOf,
 } from "../../../src/domain";
 import type { Repository } from "./api";
 
@@ -161,7 +162,7 @@ export function joinTransaction(table: string, { invite, member, newPerson, acti
       Key: keys.invite(invite.tokenHash),
       // Still the invite the decision read: a hash chosen by the client could be remade meanwhile.
       ConditionExpression: "attribute_exists(PK) AND expiresAt > :now AND circleId = :circle AND email = :email",
-      ExpressionAttributeValues: { ":now": Math.floor(Date.parse(activity.at) / 1000), ":circle": invite.circleId, ":email": invite.email },
+      ExpressionAttributeValues: { ":now": secondsOf(activity.at), ":circle": invite.circleId, ":email": invite.email },
     },
   };
   const person = [put({ ...keys.person(personId), id: personId, createdAt: activity.at }), put({ ...keys.cognito(cognitoSub), personId })];

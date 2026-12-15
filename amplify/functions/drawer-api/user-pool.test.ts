@@ -2,6 +2,7 @@ import {
   AdminCreateUserCommand,
   AdminGetUserCommand,
   CognitoIdentityProviderClient,
+  UserNotFoundException,
   UsernameExistsException,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { describe, expect, test, vi } from "vitest";
@@ -38,6 +39,13 @@ describe("the signed-in person's email", () => {
   ])("is none when %s", async (_what, found) => {
     const { client } = clientAnswering(() => found);
     expect(await cognitoUserPool(client, pool).verifiedEmail(username)).toBeUndefined();
+  });
+
+  test("a username Cognito doesn't know is thrown, so the join gets the plain error, as for any caller with none", async () => {
+    const { client } = clientAnswering(() => {
+      throw new UserNotFoundException({ message: "User does not exist.", $metadata: {} });
+    });
+    await expect(cognitoUserPool(client, pool).verifiedEmail(username)).rejects.toThrow(UserNotFoundException);
   });
 });
 

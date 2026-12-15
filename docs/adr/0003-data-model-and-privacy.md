@@ -430,7 +430,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 |---|---|
 | `CIRCLE` | Circle |
 | `MEMBER#{personId}` | Member (this person's membership of this Circle) |
-| `NAME#{normalisedName}` | Holds a Member's name so it's unique in the Circle: written with `attribute_not_exists` on join, swapped (delete old, create new) in the same transaction on rename. Normalised = trimmed and lower-cased; *in code (slice 1 PR 5)*, `nameKey`: NFC, invisible format characters removed, runs of spaces folded to one, trimmed, lower-cased. |
+| `NAME#{normalisedName}` | Holds a Member's name so it's unique in the Circle: written with `attribute_not_exists` on join, swapped (delete old, create new) in the same transaction on rename. Normalised = trimmed and lower-cased; *in code (slice 1 PR 5)*, `nameKey`: invisible format characters removed, then NFC, runs of spaces folded to one, trimmed, lower-cased. |
 | `IDEA#{id}` | Idea |
 | `PROJECT#{projectId}` | Project header |
 | `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | Children of a Project |
