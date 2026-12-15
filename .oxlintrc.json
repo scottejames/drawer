@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "react/no-danger": "error",
+    "react/react-in-jsx-scope": "off",
+    "no-empty": "error"
+  },
+  "ignorePatterns": ["prototype/**", "spike/**", "dist/**", "coverage/**", ".sim-output/**"],
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "group": ["@anthropic-ai/*"], "message": "The Anthropic SDK is server-side only (ENGINEERING §0)." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/domain/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "group": ["@anthropic-ai/*"], "message": "The Anthropic SDK is server-side only (ENGINEERING §0)." },
+          {
+            "group": ["react", "react/*", "react-dom", "react-dom/*", "aws-amplify", "aws-amplify/*", "@aws-amplify/*", "@aws-sdk/*", "aws-cdk-lib", "aws-cdk-lib/*"],
+            "message": "The domain core is pure: no React or AWS (ENGINEERING §1)."
+          }
+        ] }],
+        "no-restricted-globals": ["error", "window", "document", "navigator", "localStorage", "sessionStorage", "fetch"]
+      }
+    }
+  ]
+}

@@ -2,21 +2,39 @@
   "name": "drawer",
   "version": "1.0.0",
   "description": "Drawer: a shared family memory that shows the next small step, with everything needed to do it.",
-  "directories": {
-    "doc": "docs"
-  },
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
+  "private": true,
   "license": "MIT",
-  "type": "commonjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.domain.json && tsc -p tsconfig.node.json",
+    "test": "vitest run --coverage",
+    "e2e": "playwright test",
+    "bundle": "vite build && node scripts/check-bundle-size.ts",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run e2e && npm run bundle"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
+    "@playwright/test": "^1.66.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
-    "playwright": "^1.57.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.3.0",
+    "oxlint": "^1.98.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
   },
-  "private": true
+  "engines": {
+    "node": ">=24"
+  }
 }

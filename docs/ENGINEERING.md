@@ -49,10 +49,11 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - A context does one job, and its hook throws outside its provider.
 
 ## 5. Amplify Gen2
-- Deny by default: every model declares its own `.authorization(...)`.
-- Set `authMode` explicitly on owner- or group-scoped client calls.
+- **No `a.model()` tables** (ADR 0003, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket.
+- Every custom operation is `allow.authenticated()`; the handler checks Circle membership, then applies the domain visibility filter.
+- Writes are one `act` command, validated at the boundary, written in one transaction with conditions on the fields it changes. Arrays change one element at a time.
 - Amplify operations **resolve** with `{ data: null, errors }` on server errors. Every save goes through one save-watcher that surfaces failures. Test mocks use that shape.
-- Client-generated ids (`crypto.randomUUID()`) on create, for optimistic updates and idempotent retries.
+- Client-generated UUIDv7 ids on create (ADR 0003 §8), for optimistic updates and idempotent retries; the command id is the activity id.
 - Plain string fields over GraphQL enums for values that may change.
 - Secrets only as Amplify secrets, injected into Lambdas. Nothing secret in `import.meta.env`.
 

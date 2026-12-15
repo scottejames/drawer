@@ -2,6 +2,25 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
 
+## ADR 0006: ADR 0003 reconciled with pages of lines (15 Dec 2026)
+Accepted by Scott, all as recommended. Details in [ADR 0006](docs/adr/0006-reconcile-0003-with-lines.md).
+- **Taking someone off a page** clears their to-dos and agree asks, with a warning and a note, instead of being refused. Undo puts them back and warns if anything was added since.
+- **Undo of edited words:** a line keeps its earlier words, so the activity record stays free of text. One take-back condition covers every record.
+- **Removal:** Ideas use their `state`, deleting a line drops it, and everything else uses `removedAt`.
+- **The next step** is stored on the Project (`pinnedLineId`), so only one can be pinned.
+- **"New since you looked"** replaces since-lines; seen times live on the Member.
+- **Dropped:** Steps, KeyDate `for`/`time`/`status`, Project-scoped Info, Blocked by between Ticks (to LATER.md), and context on Steps.
+- **Wording:** P14 now says AI turns words and photos into Suggestions. ADR 0001 no longer says AI structures pages. 0003, 0004 and 0005 point to 0006, and the glossary, spec and LATER.md are updated to match.
+
+## Slice 1
+The real app (stage 2) starts. Plan: [slice-1-proposal.md](docs/rounds/slice-1-proposal.md).
+
+### PR 1: scaffold and CI (15 Dec 2026)
+- A Vite + React 19 + strict TypeScript app at the repo root. It shows the three tabs (Ideas, Projects, Ask), opens on Projects, and moves between them by tap or arrow keys; the panels are empty.
+- `src/domain/` is the home of the pure core; it has no rules yet. Lint, a DOM-free typecheck and DOM-free tests keep it free of React, AWS, the Anthropic SDK and browser globals.
+- Checks, each an npm script and a CI step: oxlint, strict typecheck, unit tests with ≥90% coverage of `src/domain/`, a Playwright smoke test on a phone-sized Chrome, and an initial JS budget of 200 KB gzipped. `npm run check` runs them all.
+- The repo is now an ES module package. The AI spike keeps its own dependencies in `spike/ai/`; it and the prototype tests run as before.
+
 ## Decisions after round 10: prototype frozen (15 Dec 2026)
 No prototype changes. These go into the real build. Details in [round-10.md](docs/rounds/round-10.md#scotts-answers-15-dec-2026).
 - **Accepted:** ADR 0004 (a page is a list of lines) and ADR 0005 (a line's meaning is inferred once, shown, then stored).

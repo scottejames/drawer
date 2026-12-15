@@ -38,7 +38,7 @@ Built for this family first, but each family is a separate Circle from day one. 
 **Three tabs: Ideas | Projects | Ask.** The app opens on Projects. (Scott chose tabs after round 3, in place of a home screen of "Your jobs" and context chips.)
 
 1. **Ideas**: capture an Idea (type or dictate one sentence) and see your own Ideas, which only you can see until they're sorted. Sort one into a Project, add it to one, put it off with Later, or delete it.
-2. **Projects**: the list of the Circle's Projects, each showing its next step. A Project whose next step is yours (given to you or taken by you) carries a **"for you"** marker. Open one to see its **project page**, top to bottom:
+2. **Projects**: the list of the Circle's Projects, each showing its next step. A Project with open Ticks that are yours carries a **"for you"** count ("2 for you"; Dates never count). Open one to see its **project page**, top to bottom:
    - **the next step**, if one is pinned, with **Done** and **Not yet**. Either opens **"What happened?"**. Whatever is written is always saved to Notes. Then the Drawer offers tick-to-accept suggestions from it, such as a Date or a new line; nothing is added unless ticked. For no answer (the call rang out) there's **back tomorrow**;
    - **the page**: its lines and sections, with **+ Add a line**. The empty box hints *"Start with - for a list, end with : for a heading"* until the page has one;
    - **Add a note** (words or a photo);

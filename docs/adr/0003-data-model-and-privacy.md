@@ -2,7 +2,7 @@
 
 **Status:** **Accepted** by Scott, 14 Dec 2026 (all questions answered)
 **Date:** 2026-12-14 (revised the same day after critique)
-**Amended by:** [ADR 0004](0004-project-page-is-lines.md) (accepted 15 Dec): a Project page becomes a list of lines, replacing the Project/Step/Briefing/KeyDate shapes in §2. Everything else here stands.
+**Amended by:** [ADR 0004](0004-project-page-is-lines.md) (accepted 15 Dec): a Project page becomes a list of lines, replacing the Project/Step/Briefing/KeyDate shapes in §2. [ADR 0006](0006-reconcile-0003-with-lines.md) (accepted 15 Dec) says what that changes in the rest of this ADR: where a section is marked *superseded*, 0006 wins, and elsewhere a Step reads as a Tick, a KeyDate as a Date line and since-lines as "new".
 **Decides:** the shape of stored data, how "Only for" (private items) is enforced, and how every action can be taken back. Builds on [ADR 0001](0001-stack.md) and [ADR 0002](0002-amplify-gen2.md). Answers the R4 list in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md).
 
 Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md), using Scott's own words, restored after round 3 on 14 Dec 2026: Idea, Project, Step, Notes (one entry is a note), Info (code `Fact`), Date (code `KeyDate`), Later, Combine. Data-model prose uses the code names, so a piece of Info is a **Fact** here. The critique and earlier rounds use older words. "P" numbers are [principles](../PRINCIPLES.md). The critique is in [`reviews/adr-0003-critique.md`](../reviews/adr-0003-critique.md).
@@ -37,7 +37,7 @@ Questions 1 to 3 and 15 are below; questions 5 to 14 and the two rules after the
 2. **One DynamoDB table, defined with CDK**, keyed by Circle. No `a.model()` tables.
 3. **Privacy is an allow-list, stored only on Projects and Things** as `sharedWith?: PersonId[]`. Absent means open to the whole Circle; present means Only for those people. Everything inside them inherits it at read time. **An Idea is visible only to its author until it's sorted** (round 3, Scott's Q1), so it needs no `sharedWith`.
 4. **An append-only activity record** stores each action with a before-image. Undo, Reopening, since-lines, the system lines in Notes and "who did what" all come from it. Nothing is hard-deleted except when a whole Circle is deleted.
-5. **Derived, not stored:** the Briefing (internal: the Facts shown with a Step, rendered from Fact references, so a corrected Fact fixes every Step that shows it, P17), the next step, the "for you" marker, since-lines, "happened" on Dates, and whether an Idea put off with Later is back.
+5. *Superseded by ADR 0006 D5 and D8: the Briefing is gone, the next step is stored (`pinnedLineId`) and since-lines are replaced by "new".* **Derived, not stored:** the Briefing (internal: the Facts shown with a Step, rendered from Fact references, so a corrected Fact fixes every Step that shows it, P17), the next step, the "for you" marker, since-lines, "happened" on Dates, and whether an Idea put off with Later is back.
 6. **A Fact keeps its earlier values**, each marked *wrong* or *changed*. Wrong values and declined Suggestions are never suggested again (P17).
 7. **Dates and times are wall-clock** (`YYYY-MM-DD`, optional `HH:mm`) in the Circle's time zone, not UTC instants.
 8. **People have one global id; a Circle is a sealed partition.** Every stored reference to a person uses `personId`. Membership is checked before any read or command, and nothing points across Circles. v1 builds one Circle (Home), but the shape allows several per person.
@@ -54,6 +54,7 @@ Questions 1 to 3 and 15 are below; questions 5 to 14 and the two rules after the
 | `createdBy`, `createdAt` | Shown on every note and Fact ("who added each fact", round 1), and needed for the creator invariant (§4.1). `createdBy` is a `personId`, like every stored reference to a person (`sharedWith`, `for`, `by`, `to`). `createdAt` is server time. | S1 |
 | `removedAt?` | Soft removal, so it can be taken back (P16). Every read filters on it. | S1 |
 
+- *Removal: see ADR 0006 D4 (Ideas use `state`, a Delete of a line is `dropped`, everything else `removedAt`).*
 - **Rule: don't store a value the activity record already holds unless a read path measurably needs it.** That's why there's no `updatedAt`, `updatedBy`, `version`, `doneBy`, `givenBy`, `decidedBy`, `removedBy`, `retiredBy` or `lastActivityAt`. Keep only the state flags that filters need. If a screen is measurably slow without one, add it back with that reason.
 - Enumerated values are plain strings checked in the domain core, not GraphQL enums (ENGINEERING §5).
 - **Arrays change one element at a time.** Commands add, remove or move a single element (DynamoDB `list_append`, `ADD`/`DELETE` on sets, or a conditional index update). No command writes back a whole array, because the client only sees the filtered view and would wipe entries it can't see.
@@ -76,7 +77,7 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 |---|---|---|
 | `personId` | Who. Part of the key. | S1 |
 | `name` | This Circle's display name for them ("Jo, Sun"). A person can be "Dad" in Home and "Sam" in a club's Circle. | S1 |
-| `seenUpTo` | Server time the Member has seen this Circle's activity up to. Since-lines start here (§5). | St2 |
+| `seenUpTo` | *Superseded by ADR 0006 D8: `seen: { [projectId]: serverTime }`.* Server time the Member has seen this Circle's activity up to. Since-lines start here (§5). | St2 |
 | `leftAt?` | A Member who leaves this Circle can't read it. Their name then shows as "a former Member" (question 2). | St2 |
 
 - Email lives only in Cognito and the pending invite.
@@ -110,6 +111,8 @@ St5, one line each:
 The **next step** (`nextStep`) is the first open, unblocked Step in `stepOrder`.
 
 ### Step (St2)
+*Superseded by ADR 0004 and ADR 0006 D9: a Step is now a Tick line.*
+
 | Field | Why | When |
 |---|---|---|
 | `projectId`, `title` | | St2 |
@@ -124,6 +127,8 @@ The **next step** (`nextStep`) is the first open, unblocked Step in `stepOrder`.
 - **No "assigned" state separate from Given.** Setting `for` at creation is a Give by the creator.
 
 ### Briefing (internal, derived)
+*Superseded by ADR 0004: there is no Briefing.*
+
 The Facts shown with a Step. It has no heading on screen.
 - Rendered at read time from the Step's Fact references. A hand-written line (round 2) is a Project-scoped Fact ("What to say").
 - A Fact on a retired Thing is still shown, marked retired, not dropped.
@@ -141,6 +146,8 @@ The Facts shown with a Step. It has no heading on screen.
 - Notes are shown newest first. A note can't be edited. They can be removed, and the removal taken back.
 
 ### KeyDate (St2), shown as "Date"
+*Superseded by ADR 0004 and ADR 0006 D9: a Date is a line, with no `for`, `time?` or `status`.*
+
 The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 | Field | Why | When |
 |---|---|---|
@@ -161,6 +168,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - Dropped from the prototype: `kind` (`role` covers it) and `aliases` (matching by meaning is AI work, P14).
 
 ### Fact (St3 for Project-scoped, St4 for Things), shown as Info
+*ADR 0006 D9: Facts are on Things only; `thingId` is required.*
+
 | Field | Why | When |
 |---|---|---|
 | `thingId` **or** `projectId` | Exactly one. | St3 |
@@ -187,12 +196,16 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 ## 3. Behaviours (the R4 list)
 
 ### 3.1 Step order, and Blocked by between Steps
+*Superseded by ADR 0006 D9: lines have position keys, and Blocked by between Ticks is parked in LATER.md.*
+
 - Order is `Project.stepOrder`. Moving a Step is one "move" command on that array.
 - **Blocked by is a hard rule.** A Step with an open blocker isn't the next step and doesn't earn its Project the "for you" marker. It stays in the Project's Later steps, labelled "after: Fill in the form".
 - Blockers must be in the same effective Project (§3.7). The domain core refuses cycles and self-links. Blocking across Projects stays at Project level.
 - *Glossary change needed:* Blocked by currently covers Projects only.
 
 ### 3.2 Who a Date is for, and its status
+*Superseded by ADR 0006 (questions 4 and 5): the heads-up goes to everyone who can see the page (a Tick with a date: its `todo`, or everyone); no missed or cancelled status.*
+
 - One appointment per person means one Date per person. The day-before heads-up goes to `for`; if empty, to everyone who can see the Project (question 6).
 - `missed` and `cancelled` can be set by any Member and taken back. Wording follows P15: "Appointment missed, needs rebooking", never "Sam missed it". In St3 a missed Date can prompt a "Rebook" Suggestion.
 - You can't make a Date for someone who can't see the Project.
@@ -308,6 +321,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - *Trade-off:* a useful Fact (a corrected phone number added in Izzy's 21st) can't be seen by Izzy. Those who can see it get a note: "Only for Sam, Jo and Theo, because it came from Izzy's 21st" (question 10).
 
 ### 4.5 Give, Combine and changing who it's for
+*Partly superseded by ADR 0006 D1: taking someone off a page clears their to-dos and asks, with a warning and a note, instead of being refused.*
+
 - **Give, Take and Date `for`:** the server refuses them if the target Member can't see the Project. Instead the UI asks "Jo can't see this. Add Jo to it?"; yes adds Jo to `sharedWith` (its own recorded command, a deliberate widening), then gives. Both actions are recorded (accepted by Scott, 14 Dec).
 - **Removing someone from `sharedWith` who holds a Step (`for`) or is in a Date's `for`** is refused: "Sam has a Step in this. Give it to someone else first." No silent un-give.
 - **Combine:**
@@ -321,6 +336,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 ---
 
 ## 5. Since-lines
+*Superseded by ADR 0006 D8: "new since you looked", per Member and Project.*
+
 - Built per Member at read time from activity after `seenUpTo`:
   - **Overlap window:** read activity ids from `seenUpTo` minus 10 minutes (ids are client-made UUIDv7s, so their order is approximate), then keep only records whose server `at` is after `seenUpTo`. The server refuses new commands whose id time is more than 10 minutes from its own clock, so the window always covers skew.
   - the Member's own actions are excluded, and the visibility filter is applied;
@@ -331,6 +348,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - **No settling delay** before others see a line (question 14, decided).
 
 ## 6. History and taking back (P16)
+*Extended by ADR 0006 D2: a line keeps its earlier words, and one take-back condition covers every record.*
+
 
 | | Event sourcing | **State records + activity record with before-images** | Soft delete only |
 |---|---|---|---|
@@ -362,6 +381,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - **Alternative:** per-model tables with `disableOperations` and `allow.resource(drawerApi)`. Moving later is a migration over tens of MB: two-way, with a toll, made safe by point-in-time recovery.
 
 ### Keys
+*ADR 0006 D9: Project children are `PROJECT#{pid}#LINE#{id}`; there are no STEP, DATE or Project FACT keys.*
+
 `PK = C#{circleId}`. The prefix is neutral on purpose: renaming key prefixes later means rewriting data. Every SK ends in the record's own UUIDv7 id, so items can be found by id and sort by time without a server clock in the key.
 
 | SK | Record |

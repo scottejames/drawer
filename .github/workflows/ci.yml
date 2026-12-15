@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint (oxlint)
+        run: npm run lint
+      - name: Typecheck (strict)
+        run: npm run typecheck
+      - name: Unit tests with domain coverage
+        run: npm run test
+      # The runner image already has Google Chrome, which the phone project uses (channel 'chrome').
+      - name: End-to-end tests (Playwright)
+        run: npm run e2e
+      - name: Initial JS bundle size
+        run: npm run bundle

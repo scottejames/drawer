@@ -2,3 +2,7 @@ node_modules/
 .sim-output/
 *.log
 .env
+dist/
+coverage/
+playwright-report/
+test-results/

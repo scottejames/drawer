@@ -28,7 +28,7 @@ Living list: add, sharpen or drop principles as we learn. Each one has a short r
 
 13. **Done is done.** Finishing a Step is one tap. A "What happened?" box follows Done (and Not yet) for anyone who has something to record; whatever is written goes into the Project's Notes, and skipping it costs nothing.
    *Why:* a prompt after every action is grit, but round 1 showed key information (appointment times, figures) was lost when there was nowhere to put it. Scott changed his Q15 answer on that evidence (2026-12-14), and after round 3 chose to show the box after Done and Not yet rather than beside Done.
-14. **AI for what it's good at, software for everything else.** AI turns messy words and photos into structure, does research and answers questions. Lists, links, dates, permissions and search are plain code. The app must work fully, just with less help, when the AI is off or capped.
+14. **AI for what it's good at, software for everything else.** AI turns messy words and photos into Suggestions, does research and answers questions. Lists, links, dates, permissions and search are plain code. The app must work fully, just with less help, when the AI is off or capped.
    *Why:* it's tempting to use AI as a crutch for weak design, and anything that has to be exactly right (dates, who can see what) should be deterministic.
 15. **No blame in the Drawer.** Record what happened, never who failed ("appointment missed, needs rebooking", not "Sam missed it").
    *Why:* the Drawer is shared and lasts for years; anything that reads as a telling-off makes people avoid it. (Round 1: simulated users Sam and Izzy.)
