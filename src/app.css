@@ -53,3 +53,5 @@ input:focus { border-color: var(--spruce); outline: none; }
 .invite { margin-bottom: 16px; padding: 4px 16px 8px; border-radius: 16px; background: var(--card); }
 .invite h2 { font-size: 18px; margin: 8px 0 0; }
 .invite p { margin: 0; }
+.invited { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.invited li { display: grid; gap: 10px; padding: 4px 16px 16px; border-radius: 16px; background: var(--card); }

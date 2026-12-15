@@ -143,18 +143,32 @@ describe("drawer-api through AppSync", () => {
 
   test("joinCircle sends the token and name, and reads success and each refusal", async () => {
     graphql.mockResolvedValueOnce({ data: { joinCircle: { outcome: "accepted", reason: null } } });
-    expect(await api.joinCircle("a-token", "Jo")).toEqual({ outcome: "accepted" });
+    expect(await api.joinCircle({ token: "a-token" }, "Jo")).toEqual({ outcome: "accepted" });
     expect(graphql.mock.calls[0]?.[0].variables).toEqual({ token: "a-token", name: "Jo" });
-    expect(graphql.mock.calls[0]?.[0].query).toContain("joinCircle(token: $token, name: $name)");
+    expect(graphql.mock.calls[0]?.[0].query).toContain("joinCircle(token: $token, circleId: $circleId, name: $name)");
 
     for (const reason of ["inviteDoesntWork", "nameTaken", "nameInvalid"]) {
       graphql.mockResolvedValueOnce({ data: { joinCircle: { outcome: "refused", reason } } });
-      expect(await api.joinCircle("a-token", "Jo")).toEqual({ outcome: "refused", reason });
+      expect(await api.joinCircle({ token: "a-token" }, "Jo")).toEqual({ outcome: "refused", reason });
     }
     graphql.mockResolvedValueOnce({ data: { joinCircle: { outcome: "refused", reason: "notFound" } } });
-    expect(await api.joinCircle("a-token", "Jo")).toEqual({ outcome: "failed" });
+    expect(await api.joinCircle({ token: "a-token" }, "Jo")).toEqual({ outcome: "failed" });
     graphql.mockResolvedValueOnce({ data: { joinCircle: null }, errors: [{ message: "Something went wrong. Try again." }] });
-    expect(await api.joinCircle("a-token", "Jo")).toEqual({ outcome: "failed" });
+    expect(await api.joinCircle({ token: "a-token" }, "Jo")).toEqual({ outcome: "failed" });
+  });
+
+  test("joinCircle by an invite found by email sends the Circle and no token", async () => {
+    graphql.mockResolvedValueOnce({ data: { joinCircle: { outcome: "accepted", reason: null } } });
+    expect(await api.joinCircle({ circleId }, "Jo")).toEqual({ outcome: "accepted" });
+    expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, name: "Jo" });
+  });
+
+  test("invitedTo reads the Circles your email is invited to, and a failure is failed", async () => {
+    graphql.mockResolvedValueOnce({ data: { invitedTo: [{ id: circleId, name: "Home" }] } });
+    expect(await api.invitedTo()).toEqual({ outcome: "found", circles: [{ id: circleId, name: "Home" }] });
+    expect(graphql.mock.calls[0]?.[0].query).toContain("invitedTo { id name }");
+    graphql.mockResolvedValueOnce({ data: null, errors: [{ message: "Something went wrong. Try again." }] });
+    expect(await api.invitedTo()).toEqual({ outcome: "failed" });
   });
 
   test("circles reads your Circles", async () => {

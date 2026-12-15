@@ -86,12 +86,13 @@ const joinRefusals: readonly JoinRefusal[] = ["inviteDoesntWork", "nameTaken", "
 const isJoinRefusal = (sent: string | null): sent is JoinRefusal => joinRefusals.some((reason) => reason === sent);
 
 const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
+const invitedToQuery = /* GraphQL */ `query InvitedTo { invitedTo { id name } }`;
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
   ideas(circleId: $circleId) { outcome ideas { id text state deletedIn } }
 }`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
-const joinMutation = /* GraphQL */ `mutation Join($token: String!, $name: String!) {
-  joinCircle(token: $token, name: $name) { outcome reason }
+const joinMutation = /* GraphQL */ `mutation Join($token: String, $circleId: ID, $name: String!) {
+  joinCircle(token: $token, circleId: $circleId, name: $name) { outcome reason }
 }`;
 
 function appSyncApi(): DrawerApi {
@@ -116,6 +117,10 @@ function appSyncApi(): DrawerApi {
       const data = await call<{ circles: Circle[] }>(circlesQuery);
       return data ? { outcome: "found", circles: data.circles } : failed;
     },
+    invitedTo: async () => {
+      const data = await call<{ invitedTo: Circle[] }>(invitedToQuery);
+      return data ? { outcome: "found", circles: data.invitedTo } : failed;
+    },
     ideas: async (circleId) => {
       type Sent = Omit<IdeaShown, "deletedIn"> & { deletedIn?: string | null };
       const data = await call<{ ideas: { outcome: string; ideas: Sent[] | null } }>(ideasQuery, { circleId });
@@ -136,8 +141,8 @@ function appSyncApi(): DrawerApi {
       if (outcome === "accepted") return { outcome };
       return isReason(reason) ? { outcome: "refused", reason } : failed;
     },
-    joinCircle: async (token, name): Promise<JoinAnswer> => {
-      const data = await call<{ joinCircle: { outcome: string; reason: string | null } }>(joinMutation, { token, name });
+    joinCircle: async (invite, name): Promise<JoinAnswer> => {
+      const data = await call<{ joinCircle: { outcome: string; reason: string | null } }>(joinMutation, { ...invite, name });
       if (data === undefined) return failed;
       const { outcome, reason } = data.joinCircle;
       if (outcome === "accepted") return { outcome };

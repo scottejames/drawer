@@ -49,7 +49,7 @@ The app reads the backend's settings from `amplify_outputs.json` in the repo roo
 npm run dev -- --host   # also serves on your network, so a phone on the same Wi-Fi can open it
 ```
 
-Open the "Network" address Vite prints, on your phone or laptop, and sign in with the email you seeded: a code arrives by email. Anyone signed in without a Circle sees "Ask someone for an invite". A build made without `amplify_outputs.json` (as in CI) only says it can't reach the Drawer.
+Open the "Network" address Vite prints, on your phone or laptop, and sign in with the email you seeded: a code arrives by email. Anyone signed in without a Circle sees the Circles their email is invited to, or "Ask someone for an invite". A build made without `amplify_outputs.json` (as in CI) only says it can't reach the Drawer.
 
 To try invites, sign in as yourself, tap **Invite**, and invite a second address you can read. Open the link in a private window (or another phone), sign in with that address, pick a name, and check that none of your Ideas show.
 

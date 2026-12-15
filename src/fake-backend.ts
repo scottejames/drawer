@@ -2,8 +2,10 @@
 // Commands and joins go through the real domain core, so the fake refuses exactly what drawer-api would.
 import type { Backend } from "./backend";
 import {
+  circlesInvitedTo,
   decide,
   decideJoin,
+  inviteTo,
   inviteWorks,
   nameKey,
   newId,
@@ -44,6 +46,8 @@ export interface FakeBackend extends Backend {
 /**
  * Sam is a Member of Home; Kit can sign in but has no Circle. Anyone else can sign in only once
  * invited, as with Cognito, where an invite creates their sign-in; joining then makes their Person.
+ * The email signed in with stands for the one Cognito has verified: a guess until seen live, as is
+ * every invite being found by its email (the server's EMAIL# lookup).
  */
 export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activity?: Activity[] } = {}): FakeBackend {
   const people: Record<string, PersonId> = {
@@ -92,6 +96,12 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
     },
     api: {
       circles: async () => (dropped() ? { outcome: "failed" } : { outcome: "found", circles: member() ? [fakeHome] : [] }),
+      invitedTo: async () => {
+        if (dropped()) return { outcome: "failed" };
+        const memberOf = home.members.some((m) => m.personId === person()) ? [fakeHome.id] : [];
+        const invited = circlesInvitedTo([...invites.values()], signedInAs, memberOf, serverTime(Date.now()));
+        return { outcome: "found", circles: invited.includes(fakeHome.id) ? [fakeHome] : [] };
+      },
       ideas: async (circleId) => {
         if (dropped()) return { outcome: "failed" };
         const reader = person();
@@ -115,14 +125,22 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
         return { outcome: "accepted" };
       },
       // As drawer-api's joinCircle does, in one step: the fake has no races to reload after.
-      joinCircle: async (token, name) => {
+      joinCircle: async (by, name) => {
         if (dropped()) return { outcome: "failed" };
-        const tokenHash = await inviteHashOf(token);
         const now = serverTime(Date.now());
-        const invite = invites.get(tokenHash);
         const joiner = person();
+        // As drawer-api reads it: by link, the invite and the Circle joined with it; by Circle, the email's own invites.
+        let invite: Invite | undefined;
+        let joinedWith: CircleId | undefined;
+        if ("token" in by) {
+          const tokenHash = await inviteHashOf(by.token);
+          invite = invites.get(tokenHash);
+          joinedWith = joins.some((join) => join.person === joiner && join.invite === tokenHash) ? fakeHome.id : undefined;
+        } else {
+          invite = inviteTo(by.circleId, [...invites.values()], signedInAs, now);
+          joinedWith = joiner && by.circleId;
+        }
         const works = inviteWorks(invite, signedInAs, now);
-        const joinedWith = joins.some((join) => join.person === joiner && join.invite === tokenHash) ? fakeHome.id : undefined;
         const decision = decideJoin(
           name,
           {
@@ -139,10 +157,10 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
         if (decision.outcome === "refused") return decision;
         if (decision.outcome === "joined" && signedInAs !== undefined) {
           const { joining } = decision;
-          invites.delete(tokenHash);
+          invites.delete(joining.invite.tokenHash);
           people[signedInAs] = joining.member.personId;
           home.members.push(joining.member);
-          joins.push({ person: joining.member.personId, invite: tokenHash });
+          joins.push({ person: joining.member.personId, invite: joining.invite.tokenHash });
           home.activity.push(joining.activity);
         }
         return { outcome: "accepted" };

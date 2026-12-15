@@ -24,15 +24,20 @@ export type IdeaShown = Pick<Idea, "id" | "text" | "state" | "deletedIn">;
 
 export type Failed = { outcome: "failed" };
 
-/** drawer-api's four operations for slice 1 (ADR 0003 §4.3). */
+/** A join names its invite by the link's token, or by a Circle from `invitedTo`. */
+export type JoinBy = { token: string } | { circleId: Circle["id"] };
+
+/** drawer-api's operations for slice 1 (ADR 0003 §4.3). */
 export interface DrawerApi {
   /** The Circles you're a current Member of; none means "Ask someone for an invite". */
   circles(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   /** Your own Ideas in this Circle, in every state, newest first. */
   ideas(circleId: Circle["id"]): Promise<{ outcome: "found"; ideas: readonly IdeaShown[] } | { outcome: "refused"; reason: "notFound" } | Failed>;
+  /** The Circles your verified email has a working invite to, by name only: joining needs no link. */
+  invitedTo(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   act(command: Command): Promise<ActAnswer>;
   /** Joins the Circle the invite is for, under this name. Accepted too if you're already in it. */
-  joinCircle(token: string, name: string): Promise<JoinAnswer>;
+  joinCircle(invite: JoinBy, name: string): Promise<JoinAnswer>;
 }
 
 export type ActAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: Reason } | Failed;

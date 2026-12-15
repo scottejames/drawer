@@ -2,6 +2,11 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: joining without the link, on the phone (15 Dec 2026)
+- Someone signed in with no Circle now sees "You're invited to Home." with **Join Home** for each Circle their email is invited to, instead of only "Ask someone for an invite". Join goes to the same name step as a link, and **Not now** goes back to the list. With no working invite (none, expired, or for another email) it's "Ask someone for an invite." as before.
+- The link works as before. Joining on one device and tapping Join on another still lands you in the Circle. Signing out mid-join leaves nothing on screen for the next person.
+- Tested with the in-memory fake (component tests and a Playwright run on the phone); not yet tried on the sandbox.
+
 ## Slice 1: joining without the link, server side (15 Dec 2026)
 Found on the owner's first live try: Jo couldn't get Sam's link onto her phone, signed in with her own email, and landed on "Ask someone for an invite" with a working invite waiting. Tested against fakes; nothing has touched AWS. **The GraphQL schema changed (a new `invitedTo` query, and `joinCircle` takes a token or a Circle): the sandbox needs a redeploy.** The table and the Lambda's permissions are unchanged.
 - **`invitedTo`** lists the Circles the signed-in, verified email has a working invite to, by name only, newest invite first, each once, leaving out any Circle the person is (or was) a Member of.
