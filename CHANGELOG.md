@@ -2,6 +2,16 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
 
+## Decisions after round 10: prototype frozen (15 Dec 2026)
+No prototype changes. These go into the real build. Details in [round-10.md](docs/rounds/round-10.md#scotts-answers-15-dec-2026).
+- **Accepted:** ADR 0004 (a page is a list of lines) and ADR 0005 (a line's meaning is inferred once, shown, then stored).
+- **Lists:** a line starting with "- " is always a list item; the box continues the list.
+- **Privacy:** "Who can see this?" gains **Just me**; "Add to [Project]" says who will see an Idea.
+- **P21:** Notes record what the page can no longer show.
+- **Ask** says "We don't have that" rather than guess.
+- **The spec** (v0.2) now describes pages of lines instead of Steps plus Info.
+- **Known inference gaps** are parked in LATER.md as test cases.
+
 ## Agent team: cheaper runs (15 Dec 2026)
 - Each agent now sets a model: Opus for builder, reviewer and principles-critic; Sonnet for designer, ui-tester, ux-reviewer, sim-user, slop-hunter and synthesiser.
 - Each agent has only the tools it needs (no Gmail, artifacts or Chrome tools; browsers run through Playwright).

@@ -1,4 +1,4 @@
-# Drawer: product spec (v0.1, 2026-12-14)
+# Drawer: product spec (v0.2, 2026-12-15)
 
 Words in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md) (back to Scott's own words after round 3, 14 Dec 2026: Idea, Project, Step, Notes, Info). The rules every decision is tested against are in [`PRINCIPLES.md`](PRINCIPLES.md). Questions we'll settle by prototype are in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), and parked ideas are in [`LATER.md`](LATER.md).
 
@@ -23,17 +23,15 @@ Built for this family first, but each family is a separate Circle from day one. 
 
 ## 4. Core model (in plain words)
 - **Idea** → one sentence, waiting in the **Ideas** list. It's visible only to its author until it's sorted: made into a Project, added to one, put off with **Later**, or deleted.
-- **Project** → starts with only: a title, a **next step**, **Notes** and the **Things** it uses. Anything else appears only once it has content:
-  - its **Later steps** (the rest of its Steps, in order), folded away by default;
-  - **Dates**: real-world dates such as appointments and deadlines. Projects have **no due dates**;
-  - links: **Blocked by** and **Related**, plus **Tags** (e.g. "Christmas").
-- **Step** → small and doable. Anyone can do it by default; it can be given to someone, or a Member can **take** it (the **I'll do it** button; **Not me** undoes it). Marking it done is one tap; **Not yet** records a try that didn't finish it.
+- **Project** → a title, who can see it, a page of **lines**, and its **Notes** ([ADR 0004](adr/0004-project-page-is-lines.md)). The page is like a short wiki page: people add lines in the order they want and make their own sections with headings. There's no fixed Info or Steps section.
+- **line** → one row on the page, with one **kind**: Plain (including a **list item**), Heading, Tick, Waiting on or Date. People just type; plain code works out the kind from the words and the section, shows it in a label before saving, and stores it ([ADR 0005](adr/0005-meaning-inferred-at-entry.md)). Starting a line with "- " always makes a list item. Each line records who added it and when; deleting leaves a trace.
+- **Next step** → at most one open Tick pinned as the next step, by a tap. A page doesn't have to have one. Projects have **no due dates**; **Dates** are real-world dates (appointments, deadlines) typed into a line.
+- **Step** → a Tick. Anyone can do it by default; "@Jo" or "Jo to …" makes it Jo's to do. Ticking it is one tap and records who and when.
 - **Notes** → what's been said and done on a Project, newest first. One entry is a **note** (words or a photo), including whatever is written under "What happened?".
-- **Info** → pieces of info about a Project or a Thing (a reg, a phone number), accepted by a Member as true.
-- **Info with each Step** → shown under the Step with no heading: what's needed to do it (number, address, reg, what was said last time). Internally this is the **Briefing**.
+- **Info** → on a page, information is just Plain lines (a reg, a phone number). The **Next step** card shows a phone number only when it's typed in that line; nothing is guessed from elsewhere on the page. How page lines feed long-term memory (Things) is decided with the Memory stage.
 - **Thing** → something the Circle has a lasting relationship with. Holds **Info**. Can be **retired** (old garage) so it stops being suggested.
 - **Suggestion** → anything the AI proposes (Steps, Info, Dates, structure, research). It's marked **not checked yet**, and becomes accepted only when a Member taps **Looks right**.
-- **Private** → an Idea is private to its author until sorted. Any Project or Thing can be marked **Only for** chosen Members (e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added.
+- **Private** → an Idea is private to its author until sorted. "Who can see this?" on a Project or Thing offers **Just me**, **Everyone** (the default for a new Project) or chosen Members (**Only for**, e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added. **Add to [Project]** on an Idea says who will see it when that's more than you.
 - **Who did what** → every note and accepted piece of info shows who added it and when. There are no other history screens.
 
 ## 5. Phone (lean)
@@ -41,20 +39,18 @@ Built for this family first, but each family is a separate Circle from day one. 
 
 1. **Ideas**: capture an Idea (type or dictate one sentence) and see your own Ideas, which only you can see until they're sorted. Sort one into a Project, add it to one, put it off with Later, or delete it.
 2. **Projects**: the list of the Circle's Projects, each showing its next step. A Project whose next step is yours (given to you or taken by you) carries a **"for you"** marker. Open one to see its **project page**, top to bottom:
-   - **the next step**, with its context (the Info needed to do it: the number, the reg, what was said last time);
-   - **Done** and **Not yet**. Either opens **"What happened?"**. Whatever is written is always saved to Notes. Then the Drawer offers tick-to-accept suggestions from it, such as a Date or a new Step; nothing is added unless ticked. For no answer (the call rang out) there's **back tomorrow**, which sets the Step aside until tomorrow;
+   - **the next step**, if one is pinned, with **Done** and **Not yet**. Either opens **"What happened?"**. Whatever is written is always saved to Notes. Then the Drawer offers tick-to-accept suggestions from it, such as a Date or a new line; nothing is added unless ticked. For no answer (the call rang out) there's **back tomorrow**;
+   - **the page**: its lines and sections, with **+ Add a line**. The empty box hints *"Start with - for a list, end with : for a heading"* until the page has one;
    - **Add a note** (words or a photo);
-   - **Notes**, newest first;
-   - **Info** about the Project and its Things;
-   - **Later steps**, folded away.
-3. **Ask**: ask the Drawer a question ("what's the reg?").
+   - **Notes**, newest first. Notes also record what the page can no longer show (P21).
+3. **Ask**: ask the Drawer a question ("what's the reg?"). It answers from what you can see, says where the answer came from, and says **"We don't have that"** rather than guess.
 
 Nothing else goes on the phone until a simulated or real user proves it's needed.
 
 ## 6. Desktop (deep)
 **The same three tabs, with the list on the left and the open item on the right** (an Idea, a Project page or an Ask answer). Everything the phone does, plus:
 - sort Ideas into Projects in bulk;
-- view and reorder a Project's Later steps;
+- reorder and move lines between sections;
 - link, tag and **Combine** Projects;
 - review Suggestions in bulk;
 - look after memory: correct Info and retire Things;
@@ -91,7 +87,7 @@ An installable web app (one codebase for phone and desktop) on AWS serverless, w
 
 ## 11. How we'll build it
 1. **Clickable prototype**: fake data, no accounts, no AWS. Used to settle the open questions with simulated users and with you.
-2. **Walking skeleton**: real accounts, the Home Circle, Ideas, Projects, Notes and Steps on AWS, **without AI** (this proves principle 14).
+2. **Walking skeleton**: real accounts, the Home Circle, Ideas, Projects with pages of lines (inference in plain code), Only for, and Notes on AWS, **without AI** (this proves principle 14). Starts at slice 1, which Scott pairs on.
 3. **AI layer**: structuring, Suggestions, the Info shown with each Step, research, Ask, the cost cap.
 4. **Memory**: Things, Info, retiring, reuse across Projects.
 5. **Desktop depth**: reordering Steps, links, Tags, Combine, bulk Suggestion review.

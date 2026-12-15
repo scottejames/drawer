@@ -87,3 +87,20 @@ The run was stopped after its P20 (nothing moves) pass. That covers about 490 me
 ## How I'll work differently
 - **A fresh designer for each round.** This round reused one agent carrying history back to round 4, which made it slow. From the next round, each one starts fresh with a brief that points at the files.
 - **The spend limit stopped the designer once, mid-fix.** It resumed cleanly after you raised the budget.
+
+## Scott's answers (15 Dec 2026)
+All recommendations accepted after a question-by-question review (Q1 to Q21). Recorded in the docs as listed.
+1. **ADRs 0004 and 0005: accepted.** 0005 gains cue 0: a line starting with "- ", "* " or "• " is always a list item (Plain, with a bullet), checked before every other cue; the box continues the list; an empty "- " ends it; Tick by tapping the label.
+2. **P21 accepted:** "Notes record what the page can no longer show" (`PRINCIPLES.md`).
+3. **Ask says "We don't have that"** rather than guess, and says where an answer came from (spec §5).
+4. **Next step card:** a phone number only when it's typed in that line.
+5. **Known gaps:** parked in `LATER.md` as test cases for the real build.
+6. **UI tester full run:** skipped. **7. Sim-users on round 10:** skipped. Design rounds stop here; the prototype is frozen.
+8. **Trial:** Scott (about 20 minutes) and Jo (about 10 minutes) each try round 10 on their phones. If either finds it jumbled, stop and rethink before building.
+
+**Also decided:**
+- "Who can see this?" offers **Just me**, Everyone or chosen people; a new Project starts on Everyone (ADR 0003 §4.1).
+- Ideas stay private until sorted; **Add to [Project]** says who will see it.
+- No fixed Info section: people make their own sections, with a hint in the empty box (ADR 0005).
+- The AI spot-check moves to the first slice that uses AI. The prototype link stays public.
+- All of these are built in the real version, not the prototype.

@@ -1,6 +1,6 @@
 # Drawer: notes for Claude and its agents
 
-Drawer is a shared family app for low-friction capture of Ideas, light Projects, collaboration, and long-term memory. AI suggests; people decide. We are at **stage 1: a clickable prototype** (`prototype/`, fake data, no backend). The real build (stage 2) starts at slice 1 with the `builder`, `reviewer` and `slop-hunter` agents.
+Drawer is a shared family app for low-friction capture of Ideas, light Projects, collaboration, and long-term memory. AI suggests; people decide. Stage 1, the clickable prototype (`prototype/`, fake data, no backend), is **frozen after round 10** (15 Dec 2026): design decisions now go into the docs and the real build, not new prototype rounds. The real build (stage 2) starts at slice 1 with the `builder`, `reviewer` and `slop-hunter` agents.
 
 Status, open decisions and what's next live in the owner's private project tracker, not in this repo. If you can't reach it, ask the owner what's next.
 

@@ -2,7 +2,7 @@
 
 **Status:** **Accepted** by Scott, 14 Dec 2026 (all questions answered)
 **Date:** 2026-12-14 (revised the same day after critique)
-**Amended by:** [ADR 0004](0004-project-page-is-lines.md) (proposed): a Project page becomes a list of lines, replacing the Project/Step/Briefing/KeyDate shapes in §2. Everything else here stands.
+**Amended by:** [ADR 0004](0004-project-page-is-lines.md) (accepted 15 Dec): a Project page becomes a list of lines, replacing the Project/Step/Briefing/KeyDate shapes in §2. Everything else here stands.
 **Decides:** the shape of stored data, how "Only for" (private items) is enforced, and how every action can be taken back. Builds on [ADR 0001](0001-stack.md) and [ADR 0002](0002-amplify-gen2.md). Answers the R4 list in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md).
 
 Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md), using Scott's own words, restored after round 3 on 14 Dec 2026: Idea, Project, Step, Notes (one entry is a note), Info (code `Fact`), Date (code `KeyDate`), Later, Combine. Data-model prose uses the code names, so a piece of Info is a **Fact** here. The critique and earlier rounds use older words. "P" numbers are [principles](../PRINCIPLES.md). The critique is in [`reviews/adr-0003-critique.md`](../reviews/adr-0003-critique.md).
@@ -261,6 +261,11 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - A Member who can't see something can't change it.
   - **"Not found" looks the same for private and missing items**: same error, same timing path, for every query and command.
   - A Member outside the audience gets no badge, count or gap that shows something is missing.
+- **Choosing the audience** (Scott, 15 Dec, after round 10):
+  - "Who can see this?" offers **Just me**, **Everyone**, or chosen people. *Just me* is `sharedWith = [creator]`; tapping it clears the others. Tapping a person starts a list of you plus them.
+  - It's asked when an Idea is made into a Project and is in the Project's own panel. A new Project starts on **Everyone**.
+  - **Add to [Project]** on an Idea says who will see it when that's more than the author ("Add to Christmas · Sam, Theo and Ellie will see it").
+  - Ideas stay private to their author until sorted; there is no shared Ideas list.
 
 ### 4.2 Options for enforcing it server-side
 | | **A. One API Lambda with a pure domain filter** | B. Per-record reader lists (`allow.ownersDefinedIn('readers')`) | C. Per-Member copies, or field-level rules |

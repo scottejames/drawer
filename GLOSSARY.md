@@ -23,7 +23,7 @@ A person's membership of a Circle. The same person can be a Member of several Ci
 _Avoid_: User (in product language), account
 
 **Only for**:
-Making a Project or Thing private: only the Members listed can see it and everything inside it ("Only for Sam and Jo"). Its creator is always included. Someone who joins the Circle later can't see it unless they are added. Anything not marked this way is open to the whole Circle. (Ideas don't need it: they're visible only to their author until sorted.)
+Making a Project or Thing private: only the Members listed can see it and everything inside it ("Only for Sam and Jo"). Its creator is always included; **Just me** means only the creator. Someone who joins the Circle later can't see it unless they are added. Anything not marked this way is open to the whole Circle. (Ideas don't need it: they're visible only to their author until sorted.)
 _Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 
 ## Work
@@ -92,7 +92,7 @@ _Avoid_: Shared event, calendar sync
 Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost. On a project page, deleting a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**.
 _Avoid_: Dismiss (the old word)
 
-## The page (prototype rounds 8 to 10)
+## The page (ADRs 0004 and 0005)
 
 **line**:
 One row on a Project's page. Each line has one **kind**, its words, and fields stored apart from the words: who has it to do, who it's waiting on, its date, who must agree, who added it and when. Its meaning is read from the words once, as it's typed, then fixed (principle 19).
@@ -103,8 +103,12 @@ What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Wo
 _Avoid_: type, format
 
 **Plain**:
-A line that is just words. The default, and what every line of a multi-line paste becomes.
+A line that is just words. The default, and what every line of a multi-line paste becomes (except pasted list items).
 _Avoid_: text line, note (a note is in Notes)
+
+**List item**:
+A Plain line shown with a bullet. Typed by starting the line with "- " (or "* " or "• "), which always makes a list item, whatever else the words say. After one, the add box starts the next line with "- "; an empty "- " ends the list. Tap the label for **Tick** to make a checklist instead.
+_Avoid_: bullet (in product language), point
 
 **Tick**:
 A line with a box to tick when done. Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.

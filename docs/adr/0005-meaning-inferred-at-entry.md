@@ -1,6 +1,6 @@
 # 0005: A line's meaning is inferred at entry, then stored
 
-**Status:** Proposed, 14 Dec 2026, updated to match round 10. Scott accepts or changes it after trying round 10.
+**Status:** **Accepted** by Scott, 15 Dec 2026, after round 10, with cue 0 (list items) added the same day.
 **Builds on:** [ADR 0004](0004-project-page-is-lines.md) and principle 19. The reviews are in [`rounds/inference-only-proposal.md`](../rounds/inference-only-proposal.md) and [`rounds/triggers-proposal.md`](../rounds/triggers-proposal.md).
 
 **Decision.** People add a line by typing. There is no kind picker. As they type, plain code infers the kind from two things only:
@@ -10,6 +10,7 @@
 A label under the box says what will be saved. Tapping the label offers Plain or Tick, to correct a wrong guess. That choice holds for the following lines until Where changes or the box closes, so a list stays a list. The line editor works the same way: the words, the same label and the same escape, with no kind picker. When the line is saved, its kind and fields are **stored**. From then on, nothing re-reads the words to work out what a line means: not display, counts, "for you", search or Ask.
 
 **The cues, checked in this order** (plain code, never AI):
+0. **List item:** a line starting with "- ", "* " or "• " is always a **list item**: a Plain line with `listItem` set, shown with a bullet. No other cue is tried, so "- Sat 9 Jan van" stays a list item. The marker is removed from the words and stored as the flag, the way "waiting on" is. The label says **List item**; tapping it offers **Tick**, and that choice holds for the following lines as usual. After a list item is added, the box starts the next line with "- "; adding an empty "- " ends the list and clears the box. (Scott, 15 Dec.)
 1. **Waiting on:** "waiting on" or "waiting for" at the start, followed by a name. The name stops at to, about, for, re, since, until, a comma, or 4 words. It counts only if it starts with a capital letter, is a Member's name, or is "the …" kept whole. The prefix is removed; the name is stored. This cue comes first, so "waiting on Priya since 12 Dec" stays a Waiting on.
 2. **Date.**
    - **What counts:** a day with a month name, or d/m/yyyy written in full, always in UK order. No bare numbers, no relative words, and two dates in one line count as none.
@@ -31,7 +32,7 @@ A label under the box says what will be saved. Tapping the label offers Plain or
 - asking someone to agree a date, which is a tap on a future Date line. A past date never asks, moving a date into the past clears an open ask, and taking someone off a page clears their asks and to-dos there;
 - the next step, which is a tap;
 - done, dropped and moved;
-- a paste of several lines, which is all Plain.
+- a paste of several lines, which is all Plain, except that lines starting with "- ", "* " or "• " become list items.
 
 **Why.**
 - **One metaphor.** Scott (14 Dec): "commit to one metaphor, otherwise you are asking the user to pick one or you are inferring it." Picking a kind for every line is slow on a phone. Round 7's Izzy never found the Date kind at all.
@@ -44,4 +45,5 @@ A label under the box says what will be saved. Tapping the label offers Plain or
 
 **Consequences**
 - **A one-way door.** Once lines are saved under "never re-derive", changing the inference rules must never touch existing lines. Changing a rule changes only lines typed after it.
-- **The line editor keeps kind controls** for fixing a saved line. It suggests a new meaning only when the words change, and only shows it ("These words look like…").
+- **The line editor has no kind controls** beyond the Plain/Tick escape (round 10, option b). It suggests a new meaning only when the words change, and only shows it in the label before Save.
+- **A hint shows how to start a section or a list:** the empty add box says *"Start with - for a list, end with : for a heading"* until the page has its first heading or list item. There is no fixed Info section; people make their own sections (Scott, 15 Dec).

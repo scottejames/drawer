@@ -19,6 +19,16 @@
   Most useful at hand-over moments on long back-and-forth pages. See [`rounds/notes-proposal.md`](rounds/notes-proposal.md).
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
+## Inference gaps: test cases for the real build (round 10, Scott 15 Dec)
+Not fixed in the prototype. Each becomes a failing test in the slice that builds line inference (ADR 0005), then is fixed or accepted there.
+- Two Waiting on lines for the same person both show.
+- A future date in a question makes a Date ("Did Jo say 18 Dec?").
+- Information under a tick-heavy section becomes a Tick ("Theo says no to the shirt" under Ideas).
+- The section rule counts dropped lines.
+- "Excess:" or "Ref:" on their own become Headings.
+- The section's guess depends on the order lines were added (a saved line never changes).
+- Two open tabs can overwrite each other: a prototype limit only; the real build's per-line commands fix it (ADR 0004).
+
 ## Several Circles per person (after the family trial)
 Designed for in ADR 0003; see [`rounds/circles.md`](rounds/circles.md). Test with personas when built.
 - **Switcher** between your Circles (Home, a club).

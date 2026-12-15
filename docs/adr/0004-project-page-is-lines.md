@@ -1,13 +1,13 @@
 # 0004: A Project page is a list of lines
 
-**Status:** Proposed, 14 Dec 2026, updated after round 10. Scott accepts or changes it after trying round 10.
+**Status:** **Accepted** by Scott, 15 Dec 2026, after round 10 (with the list-item flag below).
 **Amends:** [ADR 0003](0003-data-model-and-privacy.md) §2: Project, Step, Briefing and KeyDate. Its privacy, activity record, ids and Circle rules stand.
 
 **Decision.** A Project is a title, Only for, an ordered list of **lines**, and its Notes. One line is one record. It has a **kind** and the fields that go with that kind:
 
 | Kind | Fields |
 |---|---|
-| Plain | words |
+| Plain | words, `listItem?` (a list item, shown with a bullet; see ADR 0005, cue 0) |
 | Heading | words |
 | Tick | words, `todo?` (a Member), `done?` {by, at}, `pinned` (at most one open pinned Tick: the next step), `date?` and `dateText?` (a Tick with a date) |
 | Waiting on | `waitOn` (a name as typed), words, `since`, `chased?` |
