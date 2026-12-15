@@ -34,7 +34,7 @@ Not fixed in the prototype. Each becomes a failing test in the slice that builds
 ## Several Circles per person (after the family trial)
 Designed for in ADR 0003; see [`rounds/circles.md`](rounds/circles.md). Test with personas when built.
 - **Switcher** between your Circles (Home, a club).
-- **Gathered views:** the Projects list (with its "for you" marker) and since-lines gather across all your Circles by default, one query per Circle.
+- **Gathered views:** the Projects list (with its "for you" marker) and "new" marks (ADR 0006 D8; first written as since-lines) gather across all your Circles by default, one query per Circle.
 - **One-tap narrow** to a single Circle, which resets next time you open the app.
 - **Capture into your own Ideas**, never asking which Circle. The AI may suggest one, but an item heading for a shared Circle stays visible only to you until you confirm it.
 - **Busy blocks:** a Date in one Circle shows in your other Circles as "Sam busy", with no details. The only thing that crosses Circles.

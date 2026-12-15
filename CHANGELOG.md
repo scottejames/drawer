@@ -2,6 +2,14 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
 
+## ADR clean-up before the domain core (15 Dec 2026)
+Docs only, from the ADR review, so slice 1 PR 2 has one direction. Index: [docs/adr/README.md](docs/adr/README.md).
+- **Ideas:** an Idea is visible only to its author in every state, and only its author can delete it. Slice 1 has no Undo of capturing an Idea; Delete has Undo.
+- **Writes:** one order of checks (membership, then a safe retry, then the clock, then the domain core). Taking back any create sets `removedAt`.
+- **Joining:** no self-sign-up. Scott's one-off seed creates Home; everyone else joins by a single-use Invite for their own email, from any Member, and picks a name unique in the Circle.
+- **Words:** glossary adds Person, Invite, Activity and Taking back; ENGINEERING §1 drops Step, KeyDate and Briefing; the spec and ADR 0003 are marked or fixed where ADR 0006 changed them.
+- **Tracking:** ADR 0006 marks its Consequences done or pending and lists what is open for slice 2; the slice-1 proposal records Scott's go-ahead and answers.
+
 ## ADR 0006: ADR 0003 reconciled with pages of lines (15 Dec 2026)
 Accepted by Scott, all as recommended. Details in [ADR 0006](docs/adr/0006-reconcile-0003-with-lines.md).
 - **Taking someone off a page** clears their to-dos and agree asks, with a warning and a note, instead of being refused. Undo puts them back and warns if anything was added since.

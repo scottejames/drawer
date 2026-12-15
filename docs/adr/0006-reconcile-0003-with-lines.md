@@ -1,6 +1,7 @@
 # 0006: Reconcile ADR 0003 with a page of lines
 
 **Status:** **Accepted** by Scott, 15 Dec 2026, with every question as recommended. Revised before that after a paper review by the reviewer and slop-hunter (see "Review").
+**Date:** 2026-12-15 (clean-up after the ADR review the same day: D4 wording, Consequences marked, "Open for slice 2" added)
 **Amends:** [ADR 0003](0003-data-model-and-privacy.md) (§1 to §9), [ADR 0004](0004-project-page-is-lines.md), [ADR 0005](0005-meaning-inferred-at-entry.md) and one line of [ADR 0001](0001-stack.md).
 
 ## Context
@@ -31,7 +32,9 @@ ADR 0004 replaced Steps, the Briefing and KeyDates with a page of lines, and sai
 
 ### D4. One way to remove each kind of record (tidies 0003 §1 and 0004)
 **A person's Delete of a line is `dropped`** (it stays struck through, with Bring back). **An Idea uses its `state`** (`deleted`, shown in the "Deleted" row). **Everything else uses `removedAt`**, including taking back the add of a line, which hides the line as if it was never added.
-For slice 1: Delete sets the Idea's `state` to `deleted`, and taking it back applies the activity's `before`, like every take-back. It doesn't hard-code `unsorted`, so Later (St2) fits the same pattern.
+- **Taking back any create sets `removedAt`, Ideas included.** A Delete of an Idea uses `state`. Every read filters `removedAt`.
+- For slice 1: Delete sets the Idea's `state` to `deleted`, and taking it back applies the activity's `before`, like every take-back. It doesn't hard-code `unsorted`, so Later (St2) fits the same pattern.
+- **Slice 1 offers no Undo of capturing an Idea** (Scott, 15 Dec). Delete of an Idea has Undo, so a mistaken capture is deleted, and that can be undone.
 
 ### D5. The next step is stored on the Project (replaces 0003 "Decision in brief" 5)
 - **`pinnedLineId?` on the Project header** replaces 0004's `pinned` flag on a line and 0003's derived `nextStep`. Pinning, unpinning and ticking the pinned line change it with a condition on its current value, so two people pinning at once can't leave two next steps.
@@ -100,13 +103,29 @@ Recommendations are in bold. **Scott, 15 Dec: all as recommended.**
 9. **Everything else** (D3 to D10 as written)? **Yes.**
 
 ## Consequences
-- **Before slice 1 PR 2:** D2's take-back condition and D4's Idea removal.
+Marked as of 15 Dec.
+- **Before slice 1 PR 2:** D2's take-back condition and D4's Idea removal. *Pending: built in PR 2 ([slice-1 proposal](../rounds/slice-1-proposal.md)).*
 - **After acceptance:**
-  - Add "superseded by ADR 0006" markers in 0003, and update 0003's header.
-  - Apply D6 and D7 to 0005 and 0001, and P14 if question 8 is yes.
-  - Glossary: Step, Giving, Taking, Reopening, Not yet, Briefing, Context chip, Date, For you, Since-line, Blocked by, Suggestion.
-  - Principles that still say Step (P1, P2, P10, P11, P13), with Scott's approval of the wording.
-  - Spec §5: "A Project whose next step is yours" becomes the "for you" count.
-  - LATER.md: Blocked by between Ticks, and times on Dates.
-  - A CHANGELOG entry.
+  - Add "superseded by ADR 0006" markers in 0003, and update 0003's header. *Done 15 Dec (completed after the ADR review).*
+  - Apply D6 and D7 to 0005 and 0001, and P14 if question 8 is yes. *Done.*
+  - Glossary: Step, Giving, Taking, Reopening, Not yet, Briefing, Context chip, Date, For you, Since-line, Blocked by, Suggestion. *Done.*
+  - ENGINEERING §1: the domain-core list and the naming examples (no Step, KeyDate or Briefing). *Done 15 Dec.*
+  - Principles that still say Step (P1, P2, P10, P11, P13), with Scott's approval of the wording. *P1 and P10 done; P2, P11 and P13 pending Scott's wording.*
+  - Spec §5: "A Project whose next step is yours" becomes the "for you" count. *Done.*
+  - LATER.md: Blocked by between Ticks, and times on Dates. *Done.*
+  - A CHANGELOG entry. *Done.*
 - **Not changed:** privacy as an allow-list, the membership check, Circles, Things, ids, one table, option A.
+
+## Open for slice 2
+Found by the ADR review (15 Dec). None blocks slice 1; each is settled before the slice-2 PR that needs it.
+- **"Take back" or "Undo" for Fine by me:** the glossary (Date to agree) says Take back; 0003 §9 says on screen it's always Undo. Scott picks.
+- **Moved Date:** 0004's `was?` and D2's `earlier` both hold the old date. Say `was?` is for display and `earlier` for Undo, or derive `was?` from `earlier`.
+- **One or several people to agree:** 0004 has `agree?` (Members, plural); the glossary's Date to agree has one person. Scott decides.
+- **Replies to notes:** "new" covers them (D8), but no shape is written.
+- **Position keys:** the format and how ties are broken.
+- **`pinnedLineId`** when the pinned line is dropped or removed, or when Undo races a new pin.
+- **"@Jo" when Jo can't see the page:** stored as a Tick with no `todo`, or as Plain?
+- **Waiting on:** types for `since` and `chased?`, and how "They replied" is stored.
+- **Undo of taking someone off (D1):** all or nothing?
+- **Setting or clearing `sharedWith`** as one guarded write.
+- **Idea → Project:** does the Idea become the title or a line, and does inference run on it?

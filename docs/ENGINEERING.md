@@ -12,9 +12,9 @@ The prototype in `prototype/` is exempt; it's throwaway.
 - **Prefer the AWS way (P18).** Before adding a dependency or writing a feature ourselves, use the managed AWS service if one does the job (Cognito, SES, S3, KMS). A deviation needs a stated reason in an ADR.
 
 ## 1. Shape of the code
-- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy ("Only for"), the next step, the "for you" marker, Giving and Reopening steps, Combine, Retiring, the KeyDate rules, the AI cost cap. Tested exhaustively.
+- **Domain core (`src/domain/`)**: pure TypeScript, no React and no AWS imports. It holds every rule that must be exactly right: privacy (Only for), the next step (`pinnedLineId`), the "for you" count, inferring a line's kind, taking back, Combine, Retiring, the AI cost cap. Tested exhaustively.
 - **Edges are thin.** React components and Amplify handlers translate between the outside world and the domain core, and contain no business rules.
-- **Glossary words everywhere.** Types, functions, files and tests use the words in `GLOSSARY.md` (`Step`, not `Task` or `Job`; `Project`, not `Topic`; `Idea` for something captured and `Note` for one entry in a Project's Notes; `Member`, not `User`; `KeyDate`, not `Date` or `Event`). Internal terms (Thing, Briefing, Suggestion, Fact) are fine in code but never on screen. A new concept gets a glossary entry first.
+- **Glossary words everywhere.** Types, functions, files and tests use the words in `GLOSSARY.md` (`Idea` for something captured, `Project`, `Note` for one entry in a Project's Notes, `Member` not `User`, and a line of kind `tick` or `date`: there is no `Step` or `KeyDate` type). Internal terms (Thing, Suggestion, Fact, Activity, Person) are fine in code but never on screen. A new concept gets a glossary entry first.
 - **Deep modules.** A small interface over a lot of behaviour. Don't split a module just to make files shorter.
 - **Server enforces privacy.** "Only for" is applied in the data access rules and the Lambda layer, never only by hiding things in the UI.
 

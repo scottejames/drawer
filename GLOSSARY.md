@@ -19,8 +19,16 @@ A group of people sharing Projects, Things and memory. Each is shown by its own 
 _Avoid_: Household, drawer (the Drawer is only the app), Space, team, group, family account
 
 **Member**:
-A person's membership of a Circle. The same person can be a Member of several Circles, with a different name in each.
+A person's membership of a Circle. The same person can be a Member of several Circles, with a different name in each. A name is unique within its Circle.
 _Avoid_: User (in product language), account
+
+**Person** *(internal)*:
+One human, with one id (`personId`) across all their Circles. Signing in finds the Person; each Circle they're in has a Member for them. Every stored reference to someone (who added it, Only for, to do) is a `personId`.
+_Avoid_: User, account, profile
+
+**Invite**:
+How someone joins a Circle, and the only way. Any Member can invite by email. The invite works once, and only for the email it was sent to; the person picks their name in the Circle as they join. Someone signed in with no Circle sees "Ask someone for an invite".
+_Avoid_: sign-up, registration, request to join
 
 **Only for**:
 Making a Project or Thing private: only the Members listed can see it and everything inside it ("Only for Sam and Jo"). Its creator is always included; **Just me** means only the creator. Someone who joins the Circle later can't see it unless they are added. Anything not marked this way is open to the whole Circle. (Ideas don't need it: they're visible only to their author until sorted.)
@@ -29,7 +37,7 @@ _Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 ## Work
 
 **Idea**:
-A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author until it's sorted (round 3, Scott's Q1); sorting it is when the author chooses who sees it. In code: `Idea`.
+A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project or adding it to one copies its words there, so sorting it is when the author chooses who sees them. In code: `Idea`.
 _Avoid_: Note (the plain word used briefly after UX review 1), Task, todo
 
 **Ideas**:
@@ -88,8 +96,16 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Delete**:
-Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost. On a project page, deleting a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**.
+Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost. On a project page, deleting a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Only its author can delete an Idea.
 _Avoid_: Dismiss (the old word)
+
+**Taking back** *(internal)*:
+Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo**, or **Bring back** for a dropped line. Taking back is itself an action, so it can be taken back. If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
+_Avoid_: revert, rollback
+
+**Activity** *(internal)*:
+The stored record of one action: who, when, and what it changed, as ids, states and dates, never words. It's never edited. Undo, "new", notes about actions and who did what all come from it. In code: `ACT#{id}`, where the id is the command's id.
+_Avoid_: event, log, audit trail
 
 ## The page (ADRs 0004 and 0005)
 
