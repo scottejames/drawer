@@ -196,7 +196,7 @@ function memberFrom(item: Item): Member {
 }
 
 function ideaFrom(item: Item): Idea {
-  // Ideas stored before Deletes kept their id have none.
+  // Only a deleted Idea has one.
   const deletedIn = optional(item, "deletedIn", idFrom<ActivityId>);
   const idea: Idea = {
     id: field(item, "id", idFrom<IdeaId>),

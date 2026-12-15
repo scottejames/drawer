@@ -6,14 +6,14 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 Server side of Undo from the Deleted row (Scott, 15 Dec). **The schema changed: the sandbox needs a redeploy.**
 - A Delete keeps its own activity id on the Idea (`deletedIn`), and the `ideas` read returns it (only to the Idea's author, as before).
 - Undo checks it with the state (ADR 0006 D2): a Delete is taken back only while the Idea is still deleted by that Delete. Taking it back removes the id.
-- Storage removes a field that's no longer set, and conditions on it being absent, instead of storing an empty value. Ideas stored before this have no `deletedIn` and still read; their Deletes are taken back on the state alone.
+- Storage removes a field that's no longer set, and conditions on it being absent, instead of storing an empty value. Every deleted Idea has the field; no Idea was stored before it.
 
 ## Slice 1: the Ideas tab (15 Dec 2026)
 The phone screen for Ideas, against the API from the backend PRs. Tested against an in-memory fake; not yet tried on the sandbox.
 - **Capture:** one sentence, kept exactly as typed, at the top of the list straight away, with the box ready for the next. Blank words send nothing; over 1,000 characters (counted as a person counts them) stays in the box with a plain message. The app checks with the core rules' own `checkIdeaWords`. There's no Undo of a capture.
 - **List:** your unsorted Ideas, newest first, only once loaded ("Loading your ideas…" until then). "Only you can see your ideas."
 - **Delete with Undo:** tap an Idea, then Delete; it goes at once, and "Deleted. Undo" shows for 6 seconds. Undo puts it back in its place.
-- **The Deleted row** (P16, ADR 0003 §6; Scott, 15 Dec): a folded "Deleted" row at the bottom of Ideas, closed by default, lists your deleted Ideas, each with Undo at any time, taken back through the normal command with a new id. A second Delete no longer loses the first one's way back. An Idea deleted before Deletes kept their id is listed without Undo.
+- **The Deleted row** (P16, ADR 0003 §6; Scott, 15 Dec): a folded "Deleted" row at the bottom of Ideas, closed by default, lists your deleted Ideas, each with Undo at any time, taken back through the normal command with a new id. A second Delete no longer loses the first one's way back. A Delete the server refused offers no Undo there, and saved words that weren't kept are listed under a "Not saved" heading.
 - **Saving:** every change goes through one save-watcher, one command at a time and in order, so an Undo never overtakes its Delete. If a save fails, the change stays on screen with "Not saved yet. Check your connection. Try again"; Try again resends the same command under the same id, so nothing is written twice. Nothing retries on its own. If the server refuses, the list is reloaded as the server has it, with a plain reason, and refused words go back in the box. New ids are UUIDv7s made on the phone.
 - **After review:**
   - **Try again more than 10 minutes later** gets "That waited too long to save, so it didn't. Try it again." (the server refuses ids that old), and the words go back in the box. The clock message is only for a fresh save the server says is off its clock. The app uses the core rules' own `withinClockWindow` to tell the two apart. Nothing is resent behind the person's back under a new id.

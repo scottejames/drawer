@@ -420,15 +420,6 @@ test("a second Delete doesn't lose the first one's way back: both are in the Del
   await vi.waitFor(() => expect(backend.stored().ideas.find((i) => i.text === "fence blew down")?.state).toBe("unsorted"));
 });
 
-test("an Idea deleted before Deletes kept their id is listed as deleted, without an Undo it can't do", async () => {
-  openIdeas([idea(1, "old one", "deleted")]);
-  await screen.findByText("No ideas yet.");
-
-  fireEvent.click(screen.getByRole("button", { name: "Deleted" }));
-
-  expect(deletedRow().getAllByRole("listitem").map((item) => item.textContent)).toEqual(["old one"]);
-});
-
 test("when several saves waited too long, every one's words come back, each with Add again", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { backend } = openIdeas();
@@ -442,6 +433,7 @@ test("when several saves waited too long, every one's words come back, each with
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
   await vi.waitFor(() => expect(screen.getByRole("list", { name: "Not saved" })).toBeDefined());
+  expect(screen.getByRole("heading", { name: "Not saved" })).toBeDefined();
   expect(ideaBox().value).toBe("repeat prescription");
   const notSaved = within(screen.getByRole("list", { name: "Not saved" }));
   expect(notSaved.getByRole("listitem").textContent).toBe("call the councilAdd again");
@@ -512,4 +504,25 @@ test("two taps on Add again before React re-renders add the words once", async (
   await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
   await new Promise((settle) => setTimeout(settle, 20));
   expect(sent.length - sentBefore).toBe(1);
+});
+
+test("a refused Delete leaves no Undo for it in the Deleted row, even while a save behind it is failing", async () => {
+  const deleteAnswered = gate();
+  openIdeas([ago(1)], {
+    act: async (command) => {
+      if (command.type !== "deleteIdea") return { outcome: "failed" };
+      await deleteAnswered.opened;
+      return { outcome: "refused", reason: "changedSince" };
+    },
+  });
+  await screen.findByRole("list", { name: "Your ideas" });
+  fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  add("call the council");
+
+  deleteAnswered.open();
+  await screen.findByText(/Not saved yet/);
+  fireEvent.click(screen.getByRole("button", { name: "Deleted" }));
+
+  expect(deletedRow().getAllByRole("listitem").map((item) => item.textContent)).toEqual(["fence blew down"]);
 });

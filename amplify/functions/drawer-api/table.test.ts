@@ -143,10 +143,10 @@ describe("reading the table", () => {
     expect(await repository.activity(home.id, [capture.id, commandId(99)])).toEqual([capturing.activity]);
   });
 
-  test("an Idea and a Delete's activity read back with the Delete's id; items stored before it existed read without one", async () => {
+  test("a deleted Idea and its Delete's activity read back with the Delete's id; an Idea that isn't deleted reads without one", async () => {
     const deletedIdea = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
     const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
-    const older = ideaBy(sam, 2, "deleted");
+    const older = ideaBy(sam, 2);
     const stored: Record<string, object> = {
       [`IDEA#${idea.id}`]: deletedIdea,
       [`IDEA#${older.id}`]: older,

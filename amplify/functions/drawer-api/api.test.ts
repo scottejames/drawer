@@ -108,6 +108,24 @@ describe("the act mutation", () => {
     expect(repository.stored(home.id).ideas).toEqual([idea]);
   });
 
+  test("Delete, Undo, Delete again: the first Delete can't be taken back again, and the second still stands", async () => {
+    const idea = ideaBy(sam, 1);
+    const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
+    const send = (command: object) => answer(request("act", "sub-sam", { command }), repository, now);
+    const first = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+    const second = { ...first, id: commandId(4) };
+
+    await send(first);
+    await send({ type: "takeBack", id: commandId(3), circleId: home.id, activityId: first.id });
+    await send(second);
+
+    expect(await send({ type: "takeBack", id: commandId(5), circleId: home.id, activityId: first.id })).toEqual({
+      outcome: "refused",
+      reason: "changedSince",
+    });
+    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted", deletedIn: second.id }]);
+  });
+
   test("a command sent as a JSON string is read too", async () => {
     const repository = fakeRepository(people, [homeWith()]);
     const command = JSON.stringify(capture(1, "Fix the gate"));

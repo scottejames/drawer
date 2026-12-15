@@ -115,7 +115,11 @@ export function IdeasTab({
           </form>
           {tooLong && <p role="alert">An idea can be up to 1,000 characters.</p>}
           {notSaved.length > 0 && (
-            <ul className="rows" aria-label="Not saved">
+            <>
+            <h2 id="not-saved" className="side-heading">
+              Not saved
+            </h2>
+            <ul className="rows" aria-labelledby="not-saved">
               {notSaved.map((entry) => (
                 <li key={entry.key} className="side-row">
                   <span>{entry.text}</span>
@@ -125,6 +129,7 @@ export function IdeasTab({
                 </li>
               ))}
             </ul>
+            </>
           )}
           <p className="hint">Only you can see your ideas.</p>
           {unsorted.length === 0 ? (
@@ -162,7 +167,7 @@ export function IdeasTab({
                   {deletedIdeas.map(({ id, text, deletedIn }) => (
                     <li key={id} className="side-row">
                       <span>{text}</span>
-                      {/* An Idea deleted before Deletes kept their id has nothing to take back. */}
+                      {/* Shown on screen before the server refused its Delete: nothing to take back. */}
                       {deletedIn && (
                         <button type="button" className="link" onClick={() => undo(id, deletedIn)}>
                           Undo
