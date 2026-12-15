@@ -11,10 +11,8 @@ export default defineConfig({
     {
       name: "phone",
       use: {
-        browserName: "chromium",
         channel: "chrome",
         viewport: { width: 390, height: 844 },
-        deviceScaleFactor: 2,
         isMobile: true,
         hasTouch: true,
       },
@@ -23,6 +21,7 @@ export default defineConfig({
   webServer: {
     command: `vite build && vite preview --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
-    reuseExistingServer: !process.env["CI"],
+    // Always a fresh build: a preview left running from older code must not pass for this one.
+    reuseExistingServer: false,
   },
 });

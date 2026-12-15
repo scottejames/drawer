@@ -6,10 +6,10 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 The real app (stage 2) starts. Plan: [slice-1-proposal.md](docs/rounds/slice-1-proposal.md).
 
 ### PR 1: scaffold and CI (15 Dec 2026)
-- A Vite + React 19 + strict TypeScript app at the repo root. It shows the three tab labels (Ideas, Projects, Ask) and does nothing else yet.
-- `src/domain/` is the home of the pure core; it has no rules yet.
+- A Vite + React 19 + strict TypeScript app at the repo root. It shows the three tabs (Ideas, Projects, Ask), opens on Projects, and moves between them by tap or arrow keys; the panels are empty.
+- `src/domain/` is the home of the pure core; it has no rules yet. Lint, a DOM-free typecheck and DOM-free tests keep it free of React, AWS, the Anthropic SDK and browser globals.
 - Checks, each an npm script and a CI step: oxlint, strict typecheck, unit tests with ≥90% coverage of `src/domain/`, a Playwright smoke test on a phone-sized Chrome, and an initial JS budget of 200 KB gzipped. `npm run check` runs them all.
-- The repo is now an ES module package. The spike and prototype tests run as before.
+- The repo is now an ES module package. The AI spike keeps its own dependencies in `spike/ai/`; it and the prototype tests run as before.
 
 ## Decisions after round 10: prototype frozen (15 Dec 2026)
 No prototype changes. These go into the real build. Details in [round-10.md](docs/rounds/round-10.md#scotts-answers-15-dec-2026).

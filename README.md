@@ -25,17 +25,9 @@ npm run dev        # the app at http://localhost:5173
 npm run check      # every check CI runs, in order
 ```
 
-The checks one at a time:
+Each check is also its own script in [package.json](package.json) (`lint`, `typecheck`, `test`, `e2e`, `bundle`); the limits they enforce are in [ENGINEERING §9](docs/ENGINEERING.md#9-pull-requests-and-ci).
 
-| Script | What it checks |
-|---|---|
-| `npm run lint` | oxlint |
-| `npm run typecheck` | strict TypeScript, for the app (`tsconfig.json`) and the config and scripts (`tsconfig.node.json`) |
-| `npm run test` | Vitest unit tests; fails if `src/domain/` is below 90% coverage |
-| `npm run e2e` | Playwright on a 390x844 phone in Chrome, against the production build |
-| `npm run bundle` | builds, then fails if the initial JS is over 200 KB gzipped |
-
-The AI spike and the prototype tests still run from the repo root: `npx tsx spike/ai/run.ts --dry-run`, `node --import tsx --test spike/ai/*.test.ts` and `node prototype/tests/undo.cjs`.
+The AI spike has its own dependencies (`npm install --prefix spike/ai`). It and the prototype tests run from the repo root: `npx tsx spike/ai/run.ts --dry-run`, `node --import tsx --test spike/ai/*.test.ts` and `node prototype/tests/undo.cjs`.
 
 ## Licence
 MIT. See [LICENSE](LICENSE).

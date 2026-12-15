@@ -8,6 +8,6 @@ test("the built app opens on the phone with its three tabs and no page errors", 
 
   const tabs = page.getByRole("tablist", { name: "Drawer" }).getByRole("tab");
   await expect(tabs).toHaveText(["Ideas", "Projects", "Ask"]);
-  await expect(page.getByRole("tab", { name: "Ideas", selected: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Projects", selected: true })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
