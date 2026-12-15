@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("the built app opens on the phone with its three tabs and no page errors", async ({ page }) => {
+test("the built app opens on the phone at the sign-in screen, with no page errors", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.goto("/");
 
-  const tabs = page.getByRole("tablist", { name: "Drawer" }).getByRole("tab");
-  await expect(tabs).toHaveText(["Ideas", "Projects", "Ask"]);
-  await expect(page.getByRole("tab", { name: "Projects", selected: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Family Drawer" })).toBeVisible();
+  await expect(page.getByLabel("Your email")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

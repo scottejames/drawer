@@ -19,7 +19,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `vite build && vite preview --port ${port} --strictPort`,
+    // The e2e build runs against the in-memory fake backend (src/main.tsx), so no test reaches AWS.
+    command: `vite build --mode e2e --outDir dist-e2e && vite preview --outDir dist-e2e --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
     // Always a fresh build: a preview left running from older code must not pass for this one.
     reuseExistingServer: false,

@@ -1,48 +1,55 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { Backend } from "./backend";
+import type { Circle } from "./domain";
+import { SignInScreen } from "./sign-in/SignInScreen";
 
-const tabs = ["Ideas", "Projects", "Ask"] as const;
-type Tab = (typeof tabs)[number];
+type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] };
 
-const panelId = "tab-panel";
-const tabId = (tab: Tab) => `tab-${tab}`;
-const arrowSteps: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+/**
+ * Slice 1 has only Ideas, so the app opens there with no tab bar (P3). The three tabs, opening on
+ * Projects (spec §5), come back when Projects arrive in slice 2.
+ */
+export function App({ backend }: { backend: Backend }) {
+  const [where, setWhere] = useState<Where>("checking");
 
-export function App() {
-  // SPEC §5: the app opens on Projects.
-  const [selected, setSelected] = useState<Tab>("Projects");
-  const tabButtons = useRef(new Map<Tab, HTMLButtonElement>());
+  const findCircles = useCallback(async () => {
+    setWhere("loading");
+    const answer = await backend.api.circles();
+    setWhere(answer.outcome === "found" ? { circles: answer.circles } : "failed");
+  }, [backend]);
 
-  function moveWithArrows(event: KeyboardEvent, from: Tab) {
-    const step = arrowSteps[event.key];
-    if (step === undefined) return;
-    const next = tabs[(tabs.indexOf(from) + step + tabs.length) % tabs.length] ?? from;
-    setSelected(next);
-    tabButtons.current.get(next)?.focus();
+  useEffect(() => {
+    void backend.signIn.isSignedIn().then((signedIn) => (signedIn ? findCircles() : setWhere("signedOut")));
+  }, [backend, findCircles]);
+
+  async function signOut() {
+    await backend.signIn.signOut();
+    setWhere("signedOut");
   }
 
+  if (where === "signedOut") return <SignInScreen signIn={backend.signIn} onSignedIn={findCircles} />;
+  // v1 has one Circle, Home (spec §9).
+  const circle = typeof where === "string" ? undefined : where.circles[0];
   return (
-    <>
-      <div role="tablist" aria-label="Drawer">
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            ref={(button) => {
-              if (button) tabButtons.current.set(tab, button);
-            }}
-            type="button"
-            role="tab"
-            id={tabId(tab)}
-            aria-selected={tab === selected}
-            aria-controls={panelId}
-            tabIndex={tab === selected ? 0 : -1}
-            onClick={() => setSelected(tab)}
-            onKeyDown={(event) => moveWithArrows(event, tab)}
-          >
-            {tab}
+    <main>
+      <header className="top">
+        <h1>Ideas</h1>
+        {where !== "checking" && (
+          <button type="button" className="link" onClick={signOut}>
+            Sign out
           </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={tabId(selected)} tabIndex={0} />
-    </>
+        )}
+      </header>
+      {(where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
+      {where === "failed" && (
+        <p role="alert">
+          Couldn't reach the Drawer. Check your connection.
+          <button type="button" className="link" onClick={findCircles}>
+            Try again
+          </button>
+        </p>
+      )}
+      {typeof where !== "string" && circle === undefined && <p>Ask someone for an invite.</p>}
+    </main>
   );
 }

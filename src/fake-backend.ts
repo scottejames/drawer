@@ -1,0 +1,89 @@
+// Test support only: an in-memory Backend for component tests and the end-to-end build (`vite build --mode e2e`).
+// Commands go through the real domain core, so the fake refuses exactly what drawer-api would.
+import type { Backend } from "./backend";
+import {
+  decide,
+  serverTime,
+  visibleIdeas,
+  type Activity,
+  type Circle,
+  type CircleId,
+  type CircleSnapshot,
+  type Idea,
+  type PersonId,
+} from "./domain";
+
+export const fakeCode = "12345678";
+export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home" };
+
+/** Sam is a Member of Home; Kit can sign in but has no Circle. Any other email is unknown. */
+const people: Record<string, PersonId> = {
+  "sam@example.com": "01900000-0000-7000-8000-000000000002" as PersonId,
+  "kit@example.com": "01900000-0000-7000-8000-000000000003" as PersonId,
+};
+
+export interface FakeBackend extends Backend {
+  /** The next `calls` API calls fail as a dropped connection would; the commands among them aren't written. */
+  failNext(calls: number): void;
+  /** What the server holds now. */
+  stored(): { ideas: readonly Idea[]; activity: readonly Activity[] };
+}
+
+export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[] } = {}): FakeBackend {
+  let signedIn = start.signedInAs === undefined ? undefined : people[start.signedInAs];
+  let codeSentTo: string | undefined;
+  let failures = 0;
+  const home: CircleSnapshot & { ideas: Idea[]; activity: Activity[] } = {
+    circle: fakeHome,
+    members: [{ circleId: fakeHome.id, personId: people["sam@example.com"] as PersonId, name: "Sam" }],
+    ideas: [...(start.ideas ?? [])],
+    activity: [],
+  };
+  const dropped = () => {
+    if (failures === 0) return false;
+    failures--;
+    return true;
+  };
+  const member = () => home.members.some((m) => m.personId === signedIn);
+
+  return {
+    failNext: (calls) => (failures = calls),
+    stored: () => structuredClone({ ideas: home.ideas, activity: home.activity }),
+    signIn: {
+      isSignedIn: async () => signedIn !== undefined,
+      sendCode: async (email) => {
+        if (people[email] === undefined) return "unknownEmail";
+        codeSentTo = email;
+        return "codeSent";
+      },
+      confirmCode: async (code) => {
+        if (code !== fakeCode || codeSentTo === undefined) return "wrongCode";
+        signedIn = people[codeSentTo];
+        return "signedIn";
+      },
+      signOut: async () => {
+        signedIn = undefined;
+      },
+    },
+    api: {
+      circles: async () => (dropped() ? { outcome: "failed" } : { outcome: "found", circles: member() ? [fakeHome] : [] }),
+      ideas: async (circleId) => {
+        if (dropped()) return { outcome: "failed" };
+        if (signedIn === undefined || circleId !== fakeHome.id) return { outcome: "refused", reason: "notFound" };
+        return structuredClone(visibleIdeas(signedIn, home));
+      },
+      act: async (command) => {
+        if (dropped()) return { outcome: "failed" };
+        if (signedIn === undefined) return { outcome: "refused", reason: "notFound" };
+        const decision = decide(command, signedIn, home, serverTime(Date.now()));
+        if (decision.outcome === "refused") return decision;
+        for (const change of decision.changes) {
+          if (change.kind === "createIdea") home.ideas.push(change.idea);
+          else home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? { ...idea, ...change.after } : idea));
+        }
+        if (decision.changes.length > 0) home.activity.push(decision.activity);
+        return { outcome: "accepted" };
+      },
+    },
+  };
+}

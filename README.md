@@ -42,6 +42,17 @@ A sandbox is for testing only; no real family data goes into one (see the deploy
 
 Everyone else joins by invite (slice 1 PR 5).
 
+## Try it locally
+The app reads the backend's settings from `amplify_outputs.json` in the repo root, which a sandbox deploy writes (git ignores it). With a sandbox deployed and seeded (the deploy plan, steps 5 to 7):
+
+```sh
+npm run dev -- --host   # also serves on your network, so a phone on the same Wi-Fi can open it
+```
+
+Open the "Network" address Vite prints, on your phone or laptop, and sign in with the email you seeded: a code arrives by email. Anyone signed in without a Circle sees "Ask someone for an invite". A build made without `amplify_outputs.json` (as in CI) only says it can't reach the Drawer.
+
+The end-to-end tests never touch AWS: Playwright builds the app with `--mode e2e`, which swaps in an in-memory fake (`src/fake-backend.ts`; sign in as `sam@example.com` or `kit@example.com` with the code `12345678`).
+
 ## Other code
 The AI spike has its own dependencies (`npm install --prefix spike/ai`). It and the prototype tests run from the repo root: `npx tsx spike/ai/run.ts --dry-run`, `node --import tsx --test spike/ai/*.test.ts` and `node prototype/tests/undo.cjs`.
 

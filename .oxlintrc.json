@@ -9,7 +9,7 @@
     "react/react-in-jsx-scope": "off",
     "no-empty": "error"
   },
-  "ignorePatterns": ["prototype/**", "spike/**", "dist/**", "coverage/**", ".sim-output/**"],
+  "ignorePatterns": ["prototype/**", "spike/**", "dist/**", "dist-e2e/**", "coverage/**", ".sim-output/**"],
   "overrides": [
     {
       "files": ["src/**"],
