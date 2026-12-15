@@ -15,3 +15,6 @@ await browser.close();
 ```
 
 State persists between runs only if you reuse a context with `storageState`. For a multi-step scenario, keep one script per scenario and screenshot after each action.
+
+## Reading a sign-in code (live tests on the hosted sandbox)
+Mail to the test mail domain lands in an S3 bucket through SES receiving and is deleted after 7 days. `tools/sign-in-code.sh <address> [wait-seconds]` prints the newest 8-digit code sent to that address in the last 10 minutes. It needs AWS credentials and `DRAWER_TEST_INBOX` set to the bucket name (the lead has it). Use test addresses only (`sam.test@…`, `jo.test@…`), never a real person's.
