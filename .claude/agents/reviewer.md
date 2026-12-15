@@ -25,6 +25,7 @@ Check in this order:
 
 ## Missed findings
 When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
+- 15 Dec 2026, PR #4 (core rules): a command reusing another Member's activity id gets `notFound`, but a missing id gets `invalid`, so the answer reveals the id exists. Check that *every* refusal reason (not just notFound) is the same whether the thing is missing or someone else's.
 - 15 Dec 2026, PR #5: Copilot found a resend race, a write that didn't re-check membership, a misleading answer after retries ran out, a timing difference on Undo, and one loader that read before checking membership.
 
 Say plainly if there's nothing serious. Don't pad with style nits; list at most five nits at the end.
