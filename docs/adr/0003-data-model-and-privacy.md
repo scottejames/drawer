@@ -1,13 +1,15 @@
 # 0003: Data model, privacy and history
 
 **Status:** **Accepted** by Scott, 14 Dec 2026 (all questions answered)
-**Date:** 2026-12-14 (revised the same day after critique)
+**Date:** 2026-12-14 (revised the same day after critique; superseded markers and fixes added 2026-12-15 after the ADR review, with Scott's decisions on Undo of capture, joining and invites)
 **Amended by:** [ADR 0004](0004-project-page-is-lines.md) (accepted 15 Dec): a Project page becomes a list of lines, replacing the Project/Step/Briefing/KeyDate shapes in §2. [ADR 0006](0006-reconcile-0003-with-lines.md) (accepted 15 Dec) says what that changes in the rest of this ADR: where a section is marked *superseded*, 0006 wins, and elsewhere a Step reads as a Tick, a KeyDate as a Date line and since-lines as "new".
 **Decides:** the shape of stored data, how "Only for" (private items) is enforced, and how every action can be taken back. Builds on [ADR 0001](0001-stack.md) and [ADR 0002](0002-amplify-gen2.md). Answers the R4 list in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md).
 
-Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md), using Scott's own words, restored after round 3 on 14 Dec 2026: Idea, Project, Step, Notes (one entry is a note), Info (code `Fact`), Date (code `KeyDate`), Later, Combine. Data-model prose uses the code names, so a piece of Info is a **Fact** here. The critique and earlier rounds use older words. "P" numbers are [principles](../PRINCIPLES.md). The critique is in [`reviews/adr-0003-critique.md`](../reviews/adr-0003-critique.md).
+Words in **bold** are from [`GLOSSARY.md`](../../GLOSSARY.md), using Scott's own words, restored after round 3 on 14 Dec 2026: Idea, Project, Step, Notes (one entry is a note), Info (code `Fact`), Date (code `KeyDate`), Later, Combine. Data-model prose uses the code names, so a piece of Info is a **Fact** here. The critique and earlier rounds use older words. "P" numbers are [principles](../PRINCIPLES.md). The critique is in [`reviews/adr-0003-critique.md`](../reviews/adr-0003-critique.md). *Since [ADR 0006 D9](0006-reconcile-0003-with-lines.md#d9-what-changes-in-0003), a Step is a Tick line and a Date is a line of kind `date`; there is no `Step` or `KeyDate` type.*
 
 ## Changes after critique
+*History: what the 14 Dec revision changed. Where it mentions Steps, `stepOrder` or since-lines, ADR 0006 supersedes it.*
+
 - **Taking back a Combine no longer reveals anything.** Combine stores the joint audience on both Projects, and taking it back never widens it (reviewer 1). Now an intersection of `sharedWith` lists (§3.7); the creator conflict is question 4.
 - **No GSI.** "Open work" needed a timer for returning Ideas put off with Later, which §3.4 says doesn't exist. Reads are partition queries filtered in the Lambda (slop-hunter 1, reviewer 10).
 - **Ids are UUIDv7 and keys use the id, not a timestamp.** Retries are safe on the id alone, and since-lines read with an overlap window so clock skew can't lose a line (reviewer 5, slop-hunter's possible bug). Added to the one-way doors.
@@ -29,20 +31,20 @@ Questions 1 to 3 and 15 are below; questions 5 to 14 and the two rules after the
 ## Context
 - Slice 1 is the pattern every agent copies (ENGINEERING §10), so the data shape has to be right before it starts.
 - Privacy is per record and inherited from a parent. Amplify's owner and group rules can't express "only Sam, Theo and Ellie, for this Project and everything inside it" (ADR 0002).
-- Rounds 1 and 2 showed which relationships people need: order and Blocked by between Steps, Dates for one person, missed or cancelled Dates, Later that comes back, a quiet "not today", and taking back anything (P16).
+- Rounds 1 and 2 showed which relationships people need: order and Blocked by between Steps, Dates for one person, missed or cancelled Dates, Later that comes back, a quiet "not today", and taking back anything (P16). *(History: ADR 0006 later dropped Blocked by between Ticks and the status on Dates.)*
 - Once real family data exists, some choices can't be changed without losing information. §8 lists them.
 
 ## Decision in brief
 1. **All data access goes through one API Lambda.** It loads records and passes them through a pure domain filter (`src/domain/visibility.ts`) before anything leaves the server. Clients never read DynamoDB or S3 directly.
 2. **One DynamoDB table, defined with CDK**, keyed by Circle. No `a.model()` tables.
-3. **Privacy is an allow-list, stored only on Projects and Things** as `sharedWith?: PersonId[]`. Absent means open to the whole Circle; present means Only for those people. Everything inside them inherits it at read time. **An Idea is visible only to its author until it's sorted** (round 3, Scott's Q1), so it needs no `sharedWith`.
-4. **An append-only activity record** stores each action with a before-image. Undo, Reopening, since-lines, the system lines in Notes and "who did what" all come from it. Nothing is hard-deleted except when a whole Circle is deleted.
+3. **Privacy is an allow-list, stored only on Projects and Things** as `sharedWith?: PersonId[]`. Absent means open to the whole Circle; present means Only for those people. Everything inside them inherits it at read time. **An Idea record is visible only to its author, in every state** (round 3, Scott's Q1), so it needs no `sharedWith`. Making it into a Project or adding it to one copies its words there, where the Project's audience sees them.
+4. **An append-only activity record** stores each action with a before-image. Undo, Reopening, "new" marks ([ADR 0006 D8](0006-reconcile-0003-with-lines.md#d8-new-since-you-looked-replaces-since-lines-replaces-0003-5); first written as since-lines), the system lines in Notes and "who did what" all come from it. Nothing is hard-deleted except when a whole Circle is deleted.
 5. *Superseded by ADR 0006 D5 and D8: the Briefing is gone, the next step is stored (`pinnedLineId`) and since-lines are replaced by "new".* **Derived, not stored:** the Briefing (internal: the Facts shown with a Step, rendered from Fact references, so a corrected Fact fixes every Step that shows it, P17), the next step, the "for you" marker, since-lines, "happened" on Dates, and whether an Idea put off with Later is back.
 6. **A Fact keeps its earlier values**, each marked *wrong* or *changed*. Wrong values and declined Suggestions are never suggested again (P17).
 7. **Dates and times are wall-clock** (`YYYY-MM-DD`, optional `HH:mm`) in the Circle's time zone, not UTC instants.
 8. **People have one global id; a Circle is a sealed partition.** Every stored reference to a person uses `personId`. Membership is checked before any read or command, and nothing points across Circles. v1 builds one Circle (Home), but the shape allows several per person.
 
-**When each field is needed:** **S1** is slice 1 (sign in, Circle and Members, capture an Idea (visible only to its author), the Ideas list, Delete and take it back; it includes privacy and undo because agents copy those patterns). **St2** is the rest of the walking skeleton (Projects, Steps, Notes, Dates, since-lines). **St3** AI layer, **St4** Memory (Things and Facts), **St5** desktop depth (reordering Steps, links, Tags, Combine).
+**When each field is needed:** **S1** is slice 1 (sign in, Circle and Members, capture an Idea (visible only to its author), the Ideas list, Delete and take it back; it includes privacy and undo because agents copy those patterns). **St2** is the rest of the walking skeleton (Projects with pages of lines, Notes, "new"; ADR 0006). **St3** AI layer, **St4** Memory (Things and Facts), **St5** desktop depth (reordering lines, links, Tags, Combine). *Slice 1 offers no Undo of capturing an Idea; Delete of an Idea has Undo (Scott, 15 Dec; [ADR 0006 D4](0006-reconcile-0003-with-lines.md#d4-one-way-to-remove-each-kind-of-record-tidies-0003-1-and-0004)).*
 
 ---
 
@@ -52,9 +54,9 @@ Questions 1 to 3 and 15 are below; questions 5 to 14 and the two rules after the
 | `id` | UUIDv7, made by the client (ENGINEERING §5). Sorts by time, allows optimistic updates and safe retries, and is the key (§7). | S1 |
 | `circleId` | Part of the key. Every read is scoped to one Circle. | S1 |
 | `createdBy`, `createdAt` | Shown on every note and Fact ("who added each fact", round 1), and needed for the creator invariant (§4.1). `createdBy` is a `personId`, like every stored reference to a person (`sharedWith`, `for`, `by`, `to`). `createdAt` is server time. | S1 |
-| `removedAt?` | Soft removal, so it can be taken back (P16). Every read filters on it. | S1 |
+| `removedAt?` | Soft removal, so it can be taken back (P16). Taking back any create sets it, Ideas included. Every read filters on it. | S1 |
 
-- *Removal: see ADR 0006 D4 (Ideas use `state`, a Delete of a line is `dropped`, everything else `removedAt`).*
+- *Removal: see ADR 0006 D4. A Delete of an Idea uses its `state`, a Delete of a line is `dropped`, and everything else, including taking back any create, uses `removedAt`.*
 - **Rule: don't store a value the activity record already holds unless a read path measurably needs it.** That's why there's no `updatedAt`, `updatedBy`, `version`, `doneBy`, `givenBy`, `decidedBy`, `removedBy`, `retiredBy` or `lastActivityAt`. Keep only the state flags that filters need. If a screen is measurably slow without one, add it back with that reason.
 - Enumerated values are plain strings checked in the domain core, not GraphQL enums (ENGINEERING §5).
 - **Arrays change one element at a time.** Commands add, remove or move a single element (DynamoDB `list_append`, `ADD`/`DELETE` on sets, or a conditional index update). No command writes back a whole array, because the client only sees the filtered view and would wipe entries it can't see.
@@ -76,12 +78,12 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | Field | Why | When |
 |---|---|---|
 | `personId` | Who. Part of the key. | S1 |
-| `name` | This Circle's display name for them ("Jo, Sun"). A person can be "Dad" in Home and "Sam" in a club's Circle. | S1 |
+| `name` | This Circle's display name for them ("Jo"). A person can be "Dad" in Home and "Sam" in a club's Circle. Unique within the Circle, checked when someone joins or renames ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)). | S1 |
 | `seenUpTo` | *Superseded by ADR 0006 D8: `seen: { [projectId]: serverTime }`.* Server time the Member has seen this Circle's activity up to. Since-lines start here (§5). | St2 |
-| `leftAt?` | A Member who leaves this Circle can't read it. Their name then shows as "a former Member" (question 2). | St2 |
+| `leftAt?` | A Member who leaves this Circle can't read it. Their name then shows as "a former Member" (question 2). The membership check reads it from slice 1 (§4.3). | S1 (read), St2 (set) |
 
 - Email lives only in Cognito and the pending invite.
-- **Invite** (S1): `tokenHash`, `email`, `expiresAt`, `createdBy`, under its own key with a DynamoDB TTL. *Not yet in the glossary.*
+- **Invite** (S1): `circleId`, `tokenHash`, `email`, `expiresAt`, `createdBy`, under `INVITE#{tokenHash}` with a DynamoDB TTL. Who can invite, and how joining works: §4.3, "Joining a Circle".
 
 ### Idea (S1)
 | Field | Why | When |
@@ -90,10 +92,13 @@ A Member is **a person's membership of one Circle**. It's a separate item from s
 | `state` | `unsorted` \| `later` \| `deleted` \| `promoted` \| `added`. | S1 (`unsorted`, `deleted`), St2 (others) |
 | `laterUntil?` | Local date it returns (§3.4). | St2 |
 
-- **Visible only to `createdBy` until sorted** (round 3, Scott's Q1). This closes round 3's leak, where Jo's present for Sam showed in his list before she could make it private, and takes the privacy row off capture. Present ideas (round 1, the biggest trust breaker) get Only for when they're sorted into a Project.
+- **Visible only to `createdBy`, in every state** (round 3, Scott's Q1), including Later and deleted. Making it into a Project or adding it to one copies its words there, where the Project's audience sees them. This closes round 3's leak, where Jo's present for Sam showed in his list before she could make it private, and takes the privacy row off capture. Present ideas (round 1, the biggest trust breaker) get Only for when they're sorted into a Project.
+- **The Ideas list is newest first**, by `id` (a UUIDv7), as in the prototype.
 - Where an Idea went when it was made into a Project (`promoted`) or added to one (`added`) is in the activity record, not on the Idea. Dropped from the prototype: "captured by voice".
 
 ### Project (St2)
+*Partly superseded by ADR 0006 D5 and D9: `stepOrder` goes (lines have a sortable `position`), `pinnedLineId?` is added, and the next step is the pinned line, never derived. "Falls quiet" means no open Ticks, no future Dates and no open Waiting on.*
+
 | Field | Why | When |
 |---|---|---|
 | `title` | | St2 |
@@ -140,7 +145,7 @@ The Facts shown with a Step. It has no heading on screen.
 |---|---|---|
 | `projectId`, `text?` | | St2 |
 | `photoKey?` | S3 key. One photo per entry. | St2 |
-| `stepId?` | For "What happened?" and handover notes, so the AI and the Briefing know which Step it's about. | St2 |
+| `stepId?` | *Now `lineId?` (ADR 0006 D9).* For "What happened?" and handover notes, so the AI knows which line it's about. | St2 |
 
 - **System lines** ("Done: Call Smiths Garage · Undo") are rendered from the activity record and placed among Notes by time. They aren't stored as notes.
 - Notes are shown newest first. A note can't be edited. They can be removed, and the removal taken back.
@@ -180,6 +185,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 | `earlier: { value, reason: 'wrong' \| 'changed', activityId }[]` | Corrections keep history (P17). Who and when come from the activity. | St3 |
 
 ### Suggestion (St3)
+*ADR 0006 D9: `target` is a Project, Thing or line; the rest is redesigned in St3.*
+
 | Field | Why | When |
 |---|---|---|
 | `target` | A Project, Thing or Step id. | St3 |
@@ -189,7 +196,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 | `sourceProjectId?` | The Project whose content produced it. Carried to the Fact on accept, so a Suggestion on an open Thing can't leak a private Project (§4.1). | St3 |
 | `state` | `open` \| `accepted` \| `declined`. Shown as "not checked yet" while `open`; **Looks right** accepts it. What it became is in the accept's activity record. | St3 |
 
-- **Links:** Blocked by and Related live on Project and Step as above. No link records until a third link type proves needed (LATER.md).
+- **Links:** Blocked by and Related live on Project as above (Blocked by between Ticks is parked, ADR 0006 Q6). No link records until a third link type proves needed (LATER.md).
 
 ---
 
@@ -211,6 +218,8 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - You can't make a Date for someone who can't see the Project.
 
 ### 3.3 One Step for several people (four dentist check-ups)
+*Read with ADR 0006 D9: a Step is a Tick, `for` is `todo`, and each Date is a Date line. The rule stands: one Tick is one action by one person.*
+
 - **A Step is one action by one person.** "Call Oakfield Dental to book Izzy's and Theo's check-ups" is one call, so one Step. What it produces is per person: one Date each.
 - If each person really does their own action, those are separate Steps; the AI may suggest splitting (St3).
 - *Trade-off:* a Step can't be "for you" for two people at once. Round 2 gave no case that needed it.
@@ -222,14 +231,18 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 
 ### 3.5 "Back tomorrow" on a Step (after Not yet)
 - **Not yet** always saves what was written under "What happened?" as a note. **Back tomorrow** (for no answer) then sets the Step aside for that Member.
-- Stored per Member at `ASIDE#{personId}#{stepId}` with `until` (tomorrow, local) and a TTL.
+- Stored per Member at `ASIDE#{personId}#{lineId}` (ADR 0006 D9) with `until` (tomorrow, local) and a TTL.
 - **The set-aside itself is not in the activity record, not counted, never shown to anyone else** (spec §5). Until tomorrow the Step doesn't give that Member the "for you" marker. Toast undo deletes the record.
 
 ### 3.6 Reopening a Step
+*Superseded by ADR 0006 D8 and D9: reopening is unticking, with Undo on the line itself (no "Done: …" system line), and "new" replaces since-lines. What was written at Done is still kept.*
+
 - A domain action of its own (`step.reopened`) that sets `status = open`, available at any time from the system line "Done: … · Undo".
 - What was written at Done (a note, Dates) is kept (P17). Since-lines about that Done disappear (§5).
 
 ### 3.7 Combine, and taking it back
+*Partly superseded by ADR 0006 D1 and D9: lines are ordered by page (the target first), then by position, and a line moves only within its own page; to-dos follow D1; the rules about Step order and Step blocks go with `stepOrder` and Blocked by between Ticks. The intersection rule, chains and "taking it back never widens" stand.*
+
 - Combining A into B sets `A.state = combined` and `A.combinedInto = B`, and **writes the intersection of both audiences to `sharedWith` on both Projects** in the same transaction (§4.5). Open counts as everyone, so combining an open Project into a private one makes both private to the same people.
 - **Nothing else moves.** A's Steps, Notes, Dates and Facts keep `projectId = A`. The domain core finds the *effective Project* by following `combinedInto` to the end, and B's view is the union.
 - **Taking it back** clears `combinedInto` and sets `A.state = open`. `sharedWith` on both stays as the intersection.
@@ -257,12 +270,12 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 ## 4. Privacy ("Only for")
 
 ### 4.1 The rule
-- `sharedWith` lives on **Project and Thing** only. An Idea is visible only to its author until sorted. **No child stores its own audience**, so a child can't be left behind when the audience changes.
+- `sharedWith` lives on **Project and Thing** only. An Idea is visible only to its author, in every state. **No child stores its own audience**, so a child can't be left behind when the audience changes.
 - **It's an allow-list.** Absent means open: everyone in the Circle, including people who join later. Present means Only for the people listed. Nobody is ever added automatically, so a Member who joins later sees nothing private until someone adds them.
 - **What a Member can see:**
-  - An Idea: only its author, until it's sorted.
+  - An Idea: only its author, in every state (sorted, Later or deleted). Its words reach others only as a copy, when it's made into a Project or added to one.
   - A Project or Thing: if it's open, or they're in its `sharedWith`.
-  - Steps, Notes, Dates, Project Facts and Suggestions on a Project: if they can see the Project.
+  - Lines, Notes and Suggestions on a Project (ADR 0006 D9): if they can see the Project.
   - A Fact on a Thing, or a Suggestion on a Thing: if they can see the Thing **and** its `sourceProjectId` (if any).
   - A link: if they can see both ends. Otherwise it's absent, not "blocked by something you can't see".
   - An activity line: if they can see **every** record it names, *now*, not when it happened.
@@ -278,12 +291,12 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - "Who can see this?" offers **Just me**, **Everyone**, or chosen people. *Just me* is `sharedWith = [creator]`; tapping it clears the others. Tapping a person starts a list of you plus them.
   - It's asked when an Idea is made into a Project and is in the Project's own panel. A new Project starts on **Everyone**.
   - **Add to [Project]** on an Idea says who will see it when that's more than the author ("Add to Christmas · Sam, Theo and Ellie will see it").
-  - Ideas stay private to their author until sorted; there is no shared Ideas list.
+  - Ideas stay private to their author in every state; there is no shared Ideas list.
 
 ### 4.2 Options for enforcing it server-side
 | | **A. One API Lambda with a pure domain filter** | B. Per-record reader lists (`allow.ownersDefinedIn('readers')`) | C. Per-Member copies, or field-level rules |
 |---|---|---|---|
-| One rule, one place | **Yes.** The same function serves views, Ask, AI context and since-lines. | No. Ask, AI and since-lines run in Lambdas anyway, so the rule is in two places. | No. |
+| One rule, one place | **Yes.** The same function serves views, Ask, AI context and "new" (first written as since-lines). | No. Ask, AI and "new" run in Lambdas anyway, so the rule is in two places. | No. |
 | Inheritance | Computed on read, can't drift. | Fanned out to every child on each change. A missed child is a leak. | Same, times Members. |
 | New Member joins | Nothing to rewrite: they see open items only. | Rewrite `readers` on every record. | Copy everything. |
 | Tamper risk | No direct table access. | An owner can edit the owner field by default. | Field rules don't fit per-record privacy. |
@@ -296,13 +309,20 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - **Auth:** Cognito user-pool auth only. Sign-in is Cognito's native passwordless email one-time code, sent through SES (set up for sending first; P18). No API key, no IAM and no identity-pool access to the API, table or bucket.
 - **Schema:** only `a.customType` views, custom `a.query` operations and one `act` mutation, all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
 - **Table:** defined with CDK **in the function's stack** (`Stack.of(backend.drawerApi.resources.lambda)`), which avoids a circular dependency between the data and function stacks.
-- **Identity:** the Lambda reads `identity.sub` and looks up `COGNITO#{sub}` for the `personId`. Every query and command names its Circle; the Lambda **first checks that the person has a Member item in that Circle** and, if not, returns the same "not found" as a missing item. Then it loads the Circle's Members. No Cognito groups.
-- **Reads:** `projects`, `ideas`, `project`, `thing`, `since` and `ask`. Each returns a view already filtered and shaped for its screen.
+- **Identity:** the Lambda reads `identity.sub` and looks up `COGNITO#{sub}` for the `personId`. Every query and command names its Circle; the Lambda **first checks that the person is a Member of that Circle: a Member item exists and has no `leftAt`**. If not, it returns the same "not found" as a missing item. Then it loads the Circle's Members. No Cognito groups.
+- **Joining a Circle** (Scott, 15 Dec):
+  - **No self-sign-up.** A one-off seed, run by Scott, creates the Home Circle and his own Person and Member. Everyone else joins only by Invite.
+  - A signed-in person with no membership sees "Ask someone for an invite", and nothing else.
+  - **Any Member can invite.** An invite carries its `circleId` and works only for the email it was sent to (the signed-in email must match).
+  - **An invite is single-use:** joining deletes it, in the same transaction that creates the Member.
+  - The joiner picks their name, which must be unique in the Circle ([ADR 0006 D10](0006-reconcile-0003-with-lines.md#d10-gaps-in-adr-0005)).
+  - On first join, the Person and its `COGNITO#{sub}` lookup are created, with the `MEMBER#` and `PERSON#` items (§7).
+- **Reads:** `projects`, `ideas`, `project`, `thing` and `ask`. Each returns a view already filtered and shaped for its screen. *(The `since` read went with since-lines, ADR 0006 D8.)*
 - **Ask:** AppSync times out at about 30 s. Plain search (St2) fits easily. If AI Ask (St3) doesn't, `ask` starts a job and the client fetches the answer with a second query when it's ready (no subscriptions). Decide in St3 from measurements.
 - **Writes:**
   - `act` takes one domain command (`{ id, type, … }`), validated at the boundary. The domain core decides whether it's allowed and returns the changes plus the activity record.
   - The handler writes it all in one `TransactWriteItems`. Each change carries a **DynamoDB condition that the fields it changes still equal `before`**, so two Members editing at once can't overwrite each other. This replaces `version`.
-  - Retries: if `ACT#{id}` already exists, the handler returns its result. The command id is the activity id (§6).
+  - **Order of checks:** (1) the membership check; (2) if `ACT#{id}` already exists: the same caller gets the same result (a safe retry), anyone else gets "not found"; (3) the clock check (a command id more than 10 minutes from server time is refused, ADR 0006 D8); (4) the domain core decides. Creates are written with `attribute_not_exists(PK)`. The command id is the activity id (§6).
   - *Trade-off:* one JSON command mutation loses per-operation GraphQL typing; the client shares the TypeScript command types from `src/domain/` instead (question 13).
 - **Photos:**
   - Upload is a **pre-signed POST** to `c/{circleId}/incoming/{id}` with a size limit (for example 10 MB) and image content types only.
@@ -315,13 +335,13 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 ### 4.4 Inheritance
 - **Idea → Project:** the Idea was visible only to its author, so sorting it is when the author chooses who sees it: open, or Only for chosen Members.
 - **Idea added to an existing Project:** its text joins the Project and is seen by the Project's audience. Only the author can do this, and choosing the Project is the choice of who sees it, so there's no audience check beyond being able to see the Project. *This replaces the 14 Dec rule (narrower audience taken on, partial overlap warned), which assumed an Idea could already be open or Only for; round 3's Q1 made Ideas private to their author.*
-- **Project → Steps, Notes, Dates, Project Facts, Suggestions:** always inherited, never stored.
+- **Project → lines, Notes, Suggestions** (ADR 0006 D9)**:** always inherited, never stored.
 - **Project → Thing:** a Thing first made inside a private Project starts with its `sharedWith`, then is independent, because the same garage serves many Projects.
 - **Project → Fact or Suggestion on a Thing:** visible only to those who can see both the Thing and its `sourceProjectId` Project. If the Project's audience later widens, it appears to them. Correcting a Fact never changes its `sourceProjectId`, so a correction can't widen it.
   - *Trade-off:* a useful Fact (a corrected phone number added in Izzy's 21st) can't be seen by Izzy. Those who can see it get a note: "Only for Sam, Jo and Theo, because it came from Izzy's 21st" (question 10).
 
 ### 4.5 Give, Combine and changing who it's for
-*Partly superseded by ADR 0006 D1: taking someone off a page clears their to-dos and asks, with a warning and a note, instead of being refused.*
+*Superseded by [ADR 0006 D1](0006-reconcile-0003-with-lines.md#d1-taking-someone-off-a-page-clears-their-to-dos-and-asks-reverses-0003-45) and D10 (Q3): there is no Give or "Add Jo to it?"; "@Jo" when Jo can't see the page only says so in the label; taking someone off a page clears their to-dos and asks, with a warning and a note, instead of being refused. Still in force: Combine stores the intersection, warns before narrowing and refuses to drop a creator; taking back a Combine never widens.*
 
 - **Give, Take and Date `for`:** the server refuses them if the target Member can't see the Project. Instead the UI asks "Jo can't see this. Add Jo to it?"; yes adds Jo to `sharedWith` (its own recorded command, a deliberate widening), then gives. Both actions are recorded (accepted by Scott, 14 Dec).
 - **Removing someone from `sharedWith` who holds a Step (`for`) or is in a Date's `for`** is refused: "Sam has a Step in this. Give it to someone else first." No silent un-give.
@@ -359,15 +379,15 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 
 **Recommendation: state records plus an activity record.**
 - **Activity record** `ACT#{id}` (the command id), never edited after it's written:
-  - `by`, `at` (server time), `verb` (`idea.deleted`, `step.done`, `step.given`, `project.combined`, `fact.corrected`, `suggestion.accepted`, …);
-  - the ids it names, and `to?` (Give);
+  - `by`, `at` (server time), `verb` (for example `idea.deleted`; the list lives in the domain core, ADR 0006 D9, and the Step verbs are gone);
+  - the ids it names (`to?` for Give went with Give, ADR 0006 D1);
   - `before` and `after`, holding only the fields the action changed, as **ids, states and dates, never text**. Text lives in the content record (the note, the Idea, a Fact's `earlier`), so if someone's words ever have to go, they're removed in one place and history stays intact (question 2);
   - `undoes?`. There's no `undoneBy`: that would edit an old record, and `undoes` already links them.
-- **Removal is always soft.** Any Member can remove (Delete) someone else's Idea or note; it's recorded and can be taken back (question 8). Hard deletion only when a whole Circle is deleted. No erasure machinery is built: GDPR-scale concerns are deferred (question 2, [`LATER.md`](../LATER.md)).
+- **Removal is always soft.** Any Member can remove a note or line they can see. An Idea can be removed only by its author (§4.1). Every removal is recorded and can be taken back (question 8). Hard deletion only when a whole Circle is deleted. No erasure machinery is built: GDPR-scale concerns are deferred (question 2, [`LATER.md`](../LATER.md)).
 - **Taking back** is a new command that applies `before`, with a DynamoDB condition that the record's current fields still equal `after`. If not, the Member sees "Jo has changed this since" and nothing is overwritten. Taking back is recorded, so it can itself be taken back.
-- **Taking back a create** (for example, making an Idea into a Project) soft-removes what was created. Its children stay attached and are hidden with it; taking that back restores them all.
-- **Where you take things back:** where the thing lives, never a history screen (spec §4): the Done system line, the "Deleted" and "Later" rows in Ideas, a Fact's earlier values, the Suggestion ("Looks right · Undo"), the combined Project's line ("Combined into Christmas · Separate again").
-- **Not recorded:** "back tomorrow" set-asides and `seenUpTo` moves.
+- **Taking back a create** (for example, making an Idea into a Project) sets `removedAt` on what was created, Ideas included (ADR 0006 D4). Its children stay attached and are hidden with it; taking that back restores them all. *Slice 1 offers no Undo of capturing an Idea (Scott, 15 Dec).*
+- **Where you take things back:** where the thing lives, never a history screen (spec §4): Undo on a ticked line (ADR 0006 D8; first written as the Done system line), the "Deleted" and "Later" rows in Ideas, a Fact's earlier values, the Suggestion ("Looks right · Undo"), the combined Project's line ("Combined into Christmas · Separate again").
+- **Not recorded:** "back tomorrow" set-asides and updates to a Member's `seen` times (ADR 0006 D8).
 - **Volume:** about 10k activity records a year for a busy family, well under 10 MB. Kept forever.
 
 ---
@@ -381,7 +401,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - **Alternative:** per-model tables with `disableOperations` and `allow.resource(drawerApi)`. Moving later is a migration over tens of MB: two-way, with a toll, made safe by point-in-time recovery.
 
 ### Keys
-*ADR 0006 D9: Project children are `PROJECT#{pid}#LINE#{id}`; there are no STEP, DATE or Project FACT keys.*
+*Updated for ADR 0006 D9: Project children are `PROJECT#{pid}#LINE#{id}`; there are no STEP, DATE or Project FACT keys.*
 
 `PK = C#{circleId}`. The prefix is neutral on purpose: renaming key prefixes later means rewriting data. Every SK ends in the record's own UUIDv7 id, so items can be found by id and sort by time without a server clock in the key.
 
@@ -391,10 +411,10 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 | `MEMBER#{personId}` | Member (this person's membership of this Circle) |
 | `IDEA#{id}` | Idea |
 | `PROJECT#{projectId}` | Project header |
-| `PROJECT#{projectId}#STEP#{id}`, `#NOTE#{id}`, `#DATE#{id}`, `#FACT#{id}`, `#SUGG#{id}` | Children of a Project |
+| `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | Children of a Project |
 | `THING#{tid}`, `THING#{tid}#FACT#{id}`, `THING#{tid}#SUGG#{id}` | Thing and its children |
 | `ACT#{id}` | Activity |
-| `ASIDE#{personId}#{stepId}` | Back tomorrow (TTL) |
+| `ASIDE#{personId}#{lineId}` | Back tomorrow (TTL) |
 | `AISPEND#{yyyy-mm}` | AI cost counter, atomic `ADD` (St3) |
 
 Lookups under their own partition keys:
@@ -411,9 +431,10 @@ Lookups under their own partition keys:
 | Ideas tab | `begins_with IDEA#`, keeping only this Member's own |
 | Project page | `begins_with PROJECT#{projectId}` (+ combined-in Projects) + the activity naming it, for system lines |
 | Thing page | `begins_with THING#{tid}` + Project headers using it |
-| Since-lines | `ACT#` from `seenUpTo` minus the window |
 | Ask (St2 plain search) | Facts + Notes for the Circle, filtered and searched in the Lambda |
-| Gathered views (the Projects list and its "for you" marker, since-lines across Circles; after the family trial) | `PERSON#{personId}` for the list, then one query per Circle (about 3), each through the membership check and visibility filter. No index. |
+| Gathered views (the Projects list and its "for you" marker across Circles; after the family trial) | `PERSON#{personId}` for the list, then one query per Circle (about 3), each through the membership check and visibility filter. No index. |
+
+*The since-lines row was removed (ADR 0006 D8): "new" is worked out from the activity the Project page already reads.*
 
 Reading activity for the Project page and the growing Notes for the Projects tab are the first candidates for an index if they get slow.
 
@@ -425,7 +446,7 @@ On-demand capacity; point-in-time recovery **on**; deletion protection **on**; T
 ## 8. One-way and two-way doors
 
 ### One-way: hard or impossible to change once real family data exists
-1. **Recording history from day one.** Actions not recorded with before-images can never be taken back or become since-lines. *This is why slice 1 includes the activity record.*
+1. **Recording history from day one.** Actions not recorded with before-images can never be taken back or shown as "new". *This is why slice 1 includes the activity record.*
 2. **The activity record's shape.** `before`/`after` hold ids, states and dates; text lives in the content record. *Decided by Scott, 14 Dec (question 2).*
 3. **Privacy is an allow-list (`sharedWith`).** A Member who joins later sees only open records. Changing it later would silently change who sees existing family data. *Decided by Scott, 14 Dec (question 1).*
 4. **Ids and keys (proposal):** UUIDv7 ids made by the client, every key ending in the id, no timestamps in keys. Rewriting every key later is a full migration.
@@ -442,19 +463,19 @@ On-demand capacity; point-in-time recovery **on**; deletion protection **on**; T
 - Single table vs per-model tables; adding a GSI (online, with a backfill).
 - Option A vs B for enforcement.
 - One `act` mutation vs typed mutations.
-- `stepOrder` array vs per-Step rank strings.
+- Position keys on lines (ADR 0006 D9; first written as a `stepOrder` array).
 - Tags as strings vs a Tag entity; links as arrays vs link records.
 - Fields dropped by the §1 rule (each can be backfilled from the activity record).
-- Encryption key choice; Later choices, since-line grouping, the settling delay.
+- Encryption key choice; Later choices.
 - **One Circle per person in v1.** Two-way, given doors 9 to 12: adding a Circle is a new `PERSON#`/`MEMBER#` pair, and gathered views are extra queries, not a data change.
 
 ---
 
 ## 9. Consequences
-- **Glossary updates before code** (ENGINEERING §1; **Only for** is already in): **Blocked by** between Steps in one Project; **Invite**; **The one to use**; **Activity** (internal) and **Since-line**; **Taking back** as the internal word for undo-later (on screen it's always **Undo**, after UX review 1). *Done 14 Dec:* the plain-words rename, then back to Scott's own words after round 3 (Idea, Project, Step, Notes/`Note`, Info/`Fact`, Date/`KeyDate`, Not yet, Later, Delete, Combine).
-- **ENGINEERING §5 changes:** replace "every model declares its own `.authorization`" and "set `authMode` on owner/group calls" with: "no `a.model()` tables; all data access through `drawer-api`; user-pool auth only; every custom operation is `allow.authenticated()` and the handler applies the domain visibility filter; commands change arrays one element at a time." Keep the save-watcher and `{ data: null, errors }` rules.
-- **The domain core gains:** `visibility`, `nextStep`, `forYou`, `sinceLines`, `combine`, `takeBack`, `give`, `oneToUse` and `retire`, all pure and ≥90% covered.
-- **Slice 1 proves the whole pattern on the smallest surface:** Lambda, command, activity, take back and privacy filter, with Circle, Member (and its `PERSON#` item), Invite, Idea (visible only to its author), Delete and taking a Delete back. Questions 1 to 3, which it needed, are answered.
+- **Glossary updates before code** (ENGINEERING §1; **Only for** is already in): **Invite**, **Person** (internal), **Activity** (internal) and **Taking back** (internal; on screen it's always **Undo**, after UX review 1), *done 15 Dec*; **The one to use**, *pending, for St4*. *Dropped by ADR 0006:* Blocked by between Steps and Since-line. *Done 14 Dec:* the plain-words rename, then back to Scott's own words after round 3 (Idea, Project, Step, Notes/`Note`, Info/`Fact`, Date/`KeyDate`, Not yet, Later, Delete, Combine).
+- **ENGINEERING §5 changes:** replace "every model declares its own `.authorization`" and "set `authMode` on owner/group calls" with: "no `a.model()` tables; all data access through `drawer-api`; user-pool auth only; every custom operation is `allow.authenticated()` and the handler applies the domain visibility filter; commands change arrays one element at a time." Keep the save-watcher and `{ data: null, errors }` rules. *Done 15 Dec (ENGINEERING §5).*
+- **The domain core gains:** `visibility`, `forYou`, `combine`, `takeBack`, `oneToUse` and `retire`, plus `infer`, `pin`, `takeOff` and `newSince` (ADR 0006 D9, which dropped `nextStep`, `sinceLines` and `give`), all pure and ≥90% covered.
+- **Slice 1 proves the whole pattern on the smallest surface:** Lambda, command, activity, take back and privacy filter, with Circle, Member (and its `PERSON#` item), Invite, Idea (visible only to its author), Delete and taking a Delete back. No Undo of capturing an Idea (Scott, 15 Dec). Questions 1 to 3, which it needed, are answered.
 - **Latency:** one Lambda call per screen. Optimistic updates hide cold starts for writes; for reads, keep the bundle small (AWS SDK v3, arm64).
 
 ## 10. Questions for Scott
@@ -469,24 +490,24 @@ On-demand capacity; point-in-time recovery **on**; deletion protection **on**; T
 5. **Who may change who an item is Only for?** *Decided:* anyone the item is already shared with, adding or removing anyone; the creator is never dropped.
 6. **Date heads-up when `for` is empty.** *Decided:* everyone who can see it gets the heads-up.
 7. **Later choices.** *Decided:* "a week" and "a month" on the phone, plus "pick a day" on desktop.
-8. **Removing other people's things.** *Decided:* anyone can remove someone else's Idea or note; it's recorded and can be taken back.
+8. **Removing other people's things.** *Decided:* anyone can remove someone else's Idea or note; it's recorded and can be taken back. *Since round 3, Ideas: author only (§4.1). Notes and lines: anyone who can see them (§6).*
 9. **Finishing a Project.** *Decided:* no finish action. A Project with nothing left falls quiet and drops out of lists, until real use shows a need. So `Project.state` has no `finished` value.
 10. **Facts learnt in a private Project stay private**, even on an open Thing (§4.4), as written for Only for, with a visible note to those who can see them. *Decided:* yes.
 11. **Encryption.** *Decided:* AWS-owned encryption at rest.
 12. **Real data in the public repo.** *Decided:* fixtures stay invented (Sam, Jo, Izzy, 01632 numbers), and no real data export or backup is ever committed.
 13. **API style.** *Decided:* one `act` command with shared TypeScript types.
-14. **Since-line settling delay.** *Decided:* none.
+14. **Since-line settling delay.** *Decided:* none. *(Since-lines were replaced by "new", ADR 0006 D8; it has no delay either.)*
 
 **Also accepted (14 Dec):**
 - ~~Adding an Idea to a Project with a narrower audience takes on that audience; a partial overlap asks the user, defaulting to keeping it as its own Project.~~ *Replaced after round 3:* Ideas are private to their author until sorted (§4.4).
-- Giving a Step to someone who can't see it asks "Add Jo to it?", and both actions (the widening and the Give) are recorded (§4.5).
+- ~~Giving a Step to someone who can't see it asks "Add Jo to it?", and both actions (the widening and the Give) are recorded (§4.5).~~ *Superseded by ADR 0006 D1 and D10 (Q3): "@Jo" when Jo can't see the page only says so in the label.*
 
 15. **Work and Scouts data.** *Decided by Scott, 14 Dec:* "These constraints are not required, people can solve for this. Do not assume what sort of Circles we will have; this will emerge over time." No rules for particular kinds of Circle; the Work-owner-only and no-young-people proposals are withdrawn.
 
 ## Calls I made without you
 - **No Tag entity and no link records** (P3), which differs from the glossary's framing of Tag.
-- **One Step = one action by one person** for the dentist case.
+- **One Step = one action by one person** for the dentist case. *(Now one Tick, ADR 0006 D9.)*
 - **System lines in Notes derived from the activity record**, though the prototype stored them in its Log.
 - **Slice 1 includes privacy (Ideas visible only to their author) and taking back a Delete**, so the copied patterns include privacy and undo.
-- **Allow-list details** (after Scott's Q1 answer): `sharedWith` absent means open, so there's no empty-list case; an Idea added to a Project with a different audience is kept separate by default (replaced after round 3, §4.4); a Give to someone outside the audience is refused by the server, and the UI offers to add them first.
+- **Allow-list details** (after Scott's Q1 answer): `sharedWith` absent means open, so there's no empty-list case; an Idea added to a Project with a different audience is kept separate by default (replaced after round 3, §4.4); a Give to someone outside the audience is refused by the server, and the UI offers to add them first (superseded by ADR 0006 D1 and Q3: there is no Give).
 - Dropped the prototype's `aliases`, `kind` on Thing and "captured by voice"; after critique, also `rank`, `version`, GSI1 and the `*By`/`*At` copies.

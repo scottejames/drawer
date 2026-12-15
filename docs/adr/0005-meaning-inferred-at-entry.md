@@ -1,6 +1,7 @@
 # 0005: A line's meaning is inferred at entry, then stored
 
 **Status:** **Accepted** by Scott, 15 Dec 2026, after round 10, with cue 0 (list items) added the same day.
+**Date:** 2026-12-14 (proposed), accepted 2026-12-15
 **Amended by:** [ADR 0006](0006-reconcile-0003-with-lines.md) D6 and D10 (accepted 15 Dec): whose "today", the verb list's home, names, and what "never re-read" covers.
 **Builds on:** [ADR 0004](0004-project-page-is-lines.md) and principle 19. The reviews are in [`rounds/inference-only-proposal.md`](../rounds/inference-only-proposal.md) and [`rounds/triggers-proposal.md`](../rounds/triggers-proposal.md).
 

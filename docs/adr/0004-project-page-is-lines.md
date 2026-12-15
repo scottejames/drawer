@@ -1,7 +1,8 @@
 # 0004: A Project page is a list of lines
 
 **Status:** **Accepted** by Scott, 15 Dec 2026, after round 10 (with the list-item flag below).
-**Amends:** [ADR 0003](0003-data-model-and-privacy.md) §2: Project, Step, Briefing and KeyDate. Its privacy, activity record, ids and Circle rules stand.
+**Date:** 2026-12-14 (proposed), accepted 2026-12-15
+**Amends:** [ADR 0003](0003-data-model-and-privacy.md) §2: Project, Step, Briefing and KeyDate. Its privacy, activity record, ids and Circle rules stand (except taking someone off a page: [ADR 0006 D1](0006-reconcile-0003-with-lines.md#d1-taking-someone-off-a-page-clears-their-to-dos-and-asks-reverses-0003-45)).
 **Amended by:** [ADR 0006](0006-reconcile-0003-with-lines.md) (accepted 15 Dec): `addedBy`/`addedAt` are named `createdBy`/`createdAt`; `changedBy` is read from the activity record, not stored; `pinned` becomes `pinnedLineId` on the Project; a line keeps `earlier` words for Undo; taking someone off a page follows D1.
 
 **Decision.** A Project is a title, Only for, an ordered list of **lines**, and its Notes. One line is one record. It has a **kind** and the fields that go with that kind:

@@ -1,6 +1,7 @@
 # 0001: Installable web app on AWS serverless, with Claude for AI
 
 **Status:** accepted (Scott, 2026-12-14)
+**Amended by:** [ADR 0006](0006-reconcile-0003-with-lines.md) D7 (15 Dec): AI doesn't structure a page.
 
 ## Decision
 - **One installable web app (PWA)** serves both phone and desktop, with layouts for each.

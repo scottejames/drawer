@@ -8,7 +8,7 @@ Big household jobs (get the car fixed, sort Christmas) are overwhelming as a who
 ## 2. What it is
 A shared, trusted memory for a **Circle** of people (in v1, one family: the Home Circle). It:
 1. captures needs as **Ideas** with almost no effort;
-2. turns them into light **Projects** that always show the next small **Step**, together with the **Info** needed to do it, so the hard bit has no friction left;
+2. turns them into light **Projects**: a page that holds the **Info** needed and, when someone pins one, the next small step, so the hard bit has no friction left;
 3. lets any **Member** do the prep so another can do the hard bit;
 4. remembers what it learns about the Circle's **Things** (car, garage, boiler, dentist) and offers it next time.
 
@@ -22,7 +22,7 @@ A shared, trusted memory for a **Circle** of people (in v1, one family: the Home
 Built for this family first, but each family is a separate Circle from day one. No billing.
 
 ## 4. Core model (in plain words)
-- **Idea** → one sentence, waiting in the **Ideas** list. It's visible only to its author until it's sorted: made into a Project, added to one, put off with **Later**, or deleted.
+- **Idea** → one sentence, waiting in the **Ideas** list until it's sorted: made into a Project, added to one, put off with **Later**, or deleted. The Idea itself is visible only to its author, in every state. Making it into a Project or adding it to one copies its words there, where the Project's audience sees them.
 - **Project** → a title, who can see it, a page of **lines**, and its **Notes** ([ADR 0004](adr/0004-project-page-is-lines.md)). The page is like a short wiki page: people add lines in the order they want and make their own sections with headings. There's no fixed Info or Steps section.
 - **line** → one row on the page, with one **kind**: Plain (including a **list item**), Heading, Tick, Waiting on or Date. People just type; plain code works out the kind from the words and the section, shows it in a label before saving, and stores it ([ADR 0005](adr/0005-meaning-inferred-at-entry.md)). Starting a line with "- " always makes a list item. Each line records who added it and when; deleting leaves a trace.
 - **Next step** → at most one open Tick pinned as the next step, by a tap. A page doesn't have to have one. Projects have **no due dates**; **Dates** are real-world dates (appointments, deadlines) typed into a line.
@@ -30,8 +30,8 @@ Built for this family first, but each family is a separate Circle from day one. 
 - **Notes** → what's been said and done on a Project, newest first. One entry is a **note** (words or a photo), including whatever is written under "What happened?".
 - **Info** → on a page, information is just Plain lines (a reg, a phone number). The **Next step** card shows a phone number only when it's typed in that line; nothing is guessed from elsewhere on the page. How page lines feed long-term memory (Things) is decided with the Memory stage.
 - **Thing** → something the Circle has a lasting relationship with. Holds **Info**. Can be **retired** (old garage) so it stops being suggested.
-- **Suggestion** → anything the AI proposes (Steps, Info, Dates, structure, research). It's marked **not checked yet**, and becomes accepted only when a Member taps **Looks right**.
-- **Private** → an Idea is private to its author until sorted. "Who can see this?" on a Project or Thing offers **Just me**, **Everyone** (the default for a new Project) or chosen Members (**Only for**, e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added. **Add to [Project]** on an Idea says who will see it when that's more than you.
+- **Suggestion** → anything the AI proposes (new lines, Info, Dates, structure, research). It's marked **not checked yet**, and becomes accepted only when a Member taps **Looks right**.
+- **Private** → an Idea is private to its author, in every state; its words reach others only when it's made into a Project or added to one. "Who can see this?" on a Project or Thing offers **Just me**, **Everyone** (the default for a new Project) or chosen Members (**Only for**, e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added. **Add to [Project]** on an Idea says who will see it when that's more than you.
 - **Who did what** → every note and accepted piece of info shows who added it and when. There are no other history screens.
 
 ## 5. Phone (lean)
@@ -61,17 +61,17 @@ Principle 14 applies: **AI for what it's good at, software for everything else.*
 
 | AI does | Plain software does |
 |---|---|
-| Turn a sentence, a note or a photo into suggested Steps, Info and Dates | Store, list, order and link everything |
+| Turn a sentence, a note or a photo into Suggestions: new lines, Info and Dates | Store, list, order and link everything |
 | Draft a Project's structure when an Idea is made into a Project | Permissions and private items |
 | Research small gaps without being asked (the garage's phone number and address), always with a source | Dates and reminders |
-| Spot that a new Project involves a known Thing ("use Smiths Garage again?") | Search, and showing Info with a Step |
+| Spot that a new Project involves a known Thing ("use Smiths Garage again?") | Search, and working out a line's kind as it's typed ([ADR 0005](adr/0005-meaning-inferred-at-entry.md)) |
 | Answer Asks from accepted Info and Notes, saying where the answer came from | Who did what, and when |
 | Bigger research only when asked | The monthly cost cap |
 
 Rules:
 - The AI never changes an accepted piece of info. It only adds Suggestions.
 - **Monthly cap of £20.** When it's reached, the AI pauses with a calm notice and the app keeps working fully by hand.
-- If the AI is off, every core flow (capture, Projects, Steps, the Info shown with a Step, Ask by plain search) still works.
+- If the AI is off, every core flow (capture, Projects and their pages, Ask by plain search) still works.
 
 ## 8. Notifications
 None by default. The only push is a heads-up the day before a **Date**. Changes made by others ("Jo found the reg") show when you open the app, with no pings.
@@ -88,9 +88,9 @@ An installable web app (one codebase for phone and desktop) on AWS serverless, w
 ## 11. How we'll build it
 1. **Clickable prototype**: fake data, no accounts, no AWS. Used to settle the open questions with simulated users and with you.
 2. **Walking skeleton**: real accounts, the Home Circle, Ideas, Projects with pages of lines (inference in plain code), Only for, and Notes on AWS, **without AI** (this proves principle 14). Starts at slice 1, which Scott pairs on.
-3. **AI layer**: structuring, Suggestions, the Info shown with each Step, research, Ask, the cost cap.
+3. **AI layer**: Suggestions, research, Ask, the cost cap.
 4. **Memory**: Things, Info, retiring, reuse across Projects.
-5. **Desktop depth**: reordering Steps, links, Tags, Combine, bulk Suggestion review.
+5. **Desktop depth**: reordering lines, links, Tags, Combine, bulk Suggestion review.
 6. **Family trial**: the real family uses it for a month, and we fix what it shows up.
 
 Simulated users run the [scenarios](SCENARIOS.md) at the end of every stage.
