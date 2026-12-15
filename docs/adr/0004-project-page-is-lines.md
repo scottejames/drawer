@@ -2,6 +2,7 @@
 
 **Status:** **Accepted** by Scott, 15 Dec 2026, after round 10 (with the list-item flag below).
 **Amends:** [ADR 0003](0003-data-model-and-privacy.md) §2: Project, Step, Briefing and KeyDate. Its privacy, activity record, ids and Circle rules stand.
+**Amended by:** [ADR 0006](0006-reconcile-0003-with-lines.md) (accepted 15 Dec): `addedBy`/`addedAt` are named `createdBy`/`createdAt`; `changedBy` is read from the activity record, not stored; `pinned` becomes `pinnedLineId` on the Project; a line keeps `earlier` words for Undo; taking someone off a page follows D1.
 
 **Decision.** A Project is a title, Only for, an ordered list of **lines**, and its Notes. One line is one record. It has a **kind** and the fields that go with that kind:
 

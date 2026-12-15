@@ -45,43 +45,42 @@ An Idea that has been made into something to work on. It's a light, structured r
 _Avoid_: Topic (UX review 1's word), Task, ticket
 
 **Step**:
-One small piece of work inside a Project. By default any Member can do it; it can be given to someone, or a Member can take it. The first open, unblocked Step in a Project is its **next step** (code: `nextStep`). The rest are its **Later steps**, in order (`stepOrder`), folded away on the project page. In code: `Step`.
+The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's optional and never chosen automatically.
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
 
 **For you**:
-A marker on a Project in the Projects list when something there is yours to do. From round 8 it counts every open Tick that is "You to do", not only the next step ("2 for you"); Date lines never count. It replaces the old "Your jobs" section.
+A marker on a Project in the Projects list when something there is yours to do. It counts every open Tick that is "You to do" and not set aside with back tomorrow ("2 for you"); Date lines never count. It replaces the old "Your jobs" section.
 _Avoid_: Your jobs (UX review 1's section)
 
 **Taking a step**:
-A Member claiming an unassigned Step so others know they're on it. The button says **I'll do it**; **Not me** lets it go.
+*Retired (ADR 0006).* Claiming a Tick is now done by making it yours in the words ("@Sam" or "Sam to …"; see **Jo to do**).
 _Avoid_: Taking a job, "Take it" (older words), assigning yourself, grabbing
 
 **Giving a step**:
-One Member handing a Step to another ("Give to Sam"), usually after doing the prep. If the other Member can't see the Project, the app asks "Add Jo to it?" first; both actions are recorded.
+*Retired (ADR 0006).* Giving a Tick to someone is writing their name in it (see **Jo to do**). If they can't see the page, the label says so and the line isn't theirs; nobody is added to the page without a separate tap.
 _Avoid_: Giving a job (UX review 1's words), delegating, assigning (in product language)
 
 **Reopening a step**:
-Putting a Step marked done back to not done, at any time. The button says **Undo**, the same word as the toast straight after Done.
+Unticking a done Tick, at any time. The button says **Undo**, the same word as the toast straight after Done.
 _Avoid_: Reopening a job, "Not done after all" (older words)
 
 **Not yet**:
-Tried the Step, but it isn't done. Like Done, it opens "What happened?"; whatever is written goes into the Project's Notes, and the Drawer may offer tick-to-accept suggestions from it (a Date, a new Step). For no answer there's **back tomorrow**, which sets the Step aside for that Member until tomorrow, with no count and nobody told.
+Tried the next step, but it isn't done. Like Done, it opens "What happened?"; whatever is written goes into the Project's Notes, and the Drawer may offer tick-to-accept suggestions from it (a Date, a new line). For no answer there's **back tomorrow**, which sets the Tick aside for that Member until tomorrow, with no count and nobody told.
 _Avoid_: Failed, missed, Not today (the old put-off-until-tomorrow, now back tomorrow)
 
 **Briefing** *(internal)*:
-The Info shown with a Step: the number to call, the reg, what to say, what happened last time. With it in front of you, you never have to leave the app to do the Step. On screen it has no heading; it simply sits under the Step.
-_Avoid_: a "Briefing" heading in the UI, info panel
+*Retired (ADR 0004).* What you need to do a Tick is now written on the page around it.
 
 **Notes**:
 What's been said and done on a Project, newest first: words and photos, including whatever is written under "What happened?". One entry is a **note**. The AI builds Suggestions from them. In code one entry is a `Note` (keys `NOTE#`); the captured sentence is an `Idea`, never a `Note`.
 _Avoid_: Updates (UX review 1's word), Log (the original word), comments, history
 
 **Context chip** *(internal name)*:
-A filter showing only the Steps that fit the moment you're in, such as "📞 Calls", "Out and about", "At a computer" or "At home". Each Step has one context. **Held** (LATER.md): Scott chose three tabs after round 3, so no chip is in the current UI.
+A filter showing only the Ticks that fit the moment you're in, such as "📞 Calls" or "Out and about". **Held** (LATER.md): Scott chose three tabs after round 3. Nothing stores a context any more (ADR 0006).
 _Avoid_: What fits now (the old section)
 
 **Date**:
-A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, shown with its weekday and year ("Fri 18 Dec 2026"). A Project's only dates come from its Dates. In code the type is **`KeyDate`**, so it doesn't clash with JavaScript's `Date`.
+A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, shown with its weekday and year ("Fri 18 Dec 2026"). A Project's only dates come from its Dates and Ticks with a date. Everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is moved or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
 _Avoid_: Event (the old word), due date, reminder
 
 **Busy block**:
@@ -137,7 +136,7 @@ _Avoid_: unread, notification, badge
 ## Links
 
 **Blocked by**:
-A link meaning one Project cannot really start until another is done (wrapping presents is blocked by buying them).
+A link meaning one Project cannot really start until another is done (wrapping presents is blocked by buying them). Between Projects only; between Ticks it's parked in LATER.md.
 _Avoid_: Depends on, prerequisite
 
 **Related**:
@@ -158,7 +157,7 @@ Something the Circle has a lasting relationship with: a vehicle, a business, a p
 _Avoid_: "Thing" in the UI, Entity, contact, asset, record
 
 **Info**:
-What the Circle knows about a Project or a Thing (a reg number, a phone number), each item accepted by a Member as true. One item is **a piece of info**. In code one item is a `Fact` (internal name, never on screen; keys `FACT#`).
+What the Circle knows about a Thing (a reg number, a phone number); on a Project, information is simply lines on the page (ADR 0006), each item accepted by a Member as true. One item is **a piece of info**. In code one item is a `Fact` (internal name, never on screen; keys `FACT#`).
 _Avoid_: Detail (UX review 1's word), "Fact" in the UI, Field, attribute, data
 
 **Retiring**:
@@ -172,5 +171,5 @@ A question put to the Drawer in plain words ("what's the reg?"). It searches all
 _Avoid_: Search, chat
 
 **Suggestion** *(internal)*:
-Something the AI proposes for a Project or Thing, such as a Step, a piece of info or a piece of research. After "What happened?" it's offered as a tick-to-accept suggestion. On screen it's marked **not checked yet**, with one **Looks right** button; it stays unchecked until a Member taps that.
+Something the AI proposes for a Project, a line or a Thing, such as a new line, a piece of info or a piece of research. After "What happened?" it's offered as a tick-to-accept suggestion. On screen it's marked **not checked yet**, with one **Looks right** button; it stays unchecked until a Member taps that.
 _Avoid_: a "Suggestion" badge or Accept button in the UI, Recommendation, AI fact

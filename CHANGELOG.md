@@ -2,6 +2,16 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet: we're at stage 1, a clickable prototype with fake data.
 
+## ADR 0006: ADR 0003 reconciled with pages of lines (15 Dec 2026)
+Accepted by Scott, all as recommended. Details in [ADR 0006](docs/adr/0006-reconcile-0003-with-lines.md).
+- **Taking someone off a page** clears their to-dos and agree asks, with a warning and a note, instead of being refused. Undo puts them back and warns if anything was added since.
+- **Undo of edited words:** a line keeps its earlier words, so the activity record stays free of text. One take-back condition covers every record.
+- **Removal:** Ideas use their `state`, deleting a line drops it, and everything else uses `removedAt`.
+- **The next step** is stored on the Project (`pinnedLineId`), so only one can be pinned.
+- **"New since you looked"** replaces since-lines; seen times live on the Member.
+- **Dropped:** Steps, KeyDate `for`/`time`/`status`, Project-scoped Info, Blocked by between Ticks (to LATER.md), and context on Steps.
+- **Wording:** P14 now says AI turns words and photos into Suggestions. ADR 0001 no longer says AI structures pages. 0003, 0004 and 0005 point to 0006, and the glossary, spec and LATER.md are updated to match.
+
 ## Slice 1
 The real app (stage 2) starts. Plan: [slice-1-proposal.md](docs/rounds/slice-1-proposal.md).
 

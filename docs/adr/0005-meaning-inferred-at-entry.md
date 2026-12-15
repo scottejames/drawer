@@ -1,13 +1,14 @@
 # 0005: A line's meaning is inferred at entry, then stored
 
 **Status:** **Accepted** by Scott, 15 Dec 2026, after round 10, with cue 0 (list items) added the same day.
+**Amended by:** [ADR 0006](0006-reconcile-0003-with-lines.md) D6 and D10 (accepted 15 Dec): whose "today", the verb list's home, names, and what "never re-read" covers.
 **Builds on:** [ADR 0004](0004-project-page-is-lines.md) and principle 19. The reviews are in [`rounds/inference-only-proposal.md`](../rounds/inference-only-proposal.md) and [`rounds/triggers-proposal.md`](../rounds/triggers-proposal.md).
 
 **Decision.** People add a line by typing. There is no kind picker. As they type, plain code infers the kind from two things only:
 - the line's own words;
 - the section it is being added to.
 
-A label under the box says what will be saved. Tapping the label offers Plain or Tick, to correct a wrong guess. That choice holds for the following lines until Where changes or the box closes, so a list stays a list. The line editor works the same way: the words, the same label and the same escape, with no kind picker. When the line is saved, its kind and fields are **stored**. From then on, nothing re-reads the words to work out what a line means: not display, counts, "for you", search or Ask.
+A label under the box says what will be saved. Tapping the label offers Plain or Tick, to correct a wrong guess. That choice holds for the following lines until Where changes or the box closes, so a list stays a list. The line editor works the same way: the words, the same label and the same escape, with no kind picker. When the line is saved, its kind and fields are **stored**. From then on, nothing works out a line's kind or fields from its words: not display, counts or "for you". Search and Ask read the words as text, and an AI answer is a Suggestion (P6), never a stored field.
 
 **The cues, checked in this order** (plain code, never AI):
 0. **List item:** a line starting with "- ", "* " or "• " is always a **list item**: a Plain line with `listItem` set, shown with a bullet. No other cue is tried, so "- Sat 9 Jan van" stays a list item. The marker is removed from the words and stored as the flag, the way "waiting on" is. The label says **List item**; tapping it offers **Tick**, and that choice holds for the following lines as usual. After a list item is added, the box starts the next line with "- "; adding an empty "- " ends the list and clears the box. (Scott, 15 Dec.)
