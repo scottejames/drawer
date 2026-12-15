@@ -1,0 +1,197 @@
+import { timeOf, type ActivityId, type CircleId, type IdeaId, type PersonId, type ServerTime } from "./ids";
+import type { Activity, CircleSnapshot, Idea, IdeaFields } from "./records";
+import { ideaSeenBy, isCurrentMember } from "./visibility";
+
+/** Every command a Member can send in slice 1. The command id becomes the Activity's id. */
+export type Command = CaptureIdea | DeleteIdea | TakeBack;
+
+export interface CaptureIdea {
+  type: "captureIdea";
+  id: ActivityId;
+  circleId: CircleId;
+  /** Made by the client, so the new Idea can show before the server answers. */
+  ideaId: IdeaId;
+  text: string;
+}
+
+export interface DeleteIdea {
+  type: "deleteIdea";
+  id: ActivityId;
+  circleId: CircleId;
+  ideaId: IdeaId;
+}
+
+/** Undo on screen. Applies the earlier activity's `before`, if what it wrote is still there. */
+export interface TakeBack {
+  type: "takeBack";
+  id: ActivityId;
+  circleId: CircleId;
+  activityId: ActivityId;
+}
+
+/** What the handler writes, in one transaction with the activity. */
+export type Change =
+  /** Written only if no record has this id. */
+  | { kind: "createIdea"; idea: Idea }
+  /** Written only if the Idea's fields still equal `before`. */
+  | { kind: "updateIdea"; ideaId: IdeaId; before: IdeaFields; after: IdeaFields };
+
+export interface Accepted {
+  outcome: "accepted";
+  /** Empty when the command was already done: a retry writes nothing new. */
+  changes: readonly Change[];
+  activity: Activity;
+}
+
+/**
+ * - `notFound`: not a Member, no such record, or one you can't see. All look the same.
+ * - `changedSince`: the record has changed since; nothing is overwritten.
+ * - `invalid`: the command breaks a rule (blank or over-long words, a clock far off, Undo of a capture).
+ */
+export type Reason = "notFound" | "changedSince" | "invalid";
+
+export interface Refused {
+  outcome: "refused";
+  reason: Reason;
+}
+
+export type Decision = Accepted | Refused;
+
+/**
+ * Decides one command, in ADR 0003 §4.3's order: membership, then a safe retry,
+ * then the clock, then the rules for the command.
+ * `now` is the server's time; the clock check compares it with the time inside `command.id`.
+ */
+export function decide(command: Command, actor: PersonId, snapshot: CircleSnapshot, now: ServerTime): Decision {
+  // A command naming another Circle is treated as a Circle the actor isn't in.
+  if (command.circleId !== snapshot.circle.id || !isCurrentMember(actor, snapshot)) return refused("notFound");
+
+  const done = snapshot.activity.find((activity) => activity.id === command.id);
+  if (done !== undefined) return retry(command, actor, done);
+
+  // Written so that an id whose time can't be read (NaN) is refused too.
+  if (!(Math.abs(timeOf(command.id) - Date.parse(now)) <= clockWindowMs)) return refused("invalid");
+
+  const recorded = { id: command.id, circleId: snapshot.circle.id, by: actor, at: now };
+  switch (command.type) {
+    case "captureIdea":
+      return captureIdea(command, recorded, snapshot);
+    case "deleteIdea":
+      return deleteIdea(command, recorded, snapshot);
+    case "takeBack":
+      return takeBack(command, recorded, snapshot);
+  }
+}
+
+/**
+ * The same person sending the same command again gets the stored answer and nothing is written.
+ * A different command under a used id is a client bug: refusing it means its words aren't lost silently.
+ */
+function retry(command: Command, actor: PersonId, done: Activity): Decision {
+  if (done.by !== actor) return refused("notFound");
+  const same =
+    command.type === "takeBack"
+      ? done.verb === "takenBack" && done.undoes === command.activityId
+      : done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
+  return same ? { outcome: "accepted", changes: [], activity: done } : refused("invalid");
+}
+
+const verbOf = { captureIdea: "idea.captured", deleteIdea: "idea.deleted" } as const;
+
+/** Keeps activity in order: the server refuses ids made on a clock this far off its own (ADR 0006 D8). */
+const clockWindowMs = 10 * 60_000;
+
+/** Scott, 15 Dec: an Idea is one sentence, so 1,000 characters is plenty. */
+const longestIdea = 1000;
+
+/** Who did it, when, and under which id: the same on every activity a command writes. */
+type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
+
+function captureIdea(command: CaptureIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  // Taken is notFound, not invalid, so a guessed id can't confirm that someone else's Idea exists.
+  if (snapshot.ideas.some((idea) => idea.id === command.ideaId)) return refused("notFound");
+  if (isBlank(command.text) || characters(command.text) > longestIdea) return refused("invalid");
+
+  const after: IdeaFields = { state: "unsorted" };
+  const idea: Idea = {
+    id: command.ideaId,
+    circleId: recorded.circleId,
+    createdBy: recorded.by,
+    createdAt: recorded.at,
+    text: command.text,
+    ...after,
+  };
+  return {
+    outcome: "accepted",
+    changes: [{ kind: "createIdea", idea }],
+    activity: { ...recorded, verb: "idea.captured", ideaId: idea.id, after },
+  };
+}
+
+function deleteIdea(command: DeleteIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const idea = ideaSeenBy(recorded.by, command.ideaId, snapshot);
+  if (idea === undefined) return refused("notFound");
+  if (idea.state === "deleted") return refused("changedSince");
+  const after: IdeaFields = { state: "deleted" };
+  return updateIdea(idea, valuesNow(idea, after), after, { ...recorded, verb: "idea.deleted" });
+}
+
+/** Applies the earlier activity's `before`, only if what it wrote is still there (ADR 0006 D2). */
+function takeBack(command: TakeBack, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const earlier = snapshot.activity.find((activity) => activity.id === command.activityId);
+  // Visibility comes first, so someone else's capture is notFound rather than invalid.
+  const idea = earlier && ideaSeenBy(recorded.by, earlier.ideaId, snapshot);
+  if (earlier === undefined || idea === undefined) return refused("notFound");
+  // Only a capture has no `before`, and slice 1 has no Undo of a capture (Scott, 15 Dec).
+  if (earlier.before === undefined) return refused("invalid");
+  if (!stillThere(idea, earlier.after)) return refused("changedSince");
+  return updateIdea(idea, earlier.after, earlier.before, { ...recorded, verb: "takenBack", undoes: earlier.id });
+}
+
+// Both work from the keys of the fields being written, so a field added to IdeaFields
+// (Later's date) is recorded in `before` and checked on take-back without another edit.
+function valuesNow(idea: Idea, fields: IdeaFields): IdeaFields {
+  const values = { ...fields };
+  fieldNames(fields).forEach(<K extends keyof IdeaFields>(key: K) => {
+    values[key] = idea[key];
+  });
+  return values;
+}
+
+function stillThere(idea: Idea, fields: IdeaFields): boolean {
+  return fieldNames(fields).every((key) => idea[key] === fields[key]);
+}
+
+function fieldNames(fields: IdeaFields): (keyof IdeaFields)[] {
+  // Object.keys is typed string[]; these are an IdeaFields' own keys.
+  return Object.keys(fields) as (keyof IdeaFields)[];
+}
+
+/** As a person counts them: 👍🏽 and 🇬🇧 are one character each. */
+function characters(text: string): number {
+  return [...graphemes.segment(text)].length;
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function updateIdea(
+  idea: Idea,
+  before: IdeaFields,
+  after: IdeaFields,
+  activity: Recorded & Pick<Activity, "verb" | "undoes">,
+): Accepted {
+  return {
+    outcome: "accepted",
+    changes: [{ kind: "updateIdea", ideaId: idea.id, before, after }],
+    activity: { ...activity, ideaId: idea.id, before, after },
+  };
+}
+
+function refused(reason: Reason): Refused {
+  return { outcome: "refused", reason };
+}
+
+// Invisible format characters (zero-width spaces, joiners) count as blank: an Idea nobody can see helps nobody.
+function isBlank(text: string): boolean {
+  return /^[\s\p{Cf}]*$/u.test(text);
+}

@@ -16,7 +16,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      include: ["src/domain/**"],
+      include: ["src/domain/**/*.ts"],
       thresholds: { perFile: true, lines: 90, branches: 90, functions: 90, statements: 90 },
     },
   },

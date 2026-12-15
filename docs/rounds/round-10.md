@@ -104,3 +104,7 @@ All recommendations accepted after a question-by-question review (Q1 to Q21). Re
 - No fixed Info section: people make their own sections, with a hint in the empty box (ADR 0005).
 - The AI spot-check moves to the first slice that uses AI. The prototype link stays public.
 - All of these are built in the real version, not the prototype.
+
+## Scott's own trial (15 Dec 2026)
+- **Links:** a URL in a line isn't clickable. Decided (L1): a link shows as a readable name and can be tapped. The name is the words typed with it; if the line is only a link, the page's title, fetched once by the server when the line is saved (plain code, not AI); failing that, the site name. It can be renamed, and the address is stored as a field (P19). Built in slice 2.
+- **Put back as an Idea** loses the project's content. Decided (A1): remove it and add **Archive**. Archive keeps everything and who can see it, moves the project to a folded Archived list, and **Bring back** restores it exactly; anyone who can see the project can archive it, with a note in Notes (P21). This reverses ADR 0003 question 9 ("no finish action until real use shows a need"). Built in slice 2.

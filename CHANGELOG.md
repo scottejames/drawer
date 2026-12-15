@@ -2,6 +2,14 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: core rules (15 Dec 2026)
+The pure domain core for Ideas, in `src/domain/` ([README](src/domain/README.md), with Scott's 15 accepted decisions).
+- **Ideas:** capture one (words kept as typed; blank or over 1,000 characters is refused), delete it, and take the Delete back, which restores the state it had before (Later stays Later). There is no Undo of a capture.
+- **Privacy:** an Idea is seen only by its author, in every state. Anyone else, and anyone who isn't a current Member, gets the same "not found" as for something that doesn't exist. Property tests check this over generated Circles.
+- **History:** every accepted command returns the changes to write and its Activity record (states only, never words). Undo is refused with "changed since" if the Idea changed after; a retry of the same command returns the same activity and writes nothing; a command id more than 10 minutes off the server's clock is refused.
+- **After review:** a command naming another Circle is "not found"; an id whose time can't be read is refused (`idFrom` reads ids at the boundary); a different command reusing a used id is refused rather than answered as done; characters are counted as a person counts them (👍🏽 is one); Undo checks every field the action wrote.
+- 58 domain tests at 100% coverage. New dev dependency: fast-check, for the property tests.
+
 ## Docs follow-up: joining and AI (15 Dec 2026)
 From the automatic review comments on PR #2.
 - **Joining:** redeeming an invite is the one operation allowed before membership, authorised by a valid, unexpired invite for the signed-in email. Every failure gives the same message.
