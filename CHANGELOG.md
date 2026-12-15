@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: core rules (in progress)
+- **Phase 1, types and tests for Scott's review:** Circle, Member, Idea and Activity types; commands to capture an Idea, delete it and take a Delete back; `decide` and `visibleIdeas` as stubs, with 33 failing tests that say what they must do, including property tests that no Member sees another's Idea. The proposed choices are listed in [src/domain/README.md](src/domain/README.md).
+
 ## Docs follow-up: joining and AI (15 Dec 2026)
 From the automatic review comments on PR #2.
 - **Joining:** redeeming an invite is the one operation allowed before membership, authorised by a valid, unexpired invite for the signed-in email. Every failure gives the same message.
