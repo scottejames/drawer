@@ -9,6 +9,14 @@
 - **GDPR-scale data protection:** formal erasure requests, erasure per Circle, and data about people outside a group of friends. Deliberately deferred: Drawer is for Scott and his friends (Scott, 14 Dec). Review if it grows (ADR 0003 question 2).
 - **Context chips, starting with 📞 Calls:** a filter showing only the Steps that fit the moment. Held after round 3: Scott chose three tabs (Ideas | Projects | Ask) instead. Each Step still stores one `context`, so a chip can come back without a data change.
 - **"Where" and "When I'm out":** a tick carries a place (Waterstones, in town, online), and a view shows the open and bought ticks for one place across projects (Scott's Waterstones moment). Built and reviewed in round 5, then removed by Scott (14 Dec) to get the bones of the page right first. Lessons kept in `docs/rounds/round-5-reviews.md`: private projects need opt-in, and show bought items greyed. The code is in `.sim-output/r5-snapshot/`.
+- **Summarise long Notes with AI ("Motorbike so far"):** Scott likes it (14 Dec). Both reviewers said *later*: Ask already answers "where was I?", the cost grows with the project, and a summary can flatten disagreements (Lee vs Priya) or credit relayed words to the wrong person. When it comes (with the AI layer, St3), the conditions are:
+  - it sits above Notes and never replaces or hides them;
+  - it says which dates it covers;
+  - every sentence names who said it and taps through to the note;
+  - it is marked "not checked yet" (P6);
+  - it is built per viewer from what they can see (Only for), and never stored as a note.
+
+  Most useful at hand-over moments on long back-and-forth pages. See [`rounds/notes-proposal.md`](rounds/notes-proposal.md).
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
 ## Several Circles per person (after the family trial)

@@ -87,3 +87,31 @@ Both reviewers agree:
 - **Words as typed:** don't strip @Name.
 - **"added by":** shown quietly, grouped for a burst from one person (the critic wants it always shown, the UX reviewer finds it noisy).
 - **Open, for Scott:** is "infer to add, picker to fix" acceptable, or should the line editor also become words plus the Plain/Tick escape?
+
+## UI tester (new agent, checks principles as pass/fail), on round 9
+About 540 measured steps as Sam, Jo and Izzy, on phone and desk. Scripts and screens: `.sim-output/ui-tester/r9/`.
+
+**Failures, worst first:**
+1. **Desk:** `.desk-right` resets to 0 on every action, and when the toast expires (P20).
+2. **A long page:** a new line lands 1,000–2,700 px below the add box, out of sight (P20).
+3. **Undo:** restores a whole snapshot, so later notes are lost. Undo while typing loses the typed words (P16, P20).
+4. **No way back once the toast goes:** a note, reply, delete, chase, Not any more, Fine by me, asking, deleting an Idea, making a project (P16).
+5. **Rename:** typed text reverts when the toast expires (P20).
+6. **Phone:** saving the editor as a Date jumps the window by about 500 px (P20).
+7. **The toast covers the editor's buttons** (P20).
+8. **Pinning from the editor:** the pin card appears off-screen above (P20).
+9. **The suggestion** lacks "not checked yet" (P6).
+10. **Ask guesses** instead of saying it doesn't know (P6).
+11. **The pin card** has no phone number (P1/P2; the phone guess was cut as hidden logic in round 8).
+12. **Move date:** the words contradict the block (P17).
+13. **Focus** isn't put in rename, "What happened?" or reply (P20).
+14. **Tap targets** under 44 px on the phone: line text, Change, links, Reply, Move date (P11).
+15. **Make it a project** needs the "Who can see this?" step (deliberate).
+16. **Two tabs:** stale state overwrites changes (a prototype limit: localStorage, no server).
+
+**Passed:**
+- P19 (the label matches what's saved, 13 inputs), P13, P15, P5, P14 (every date right; US order rejected) and P4 capture;
+- privacy, by every route, in both views;
+- phone scroll for most actions.
+
+**Lead's note:** round 10 already fixes 1, 3 (snapshot), 9 and 12, and partly 4 and 7. The rest go to a round 10 follow-up pass, apart from 10, 11, 15 and 16, which are design questions or prototype limits for Scott.

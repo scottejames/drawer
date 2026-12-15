@@ -1,32 +1,34 @@
 # 0005: A line's meaning is inferred at entry, then stored
 
-**Status:** Proposed, 14 Dec 2026. Scott accepts or changes it after trying the round 9 prototype.
+**Status:** Proposed, 14 Dec 2026, updated to match round 10. Scott accepts or changes it after trying round 10.
 **Builds on:** [ADR 0004](0004-project-page-is-lines.md) and principle 19. The reviews are in [`rounds/inference-only-proposal.md`](../rounds/inference-only-proposal.md) and [`rounds/triggers-proposal.md`](../rounds/triggers-proposal.md).
 
 **Decision.** People add a line by typing. There is no kind picker. As they type, plain code infers the kind from two things only:
 - the line's own words;
 - the section it is being added to.
 
-A label under the box says what will be saved. Tapping the label offers Plain or Tick, to correct a wrong guess. When the line is saved, its kind and fields are **stored**. From then on, nothing re-reads the words to work out what a line means: not display, counts, "for you", search or Ask.
+A label under the box says what will be saved. Tapping the label offers Plain or Tick, to correct a wrong guess. That choice holds for the following lines until Where changes or the box closes, so a list stays a list. The line editor works the same way: the words, the same label and the same escape, with no kind picker. When the line is saved, its kind and fields are **stored**. From then on, nothing re-reads the words to work out what a line means: not display, counts, "for you", search or Ask.
 
 **The cues, checked in this order** (plain code, never AI):
-1. **Date.**
-   - Counts a day with a month name, or d/m/yyyy written in full, always in UK order.
-   - A date with no year means the nearest occurrence, up to about 6 months back.
-   - No bare numbers, no relative words, and two dates in one line count as none.
-   - A weekday that doesn't match the date is flagged, and the line stays Plain.
-   - The words are kept as typed.
-2. **Waiting on:** "waiting on" or "waiting for" at the start.
-3. **Someone's to do:** "@Name", or "Name to" at the start. Only Members who can see the page count.
+1. **Waiting on:** "waiting on" or "waiting for" at the start, followed by a name. The name stops at to, about, for, re, since, until, a comma, or 4 words. It counts only if it starts with a capital letter, is a Member's name, or is "the …" kept whole. The prefix is removed; the name is stored. This cue comes first, so "waiting on Priya since 12 Dec" stays a Waiting on.
+2. **Date.**
+   - **What counts:** a day with a month name, or d/m/yyyy written in full, always in UK order. No bare numbers, no relative words, and two dates in one line count as none.
+   - **No year:** a date with no year means the nearest occurrence, backwards or forwards.
+   - **When it stops:** a weekday that doesn't match the date, or a date in the past, keeps the line **Plain**, and no other cue is tried. That way records and questions ("Paid £30 on 12 Dec") don't become dates.
+   - **With a verb:** a future date plus a verb (the verb list below, plus book, order and check, which count only alongside a date) makes a **Tick with a date** ("Book a van for Sat 9 Jan"). Without a verb, it's a **Date**.
+   - **The words:** kept as typed. The exact date text matched is stored as a field, and Move date rewrites only that text, in the same style.
+3. **Someone's to do:** "@Name" anywhere, or "Name to" at the start, both kept in the words. Only Members who can see the page count; with nothing else, it's a Tick.
 4. **Heading:** 1–4 words ending in ":" with nothing after it.
 5. **Section:** at least 3 open Tick or Plain lines, with a strict majority of them open Ticks, makes a Tick.
    - Done ticks don't count: a section of finished ticks is a record, so what's added there is usually information.
    - Ties, empty sections and the top of the page give no opinion.
-   - The label names the section when it decides.
+   - The label names the section when it decides, but never when the words hold a date-like word the reader couldn't read.
 6. **Verb list:** a short, fixed list. It applies only when the section gives no opinion.
 
+**In the line editor,** only a cue in the words (a date, Waiting on, @Name or "Name to", "Heading:") can change a saved kind. The section rule and the verb list never change it, so fixing a typo can't turn a Tick into Plain. If a change would untick a done line, the label says so before Save.
+
 **Not inferred:**
-- asking someone to agree a date, which is a tap on the Date line;
+- asking someone to agree a date, which is a tap on a future Date line. A past date never asks, moving a date into the past clears an open ask, and taking someone off a page clears their asks and to-dos there;
 - the next step, which is a tap;
 - done, dropped and moved;
 - a paste of several lines, which is all Plain.

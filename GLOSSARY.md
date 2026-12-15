@@ -49,7 +49,7 @@ One small piece of work inside a Project. By default any Member can do it; it ca
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
 
 **For you**:
-A marker on a Project in the Projects list when something there is yours to do. From round 8 it counts every open line that is "You to do", not only the next step ("2 for you"). It replaces the old "Your jobs" section.
+A marker on a Project in the Projects list when something there is yours to do. From round 8 it counts every open Tick that is "You to do", not only the next step ("2 for you"); Date lines never count. It replaces the old "Your jobs" section.
 _Avoid_: Your jobs (UX review 1's section)
 
 **Taking a step**:
@@ -89,17 +89,17 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Delete**:
-Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost.
+Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost. On a project page, deleting a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**.
 _Avoid_: Dismiss (the old word)
 
-## The page (prototype rounds 8 and 9)
+## The page (prototype rounds 8 to 10)
 
 **line**:
 One row on a Project's page. Each line has one **kind**, its words, and fields stored apart from the words: who has it to do, who it's waiting on, its date, who must agree, who added it and when. Its meaning is read from the words once, as it's typed, then fixed (principle 19).
 _Avoid_: item, row (in product language), block
 
 **kind**:
-What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from the line's own words and the section it goes under, shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label. The kind never changes by itself; the line editor can change it.
+What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from the line's own words and the section it goes under, shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label; the choice lasts for the following lines until Where changes. The line editor works the same way (words, label, escape), and changes a saved kind only for a cue in the new words, shown before Save. The kind never changes by itself.
 _Avoid_: type, format
 
 **Plain**:
@@ -107,11 +107,11 @@ A line that is just words. The default, and what every line of a multi-line past
 _Avoid_: text line, note (a note is in Notes)
 
 **Tick**:
-A line with a box to tick when done. Ticking records who and when ("done by Jo, Tue").
+A line with a box to tick when done. Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
-A line for something someone else has to do, shown "Waiting on: Dan", with since when and when last chased. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line; the name is stored as a field.
+A line for something someone else has to do, shown "Waiting on: Dan", with since when and when last chased. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line; the name is stored as a field. When it's over (**They replied**, then **Not any more**), it stays as a trace: "No longer waiting on Dan".
 _Avoid_: blocked, pending, waiting for (on screen)
 
 **Heading**:
@@ -119,15 +119,15 @@ A line that starts a section of the page. Typed as one to four words ending in "
 _Avoid_: section title, header
 
 **Date to agree**:
-A Date line someone else has to agree to. Set with a tap on a saved, future Date line (**Ask someone to agree**, then the person), never typed. That person sees **Fine by me**; others see "Jo hasn't said yet". Moving the date asks again.
+A Date line someone else has to agree to. Set with a tap on a saved, future Date line (**Ask someone to agree**, then the person), never typed. That person sees **Fine by me**, which they can **Take back**; others see "Jo hasn't said yet". Moving the date to another future day asks again; moving it into the past clears the ask. Taking Jo off the page clears it too, with a note.
 _Avoid_: proposal, invite, RSVP
 
 **Jo to do**:
-How a line shows that it's someone's to do; "You to do" when it's yours. Typed as "@Jo" anywhere or "Jo to …" at the start, for a Member who can see the page, or picked in the line editor.
+How a line shows that it's someone's to do; "You to do" when it's yours. Typed as "@Jo" anywhere or "Jo to …" at the start, for a Member who can see the page; both stay in the words as typed. Changed by editing the words. Taking Jo off the page clears it, with a note.
 _Avoid_: for Jo (the round-7 words), assigned to Jo
 
 **new**:
-A quiet mark on a Project, line, note or reply that someone else added since you last opened that Project. It clears once you've looked. Never a count.
+A quiet mark on a Project, line, note or reply that someone else added since you last opened that Project. It clears once you've looked. Never a count. For a run of lines one person added together, it shows once, with "added by Sam, today (3 lines)"; a line someone else changed shows "changed by Jo".
 _Avoid_: unread, notification, badge
 
 ## Links

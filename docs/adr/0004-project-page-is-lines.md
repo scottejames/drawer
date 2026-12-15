@@ -1,6 +1,6 @@
 # 0004: A Project page is a list of lines
 
-**Status:** Proposed, 14 Dec 2026. Scott accepts or changes it after trying the round 9 prototype.
+**Status:** Proposed, 14 Dec 2026, updated after round 10. Scott accepts or changes it after trying round 10.
 **Amends:** [ADR 0003](0003-data-model-and-privacy.md) §2: Project, Step, Briefing and KeyDate. Its privacy, activity record, ids and Circle rules stand.
 
 **Decision.** A Project is a title, Only for, an ordered list of **lines**, and its Notes. One line is one record. It has a **kind** and the fields that go with that kind:
@@ -9,11 +9,11 @@
 |---|---|
 | Plain | words |
 | Heading | words |
-| Tick | words, `todo?` (a Member), `done?` {by, at}, `pinned` (at most one open pinned Tick: the next step) |
+| Tick | words, `todo?` (a Member), `done?` {by, at}, `pinned` (at most one open pinned Tick: the next step), `date?` and `dateText?` (a Tick with a date) |
 | Waiting on | `waitOn` (a name as typed), words, `since`, `chased?` |
-| Date | `date` (ISO), words, `agree?` (Members), `agreedBy?`, `was?` (the date it moved from) |
+| Date | `date` (ISO), `dateText` (the date as typed in the words), words, `agree?` (Members), `agreedBy?`, `was?` (the date it moved from) |
 
-Every line has `addedBy`, `addedAt`, its position, and `dropped?` {reason, by, at}.
+Every line has `addedBy`, `addedAt`, `changedBy?`, its position, and `dropped?` {reason, by, at}. Delete is a Drop with no reason asked, and "Not any more" on a Waiting on is a Drop too, so every line leaves a trace (P16).
 
 **Why.** Rounds 4 to 7 showed that real projects aren't linear. Scott: "more like a wiki… don't force [next steps]". ADR 0003's model, with a Step list, a derived Briefing of Facts, and separate KeyDates, forced every page into a to-do list with attachments. A page of lines holds a reference number, a heading, a list of presents and a date in the order the person wants. A single pinned Tick keeps the next step when there is one, without making one compulsory.
 
@@ -23,6 +23,9 @@ Every line has `addedBy`, `addedAt`, its position, and `dropped?` {reason, by, a
 
 **Consequences**
 - **Edits are commands on one line:** add, change, move, tick, drop, delete, pin, move date. No command writes the whole page back. That fixes round 7's lost line, where Jo's tick wiped Izzy's new line. It also follows ADR 0003's rule that arrays change one element at a time.
+- **Undo is the inverse of one command.** It reverses only the fields, lines and notes that command touched, never a saved copy of the page. Round 9's snapshot undo wiped work done after the action; `prototype/tests/undo.cjs` guards this.
+- **Who and when are shown quietly:** "added by Izzy, Tue" (once for a run of lines one person added together), and "changed by Jo" when someone else edits.
+- **Only for changes:** taking someone off a page clears their open to-dos and asks there, with a note, and Undo puts them back.
 - **Ordering:** each line has a sortable position key, so a move or insert changes one record.
 - **"New since you looked"** needs a per-Member, per-Project seen mark. That replaces ADR 0003's per-Circle `seenUpTo` for pages.
 - **Facts and Things (ADR 0003, St4) are not dropped,** but a line is no longer a Fact. How lines feed long-term memory is decided when St4 is designed.

@@ -28,7 +28,7 @@ The lead (the main session) orchestrates; agents do the work.
 3. **Build.** Snapshot first: copy `prototype/*` to `.sim-output/r<N>-snapshot/`. Then brief the `designer` with the exact cases to check, and bump `STORE_KEY` in `prototype/app.js` (`fb-proto-r<N>`).
 4. **Check.** Playwright with Chrome (`channel:'chrome'`) at 390x844, as Sam, Jo and Izzy, plus `?view=desk`, with no page errors. Run scripts from the repo root with `require(process.cwd() + '/node_modules/playwright')`. Privacy: Jo never sees "Jo's present", and Izzy never sees Christmas or "Izzy's 21st". Test hooks: `window.FB_readDate`, `window.FB_infer`.
 5. **Publish** the prototype for the owner (the lead holds the artifact details privately). Read every changed file in full first.
-6. **Try it:** hands-on reviews or `sim-user` runs. Every brief follows the "No happy paths" rule in the agent files: several sittings, 20 or more lines, real moments, two people. Condense the results into `docs/rounds/round-<N>.md`.
+6. **Try it:** run `ui-tester` (checks every principle the screen can show, as pass/fail), then hands-on reviews or `sim-user` runs. Every brief follows the "No happy paths" rule in the agent files: several sittings, 20 or more lines, real moments, two people. Condense the results into `docs/rounds/round-<N>.md`.
 7. **Commit locally** at the end of each round, so git keeps every prototype version. Push only when the owner asks in that turn.
 
 ## Working rules

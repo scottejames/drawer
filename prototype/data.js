@@ -1,4 +1,4 @@
-// Drawer prototype, round 8 (triggers and a live label): fake data for one Circle.
+// Drawer prototype, round 10: fake data for one Circle.
 // All people, businesses, numbers and addresses are made up. "Today" in the prototype is Mon 14 Dec 2026.
 //
 // Each project's page is authored below as short text, read once at load into lines with fields
@@ -49,7 +49,7 @@ window.FB_SEED = {
         '✓ Stocking fillers for everyone, £22 · Jo · Sat',
         '☐ Ellie: take the second green jumper back to the market stall, money back £30 · Jo',
         '## Wrapping',
-        '📅 2026-12-18 · evening, wrapping together · agree Jo',
+        '📅 2026-12-18 · Fri 18 Dec, evening: wrapping together · agree Jo',
         '✓ Wrapping paper and Sellotape · Jo · Sun',
         '## Also',
         '☐ Mulled wine · +jo 2026-12-13 · new'
@@ -196,8 +196,8 @@ window.FB_SEED = {
         'Izzy is home 19 Dec to 10 Jan, any day except the 24th',
         '',
         '## Booked',
-        "📅 2026-12-22 · 9.00am, Jo's check-up",
-        "📅 2026-12-22 · 9.20am, Sam's check-up",
+        "📅 2026-12-22 · Tue 22 Dec, 9.00am: Jo's check-up",
+        "📅 2026-12-22 · Tue 22 Dec, 9.20am: Sam's check-up",
         '',
         '## Last time',
         'June: one appointment was missed and rebooked. They waived the fee.'
@@ -242,7 +242,7 @@ window.FB_SEED = {
         '→ ☐ Call The Old Mill to book a table for 3 June',
         'The Old Mill: 01632 000 719',
         'All of us plus Kit: seven people',
-        "📅 2027-06-03 · Izzy's 21st birthday",
+        "📅 2027-06-03 · Thu 3 Jun 2027: Izzy's 21st birthday",
         '',
         '## Present',
         'Fujifilm X-T30 II camera, about £700. Ellie and Theo are chipping in',
@@ -262,7 +262,7 @@ window.FB_SEED = {
         'The photo booth at Millbrook station gives a digital code for the online form',
         'Old passport number: 5480 112 93',
         '☐ Fill in the online renewal form',
-        '📅 2027-04-14 · passport expires',
+        '📅 2027-04-14 · Wed 14 Apr 2027: passport expires',
         'Holiday is in August, so get it done well before'
       ].join('\n'),
       log: [
