@@ -11,9 +11,11 @@ export interface Backend {
 /** Cognito's emailed one-time code (ADR 0003 §4.3): no passwords anywhere. */
 export interface SignIn {
   isSignedIn(): Promise<boolean>;
-  sendCode(email: string): Promise<"codeSent" | "unknownEmail" | "tooManyTries" | "failed">;
+  /** `codeSent` whether or not the email has an account: nothing here may tell them apart. */
+  sendCode(email: string): Promise<"codeSent" | "tooManyTries" | "failed">;
   /** The code from the email just sent by sendCode. */
   confirmCode(code: string): Promise<"signedIn" | "wrongCode" | "expired" | "tooManyTries" | "failed">;
+  /** Never fails: a failure is logged, and the app has already left the signed-in screens. */
   signOut(): Promise<void>;
 }
 

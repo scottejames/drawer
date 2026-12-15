@@ -16,7 +16,7 @@ import {
 export const fakeCode = "12345678";
 export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home" };
 
-/** Sam is a Member of Home; Kit can sign in but has no Circle. Any other email is unknown. */
+/** Sam is a Member of Home; Kit can sign in but has no Circle. Any other email has no account. */
 const people: Record<string, PersonId> = {
   "sam@example.com": "01900000-0000-7000-8000-000000000002" as PersonId,
   "kit@example.com": "01900000-0000-7000-8000-000000000003" as PersonId,
@@ -51,14 +51,15 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[] } = {})
     stored: () => structuredClone({ ideas: home.ideas, activity: home.activity }),
     signIn: {
       isSignedIn: async () => signedIn !== undefined,
+      // Like Cognito with user-existence errors off: an unknown email "gets a code" that never works.
       sendCode: async (email) => {
-        if (people[email] === undefined) return "unknownEmail";
         codeSentTo = email;
         return "codeSent";
       },
       confirmCode: async (code) => {
-        if (code !== fakeCode || codeSentTo === undefined) return "wrongCode";
-        signedIn = people[codeSentTo];
+        const person = codeSentTo === undefined ? undefined : people[codeSentTo];
+        if (code !== fakeCode || person === undefined) return "wrongCode";
+        signedIn = person;
         return "signedIn";
       },
       signOut: async () => {

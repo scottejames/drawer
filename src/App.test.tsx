@@ -41,8 +41,9 @@ test("someone signed in with no Circle is asked to get an invite, and can sign o
   expect(await screen.findByLabelText("Your email")).toBeDefined();
 });
 
-test("Sign out goes back to the sign-in screen", async () => {
-  render(<App backend={fakeBackend({ signedInAs: "sam@example.com" })} />);
+test("Sign out goes back to the sign-in screen at once, even if signing out fails", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  render(<App backend={{ ...backend, signIn: { ...backend.signIn, signOut: () => new Promise(() => {}) } }} />);
 
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 

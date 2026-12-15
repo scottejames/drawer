@@ -21,8 +21,9 @@ type ConfirmCodeAnswer = Awaited<ReturnType<SignIn["confirmCode"]>>;
 const tooManyTries = { LimitExceededException: "tooManyTries", TooManyRequestsException: "tooManyTries" } as const;
 const sendCodeErrors: Record<string, SendCodeAnswer> = {
   ...tooManyTries,
-  UserNotFoundException: "unknownEmail",
-  NotAuthorizedException: "unknownEmail",
+  // Answered like a sent code, so the screen never says whether an email has an account.
+  UserNotFoundException: "codeSent",
+  NotAuthorizedException: "codeSent",
 };
 const confirmCodeErrors: Record<string, ConfirmCodeAnswer> = {
   ...tooManyTries,
@@ -66,10 +67,19 @@ const cognitoSignIn: SignIn = {
       return answerFor(error, confirmCodeErrors);
     }
   },
-  signOut: () => signOut(),
+  signOut: async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      // The app has already left the signed-in screens; the detail is for the console.
+      console.error(error);
+    }
+  },
 };
 
 const failed: Failed = { outcome: "failed" };
+const reasons: readonly Reason[] = ["notFound", "changedSince", "invalid"];
+const isReason = (sent: string | null): sent is Reason => reasons.some((reason) => reason === sent);
 
 const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
@@ -106,10 +116,11 @@ function appSyncApi(): DrawerApi {
     },
     act: async (command): Promise<ActAnswer> => {
       // AWSJSON arguments travel as a string; drawer-api reads it with commandFrom.
-      const data = await call<{ act: { outcome: string; reason: Reason | null } }>(actMutation, { command: JSON.stringify(command) });
+      const data = await call<{ act: { outcome: string; reason: string | null } }>(actMutation, { command: JSON.stringify(command) });
       if (data === undefined) return failed;
       const { outcome, reason } = data.act;
-      return outcome === "accepted" ? { outcome } : reason ? { outcome: "refused", reason } : failed;
+      if (outcome === "accepted") return { outcome };
+      return isReason(reason) ? { outcome: "refused", reason } : failed;
     },
   };
 }

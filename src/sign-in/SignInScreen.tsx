@@ -4,7 +4,6 @@ import type { SignIn } from "../backend";
 type Answer = Awaited<ReturnType<SignIn["sendCode"]>> | Awaited<ReturnType<SignIn["confirmCode"]>>;
 
 const problems: Partial<Record<Answer, string>> = {
-  unknownEmail: "We can't sign in that email. Ask someone for an invite.",
   wrongCode: "That code isn't right. Check the email and try again.",
   expired: "That code has expired. Send a new one.",
   tooManyTries: "Too many tries. Wait a few minutes, then try again.",
@@ -29,10 +28,10 @@ export function SignInScreen({ signIn, onSignedIn }: { signIn: SignIn; onSignedI
     const answer = step === "email" ? await signIn.sendCode(typed) : await signIn.confirmCode(typed);
     busyRef.current = false;
     setBusy(false);
+    if (answer === "expired") changeEmail();
     setProblem(problems[answer]);
     if (answer === "signedIn") onSignedIn();
     if (answer === "codeSent") setStep("code");
-    if (answer === "expired") setStep("email");
   }
 
   function changeEmail() {
@@ -55,7 +54,7 @@ export function SignInScreen({ signIn, onSignedIn }: { signIn: SignIn; onSignedI
           </>
         ) : (
           <>
-            <p>We've emailed a code to {email.trim()}.</p>
+            <p>If {email.trim()} is in the Drawer, we've emailed it a code.</p>
             <label htmlFor="code">Code from the email</label>
             <input
               id="code"

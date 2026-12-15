@@ -17,6 +17,8 @@ cfnUserPool.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
 // No password flows for the app, and no forgot-password route to setting one. Cognito still requires PASSWORD
 // among the first factors; people are created without one (docs/rounds/backend-deploy-plan.md says what remains).
 cfnUserPoolClient.explicitAuthFlows = ["ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"];
+// Sign-in answers alike for an email with no account, so the screen can't be used to find out who uses Drawer.
+cfnUserPoolClient.preventUserExistenceErrors = "ENABLED";
 cfnUserPool.accountRecoverySetting = { recoveryMechanisms: [{ name: "admin_only", priority: 1 }] };
 // Amplify always makes an identity pool and its outputs refer to it; it hands out no guest credentials and its roles get nothing.
 cfnIdentityPool.allowUnauthenticatedIdentities = false;

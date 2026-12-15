@@ -27,22 +27,27 @@ test("email, then the emailed code, signs you in", async () => {
   const { onSignedIn } = signInWith();
 
   await sendCodeTo(" sam@example.com ");
-  expect(await screen.findByText("We've emailed a code to sam@example.com.")).toBeDefined();
+  expect(await screen.findByText("If sam@example.com is in the Drawer, we've emailed it a code.")).toBeDefined();
   await enterCode(` ${fakeCode} `);
 
   await vi.waitFor(() => expect(onSignedIn).toHaveBeenCalledOnce());
 });
 
-test("an email with no way in says to ask for an invite", async () => {
-  signInWith();
+test("an unknown email and a known one get the same screen, and the same answer to a wrong code", async () => {
+  const screens: string[] = [];
+  for (const email of ["theo@example.com", "sam@example.com"]) {
+    signInWith();
+    await sendCodeTo(email);
+    await screen.findByLabelText("Code from the email");
+    await enterCode("11111111");
+    await screen.findByRole("alert");
+    screens.push(document.body.textContent?.replace(email, "<email>") ?? "");
+    cleanup();
+  }
 
-  await sendCodeTo("theo@example.com");
-
-  expect(await screen.findByRole("alert")).toHaveProperty(
-    "textContent",
-    "We can't sign in that email. Ask someone for an invite.",
-  );
-  expect(screen.getByLabelText("Your email")).toBeDefined();
+  expect(screens[0]).toBe(screens[1]);
+  expect(screens[0]).toContain("If <email> is in the Drawer, we've emailed it a code.");
+  expect(screens[0]).toContain("That code isn't right. Check the email and try again.");
 });
 
 test("a wrong code says so and lets you type it again", async () => {
@@ -64,6 +69,8 @@ test("an expired code goes back to the email, still filled in, to send a new one
 
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That code has expired. Send a new one.");
   expect(screen.getByLabelText("Your email")).toHaveProperty("value", "sam@example.com");
+  fireEvent.click(screen.getByRole("button", { name: "Send me a code" }));
+  expect(await screen.findByLabelText("Code from the email")).toHaveProperty("value", "");
 });
 
 test("too many tries, or a failure, gets a plain message", async () => {

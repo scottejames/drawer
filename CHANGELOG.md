@@ -4,7 +4,9 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 
 ## Slice 1: sign-in (15 Dec 2026)
 The app's first real screens, against fakes; nothing here has touched AWS.
-- **Sign in** with an emailed code (Cognito's choice-based sign-in, emailed code only, no passwords): your email, then the code. Plain messages for an email with no way in ("Ask someone for an invite"), a wrong or expired code, too many tries, and anything else. **Sign out** from the top of the screen.
+- **Sign in** with an emailed code (Cognito's choice-based sign-in, emailed code only, no passwords): your email, then the code. Plain messages for a wrong or expired code, too many tries, and anything else. **Sign out** from the top of the screen; it leaves the signed-in screens at once, even if Cognito's sign-out fails.
+- **Nobody can find out who uses Drawer:** a known and an unknown email get the same screen ("If … is in the Drawer, we've emailed it a code.") and the same answer to a wrong code. The user pool client pins Cognito's `PreventUserExistenceErrors` (Amplify's default, now asserted in `amplify/backend.test.ts`).
+- **Tab icon:** `public/favicon.svg`, so the browser's request for one doesn't fail.
 - **No Circle yet:** someone signed in who isn't a Member anywhere sees "Ask someone for an invite."
 - **Only what slice 1 has:** the app opens on Ideas with no tab bar. The three tabs, opening on Projects (spec §5), come back with Projects in slice 2.
 - **One seam to AWS** (`src/backend.ts`): screens see sign-in and the three API operations, never Amplify, and every failure comes back as one "failed" answer with the detail in the console. `amplify-backend.ts` is the real one; `fake-backend.ts` runs the real core rules in memory for tests and the end-to-end build.

@@ -37,8 +37,9 @@ describe("sign-in by emailed code", () => {
   });
 
   test.each([
-    ["UserNotFoundException", "unknownEmail"],
-    ["NotAuthorizedException", "unknownEmail"],
+    // Answered like a sent code, so the screen never says whether an email has an account.
+    ["UserNotFoundException", "codeSent"],
+    ["NotAuthorizedException", "codeSent"],
     ["LimitExceededException", "tooManyTries"],
     ["TooManyRequestsException", "tooManyTries"],
     ["NetworkError", "failed"],
@@ -67,6 +68,12 @@ describe("sign-in by emailed code", () => {
     expect(await signIn.confirmCode("12345678")).toBe(answer);
   });
 
+  test("a sign-out that fails is logged, not thrown: the screen has already gone", async () => {
+    auth.signOut.mockRejectedValue(cognitoError("NetworkError"));
+
+    await expect(signIn.signOut()).resolves.toBeUndefined();
+  });
+
   test("signed in is whether Cognito has a current user", async () => {
     auth.getCurrentUser.mockResolvedValue({ userId: "x" });
     expect(await signIn.isSignedIn()).toBe(true);
@@ -91,6 +98,10 @@ describe("drawer-api through AppSync", () => {
 
     graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "changedSince" } } });
     expect(await api.act(command)).toEqual({ outcome: "refused", reason: "changedSince" });
+
+    // A reason this app doesn't know would have no message to show.
+    graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "somethingNew" } } });
+    expect(await api.act(command)).toEqual({ outcome: "failed" });
   });
 
   test("a server error, resolved or rejected, is failed and carries no detail", async () => {

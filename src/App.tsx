@@ -22,9 +22,9 @@ export function App({ backend }: { backend: Backend }) {
     void backend.signIn.isSignedIn().then((signedIn) => (signedIn ? findCircles() : setWhere("signedOut")));
   }, [backend, findCircles]);
 
-  async function signOut() {
-    await backend.signIn.signOut();
+  function signOut() {
     setWhere("signedOut");
+    void backend.signIn.signOut();
   }
 
   if (where === "signedOut") return <SignInScreen signIn={backend.signIn} onSignedIn={findCircles} />;
