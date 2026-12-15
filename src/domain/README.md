@@ -32,8 +32,9 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 ## How it's used
 The `drawer-api` Lambda ([`amplify/functions/drawer-api/`](../../amplify/functions/drawer-api/)) does this; later handlers copy it.
 - Read every id in a request with `idFrom`; anything else is refused before `decide` is called (`command.ts`).
-- Load the Circle's Members first and stop with `notFound` unless the caller is a current Member, so a non-member and a missing Circle take the same path and nothing else is read. Then load what the command names (the Idea, the activity) and call `decide` (`api.ts`).
-- Write the changes and the activity in one transaction: creates only if nothing has that id, updates only if the fields still equal `before` (`table.ts`).
-- **If a condition fails, reload and call `decide` again;** don't answer `changedSince` straight away. A retry that raced its first attempt then gets the retry's answer, and a real change by someone else gets `changedSince`. After three failed writes in a row the answer is `changedSince`. `api.test.ts` reproduces both races.
+- Read the caller's own Member item first and stop with `notFound` unless it exists with no `leftAt`, so a non-member, a former Member and a missing Circle all stop after that one read. Then load the Circle's Members and what the command names, and call `decide` (`api.ts`).
+- Read the Idea before the command's own activity, so a resend whose first delivery commits between the two reads sees that activity whenever it sees the change. An Undo's target activity is read first, and its Idea is looked up even when the target is missing, so a missing activity and someone else's cost the same reads.
+- Write the changes and the activity in one transaction: creates only if nothing has that id, updates only if the fields still equal `before`, and all of it only if the actor's Member item still has no `leftAt` (`table.ts`).
+- **If a condition fails, reload and call `decide` again;** don't answer `changedSince` straight away. A retry that raced its first attempt then gets the retry's answer, and a real change by someone else gets `changedSince`. Three failed writes in a row is an error ("Something went wrong"), not `changedSince`: `changedSince` comes only from the core rules. `api.test.ts` reproduces both races.
 - Reads are strongly consistent, so the reload sees the write that beat ours.
 - Any failure reaches the caller as one plain message ("Something went wrong. Try again."); the detail goes to the log.

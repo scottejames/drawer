@@ -30,6 +30,7 @@ type Item = Record<string, unknown>;
 /** The table's keys (ADR 0003 §7). A Circle is one partition; lookups have their own. */
 export const keys = {
   circle: (circleId: CircleId) => ({ PK: `C#${circleId}`, SK: "CIRCLE" }),
+  member: (circleId: CircleId, person: PersonId) => ({ PK: `C#${circleId}`, SK: `MEMBER#${person}` }),
   idea: (circleId: CircleId, ideaId: IdeaId) => ({ PK: `C#${circleId}`, SK: `IDEA#${ideaId}` }),
   activity: (circleId: CircleId, activityId: ActivityId) => ({ PK: `C#${circleId}`, SK: `ACT#${activityId}` }),
   cognito: (sub: string) => ({ PK: `COGNITO#${sub}`, SK: "PERSON" }),
@@ -68,6 +69,10 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
     },
     circlesOf: async (person) =>
       (await query(`PERSON#${person}`, "CIRCLE#")).map((item) => field(item, "circleId", idFrom<CircleId>)),
+    member: async (circleId, person) => {
+      const item = await get(keys.member(circleId, person));
+      return item && memberFrom(item);
+    },
     circle: async (circleId) => {
       const [item, members] = await Promise.all([get(keys.circle(circleId)), query(`C#${circleId}`, "MEMBER#")]);
       return item && { circle: circleFrom(item), members: members.map(memberFrom) };
@@ -90,14 +95,26 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
   };
 }
 
-/** Creates only if nothing has the key; updates only if the fields still equal `before` (ADR 0003 §4.3). */
+/**
+ * Creates only if nothing has the key; updates only if the fields still equal `before` (ADR 0003 §4.3);
+ * and all of it only if the actor is still a Member, so someone who leaves mid-request writes nothing.
+ */
 export function transactionFor(table: string, { changes, activity }: Accepted): TransactWriteCommandInput {
   const put = (item: Item) => ({ Put: { TableName: table, Item: item, ConditionExpression: "attribute_not_exists(PK)" } });
   const write = (change: Change) =>
     change.kind === "createIdea"
       ? put({ ...keys.idea(change.idea.circleId, change.idea.id), ...change.idea })
       : { Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } };
-  return { TransactItems: [...changes.map(write), put({ ...keys.activity(activity.circleId, activity.id), ...activity })] };
+  const stillMember = {
+    ConditionCheck: {
+      TableName: table,
+      Key: keys.member(activity.circleId, activity.by),
+      ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)",
+    },
+  };
+  return {
+    TransactItems: [...changes.map(write), put({ ...keys.activity(activity.circleId, activity.id), ...activity }), stillMember],
+  };
 }
 
 // Works from the fields' own keys, so a field added to IdeaFields (Later's date) is conditioned too.

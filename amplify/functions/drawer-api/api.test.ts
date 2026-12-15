@@ -192,17 +192,57 @@ describe("the act mutation", () => {
     expect(repository.stored(home.id).activity.map((activity) => activity.id)).toEqual([fromPhone.id]);
   });
 
-  test("keeps failing its condition: gives up after three attempts with changedSince", async () => {
+  test("keeps failing its condition: gives up after three attempts with the plain error, since no rule refused it", async () => {
     const repository = fakeRepository(people, [homeWith()]);
     repository.write = async () => {
       repository.writes += 1;
       return "conflict";
     };
-    expect(await answer(request("act", "sub-sam", { command: capture(1, "Fix the gate") }), repository, now)).toEqual({
-      outcome: "refused",
-      reason: "changedSince",
-    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(answer(request("act", "sub-sam", { command: capture(1, "Fix the gate") }), repository, now)).rejects.toThrow(
+      "Something went wrong. Try again.",
+    );
     expect(repository.writes).toBe(3);
+    log.mockRestore();
+  });
+
+  describe("a resend whose first delivery lands between two of its reads", () => {
+    // If the resend sees the change the first delivery made, it must also see that delivery's activity.
+    test.each<[string, Command, Parameters<typeof homeWith>[0]]>([
+      ["a capture", capture(1, "Fix the gate"), {}],
+      ["a Delete", { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) }, { ideas: [ideaBy(sam, 1)] }],
+    ])("%s is answered as done", async (_what, command, before) => {
+      const repository = fakeRepository(people, [homeWith(before)]);
+      repository.afterFirstContentRead = () => repository.land(accepted(decide(command, sam.personId, homeWith(before), now)));
+
+      expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual({ outcome: "accepted" });
+      expect(repository.stored(home.id).activity.map((activity) => activity.id)).toEqual([command.id]);
+    });
+  });
+
+  test("a Member who leaves between our load and our write: the write fails, the reload finds no membership, nothing is written", async () => {
+    const idea = ideaBy(sam, 1);
+    const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
+    repository.beforeNextWrite = () => repository.leave(home.id, sam.personId, now);
+    const command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+
+    expect(await answer(request("act", "sub-sam", { command }), repository, now)).toEqual(notFound);
+    expect(repository.writes).toBe(1);
+    expect(repository.stored(home.id).ideas).toEqual([idea]);
+    expect(repository.stored(home.id).activity).toEqual([]);
+  });
+
+  test("Undo of another Member's activity does the same reads as Undo of one that doesn't exist", async () => {
+    const samsIdea = ideaBy(sam, 1, "deleted");
+    const samsDelete = deleteOf(samsIdea, "unsorted", 10);
+    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
+    const undo = (activityId: typeof samsDelete.id) => ({ type: "takeBack", id: commandId(5), circleId: home.id, activityId });
+    const hidden = fakeRepository(people, [snapshot]);
+    const missing = fakeRepository(people, [snapshot]);
+
+    expect(await answer(request("act", "sub-jo", { command: undo(samsDelete.id) }), hidden, now)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now)).toEqual(notFound);
+    expect(hidden.reads).toEqual(missing.reads);
   });
 });
 
@@ -239,11 +279,11 @@ describe("who is calling", () => {
     const command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
     expect(await answer(as("act", { command }), fake, now)).toEqual(notFound);
     expect(fake.writes).toBe(0);
-    expect(fake.contentReads).toBe(0);
+    expect(fake.reads).toEqual([]);
   });
 });
 
-describe("membership is checked before any of the Circle's content is read", () => {
+describe("membership is checked first: the caller's Member item is read before anything else", () => {
   const samsIdea = ideaBy(sam, 1);
   const samsCapture = captureOf(samsIdea, 10);
   const repository = () => fakeRepository(people, [homeWith({ ideas: [samsIdea], activity: [samsCapture] })]);
@@ -254,12 +294,22 @@ describe("membership is checked before any of the Circle's content is read", () 
     ["Izzy, who has left", "sub-izzy", home.id],
     ["Kit, who was never a Member", "sub-kit", home.id],
     ["a Circle that doesn't exist", "sub-sam", elsewhere],
-  ])("%s: Ideas, Delete and Undo answer notFound without reading any Idea or activity", async (_who, sub, circleId) => {
+  ])("%s: Ideas, Delete and Undo answer notFound after reading only that Member item", async (_who, sub, circleId) => {
     const fake = repository();
     expect(await answer(request("ideas", sub, { circleId }), fake, now)).toEqual(notFound);
     expect(await answer(request("act", sub, { command: { ...deletion, circleId } }), fake, now)).toEqual(notFound);
     expect(await answer(request("act", sub, { command: { ...undo, circleId } }), fake, now)).toEqual(notFound);
-    expect(fake.contentReads).toBe(0);
+    expect(fake.reads).toEqual([
+      ["member", 1],
+      ["member", 1],
+      ["member", 1],
+    ]);
+  });
+
+  test("the circles query reads nothing more of a Circle its caller has left", async () => {
+    const fake = repository();
+    expect(await answer(request("circles", "sub-izzy"), fake, now)).toEqual([]);
+    expect(fake.reads).toEqual([["member", 1]]);
   });
 });
 

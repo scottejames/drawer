@@ -2,7 +2,7 @@ import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dy
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
 import { decide, type Accepted, type Command, type Decision } from "../../../src/domain";
-import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, now, sam } from "../../../src/domain/fixtures";
+import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, kit, now, sam } from "../../../src/domain/fixtures";
 import { tableRepository, transactionFor } from "./table";
 
 const table = "DrawerTable";
@@ -38,7 +38,25 @@ describe("the transaction for an accepted command", () => {
             ConditionExpression: "attribute_not_exists(PK)",
           },
         },
+        {
+          ConditionCheck: {
+            TableName: table,
+            Key: { PK: pk, SK: `MEMBER#${sam.personId}` },
+            ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)",
+          },
+        },
       ],
+    });
+  });
+
+  test("every transaction holds only while its actor is still a Member", () => {
+    const decision = accepted(decide(deletion, sam.personId, homeWith({ ideas: [idea] }), now));
+    expect(transactionFor(table, decision).TransactItems?.at(-1)).toEqual({
+      ConditionCheck: {
+        TableName: table,
+        Key: { PK: pk, SK: `MEMBER#${sam.personId}` },
+        ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)",
+      },
     });
   });
 
@@ -76,6 +94,7 @@ describe("reading the table", () => {
     const repository = tableRepository(client, table);
     await repository.personFor("sub-sam");
     await repository.circlesOf(sam.personId);
+    await repository.member(home.id, sam.personId);
     await repository.circle(home.id);
     await repository.ideas(home.id, "all");
     await repository.ideas(home.id, [idea.id]);
@@ -99,7 +118,7 @@ describe("reading the table", () => {
   test("what a transaction writes reads back as the same records", async () => {
     const capturing = accepted(decide(capture, sam.personId, homeWith(), now));
     const items = new Map(
-      transactionFor(table, capturing).TransactItems?.map(({ Put }) => [`${Put?.Item?.["SK"]}`, Put?.Item]) ?? [],
+      transactionFor(table, capturing).TransactItems?.flatMap(({ Put }) => (Put ? [[`${Put.Item?.["SK"]}`, Put.Item]] : [])) ?? [],
     );
     const { client } = clientAnswering((command) => ({ Item: items.get(`${(command as GetCommand).input.Key?.["SK"]}`) }));
     const repository = tableRepository(client, table);
@@ -130,6 +149,18 @@ describe("reading the table", () => {
         : { Items: [{ PK: pk, SK: `MEMBER#${left.personId}`, ...left }] },
     );
     expect(await tableRepository(client, table).circle(home.id)).toEqual({ circle: home, members: [left] });
+  });
+
+  test("reads one person's Member item by its key, and nothing for someone who has none", async () => {
+    const { client, send } = clientAnswering((command) =>
+      (command as GetCommand).input.Key?.["SK"] === `MEMBER#${sam.personId}`
+        ? { Item: { PK: pk, SK: `MEMBER#${sam.personId}`, ...sam } }
+        : {},
+    );
+    const repository = tableRepository(client, table);
+    expect(await repository.member(home.id, sam.personId)).toEqual(sam);
+    expect(await repository.member(home.id, kit)).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   test("a Circle with no CIRCLE item is not there", async () => {
