@@ -40,5 +40,6 @@ export interface DrawerApi {
   joinCircle(invite: JoinBy, name: string): Promise<JoinAnswer>;
 }
 
-export type ActAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: Reason } | Failed;
+/** `unchanged`: already as asked (a tick on a line someone has just ticked). Nothing was written, so there's nothing to Undo. */
+export type ActAnswer = { outcome: "accepted" } | { outcome: "unchanged" } | { outcome: "refused"; reason: Reason } | Failed;
 export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: JoinRefusal } | Failed;

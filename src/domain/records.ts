@@ -56,6 +56,13 @@ export interface Project {
   title: string;
   /** Titles a rename replaced, oldest first. Only ever added to. */
   earlier: readonly EarlierWords[];
+  /**
+   * The newest action on this Project or its lines, which orders the Projects list. Every page command
+   * writes it with a condition on its value, so two writes to one page never interleave.
+   */
+  lastActivity: ActivityId;
+  /** When the server took that action, which orders the list: the id was made on a phone, whose clock can be off. */
+  lastActivityAt: ServerTime;
   /** Set by taking back its creation (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
 }
@@ -171,6 +178,30 @@ export interface Invite {
   createdBy: PersonId;
   /** Seconds since 1970, the form DynamoDB's TTL reads. */
   expiresAt: number;
+}
+
+/**
+ * D2's take-back condition, for every record: every field named in `before` or `after` still has `after`'s
+ * value (absent means absent). A mark is the same if it's by the same person at the same time, whatever
+ * order storage kept its keys in.
+ */
+export function sameFields<F extends object>(record: F, before: Partial<F>, after: Partial<F>): boolean {
+  return fieldNames(before, after).every((key) => same(record[key], after[key]));
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (isMark(a) && isMark(b)) return a.by === b.by && a.at === b.at;
+  return a === b;
+}
+
+function isMark(value: unknown): value is Mark {
+  return typeof value === "object" && value !== null;
+}
+
+/** The keys of all these fields together. */
+export function fieldNames<F extends object>(...fields: Partial<F>[]): (keyof F)[] {
+  // Object.keys is typed string[]; these are the fields' own keys.
+  return [...new Set(fields.flatMap((each) => Object.keys(each)))] as (keyof F)[];
 }
 
 /** What the domain core needs to know about one Circle to answer a read or decide a command. */

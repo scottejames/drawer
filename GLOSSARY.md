@@ -145,6 +145,10 @@ _Avoid_: proposal, invite, RSVP
 How a line shows that it's someone's to do; "You to do" when it's yours. Typed as "@Jo" anywhere or "Jo to …" at the start, for a Member who can see the page; both stay in the words as typed. Changed by editing the words. Taking Jo off the page clears it, with a note.
 _Avoid_: for Jo (the round-7 words), assigned to Jo
 
+**Position** *(internal)*:
+Where a line sits on its page: a short string that sorts between its neighbours', so adding a line changes only that line. Two lines with the same position are ordered by which was made first.
+_Avoid_: order, index, rank
+
 **new**:
 A quiet mark on a Project, line, note or reply that someone else added since you last opened that Project. It clears once you've looked. Never a count. For a run of lines one person added together, it shows once, with "added by Sam, today (3 lines)"; a line someone else changed shows "changed by Jo".
 _Avoid_: unread, notification, badge

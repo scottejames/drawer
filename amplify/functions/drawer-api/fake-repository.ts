@@ -149,6 +149,7 @@ function applied({ ideas, activity, members }: Stored, accepted: Accepted, invit
   const holds = accepted.changes.every((change) => {
     if (change.kind === "createIdea") return ideaWith(change.idea.id) === undefined;
     if (change.kind === "createInvite") return !invites.has(change.invite.tokenHash);
+    if (change.kind !== "updateIdea") throw new Error("Projects are written from slice 2 PR 2: command.ts doesn't accept page commands yet");
     const idea = ideaWith(change.ideaId);
     return idea !== undefined && fieldsOf(change).every((name) => idea[name] === change.before[name]);
   });
@@ -157,7 +158,7 @@ function applied({ ideas, activity, members }: Stored, accepted: Accepted, invit
   for (const change of accepted.changes) {
     if (change.kind === "createIdea") ideas.push(structuredClone(change.idea));
     else if (change.kind === "createInvite") invites.set(change.invite.tokenHash, structuredClone(change.invite));
-    else {
+    else if (change.kind === "updateIdea") {
       const idea = ideaWith(change.ideaId);
       for (const name of fieldsOf(change)) {
         if (idea === undefined) continue;

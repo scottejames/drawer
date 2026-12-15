@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { checkIdeaWords, decide, withinClockWindow, type Command, type Decision } from "./decide";
+import { decide, withinClockWindow, type Command, type Decision } from "./decide";
+import { checkIdeaWords } from "./words";
 import {
   captureOf,
   commandId,

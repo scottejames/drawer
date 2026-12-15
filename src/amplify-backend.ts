@@ -138,7 +138,7 @@ function appSyncApi(): DrawerApi {
       const data = await call<{ act: { outcome: string; reason: string | null } }>(actMutation, { command: JSON.stringify(command) });
       if (data === undefined) return failed;
       const { outcome, reason } = data.act;
-      if (outcome === "accepted") return { outcome };
+      if (outcome === "accepted" || outcome === "unchanged") return { outcome };
       return isReason(reason) ? { outcome: "refused", reason } : failed;
     },
     joinCircle: async (invite, name): Promise<JoinAnswer> => {

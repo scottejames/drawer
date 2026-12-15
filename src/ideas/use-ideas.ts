@@ -84,7 +84,8 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   async function save(command: Command): Promise<boolean> {
     setProblem(undefined);
     const saved = await watcher.save(command);
-    if (saved.outcome === "accepted") return true;
+    // `unchanged` comes only from a tick or untick on a page, never from an Idea command.
+    if (saved.outcome !== "refused") return true;
     const stale = saved.reason === "invalid" && !withinClockWindow(command.id, Date.now());
     setProblem(stale ? waitedTooLong : refusals[saved.reason]);
     if (command.type === "captureIdea") change((ideas) => ideas.filter((idea) => idea.id !== command.ideaId));

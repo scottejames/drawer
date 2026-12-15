@@ -1,5 +1,6 @@
-import type { IdeaId, PersonId } from "./ids";
-import type { CircleSnapshot, Idea } from "./records";
+import type { ActivityId, IdeaId, LineId, PersonId, ProjectId, ServerTime } from "./ids";
+import { byPosition } from "./position";
+import type { Activity, CircleSnapshot, Idea, Line, PageActivity, Project } from "./records";
 
 export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome: "refused"; reason: "notFound" };
 
@@ -14,7 +15,7 @@ export function visibleIdeas(person: PersonId, snapshot: Pick<CircleSnapshot, "m
 }
 
 /** The Ideas list's order. UUIDv7 ids sort by the time they were made, so the newest has the largest id. */
-export function newestFirst(a: Pick<Idea, "id">, b: Pick<Idea, "id">): number {
+export function newestFirst(a: { id: string }, b: { id: string }): number {
   return a.id === b.id ? 0 : a.id < b.id ? 1 : -1;
 }
 
@@ -26,4 +27,63 @@ export function isCurrentMember(person: PersonId, snapshot: Pick<CircleSnapshot,
 /** The Idea, if this person can see it: an Idea is visible only to its author, in every state. */
 export function ideaSeenBy(person: PersonId, ideaId: IdeaId, snapshot: CircleSnapshot): Idea | undefined {
   return snapshot.ideas.find((idea) => idea.id === ideaId && idea.createdBy === person);
+}
+
+export type ProjectsView = { outcome: "found"; projects: readonly Project[] } | { outcome: "refused"; reason: "notFound" };
+
+/** The Projects list: every Project this person may see, the one with the newest action first. */
+export function visibleProjects(person: PersonId, snapshot: CircleSnapshot): ProjectsView {
+  if (!isCurrentMember(person, snapshot)) return { outcome: "refused", reason: "notFound" };
+  const seen = snapshot.projects.filter((project) => projectSeenBy(person, project.id, snapshot) !== undefined);
+  return { outcome: "found", projects: seen.toSorted((a, b) => latestFirst({ at: a.lastActivityAt, id: a.lastActivity }, { at: b.lastActivityAt, id: b.lastActivity })) };
+}
+
+export type PageView = { outcome: "found"; project: Project; lines: readonly Line[] } | { outcome: "refused"; reason: "notFound" };
+
+/** A Project's page: its lines in order, dropped ones included (P16). Missing, hidden and not-yours all look the same. */
+export function projectPage(person: PersonId, projectId: ProjectId, snapshot: CircleSnapshot): PageView {
+  const project = projectSeenBy(person, projectId, snapshot);
+  if (project === undefined) return { outcome: "refused", reason: "notFound" };
+  const lines = snapshot.lines.filter((line) => line.projectId === project.id && line.removedAt === undefined);
+  return { outcome: "found", project, lines: lines.toSorted(byPosition) };
+}
+
+/**
+ * The Project, hidden or not, if this person may see it: in slice 2, every current Member sees every
+ * Project. Slice 4's Only for is checked here, so every read and command gets it.
+ */
+export function projectOpenTo(person: PersonId, projectId: ProjectId, snapshot: CircleSnapshot): Project | undefined {
+  return isCurrentMember(person, snapshot) ? snapshot.projects.find((project) => project.id === projectId) : undefined;
+}
+
+/** The Project, if this person may see it and it isn't hidden by a take-back. */
+export function projectSeenBy(person: PersonId, projectId: ProjectId, snapshot: CircleSnapshot): Project | undefined {
+  const project = projectOpenTo(person, projectId, snapshot);
+  return project?.removedAt === undefined ? project : undefined;
+}
+
+/** The line and its Project, if this person may see the Project and neither is hidden. */
+export function lineSeenBy(person: PersonId, lineId: LineId, snapshot: CircleSnapshot): { line: Line; project: Project } | undefined {
+  const line = snapshot.lines.find((candidate) => candidate.id === lineId && candidate.removedAt === undefined);
+  const project = line && projectSeenBy(person, line.projectId, snapshot);
+  return line && project && { line, project };
+}
+
+/**
+ * The newest action on a line, for "Jo has changed this since" when a Save or Undo is refused: its `by` is who
+ * (a tick, a drop or an Undo leave no words in `earlier`, so it can't come from there). For PR 3, from the
+ * activity the page read returns: PR 3 names the newest action by someone else, and says "you, on another
+ * device" only when there's none.
+ */
+export function lastActionOn(lineId: LineId, activity: readonly Activity[]): PageActivity | undefined {
+  return activity.filter((action): action is PageActivity => "lineId" in action && action.lineId === lineId).toSorted(latestFirst)[0];
+}
+
+/**
+ * Newest first by when the server took it, then by id. An id was made on a phone, which the server lets be
+ * up to 10 minutes off its own clock, so ids alone can put a later action first.
+ */
+function latestFirst(a: { at: ServerTime; id: ActivityId }, b: { at: ServerTime; id: ActivityId }): number {
+  if (a.at !== b.at) return a.at < b.at ? 1 : -1;
+  return newestFirst(a, b);
 }

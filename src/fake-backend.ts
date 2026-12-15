@@ -116,10 +116,13 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
         if (actor === undefined) return { outcome: "refused", reason: "notFound" };
         const decision = decide(command, actor, home, serverTime(Date.now()));
         if (decision.outcome === "refused") return decision;
+        // Already as asked (a tick on a done Tick): nothing to write, and nothing to Undo.
+        if (decision.outcome === "unchanged") return decision;
         for (const change of decision.changes) {
           if (change.kind === "createIdea") home.ideas.push(change.idea);
           else if (change.kind === "createInvite") invites.set(change.invite.tokenHash, change.invite);
-          else home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? updated(idea, change.after) : idea));
+          else if (change.kind === "updateIdea") home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? updated(idea, change.after) : idea));
+          else throw new Error("The fake writes Projects from slice 2 PR 3");
         }
         if (decision.changes.length > 0) home.activity.push(decision.activity);
         // As drawer-api does: an accepted invite lets that email sign in.

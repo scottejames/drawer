@@ -1,10 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { decide } from "./decide";
-import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, now, nowMs, personId, sam } from "./fixtures";
+import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, lineId, lineOn, minutes, now, nowMs, personId, projectBy, sam } from "./fixtures";
 import { serverTime } from "./ids";
-import type { CircleSnapshot, IdeaState, Member } from "./records";
-import { newestFirst, visibleIdeas } from "./visibility";
+import type { CircleSnapshot, IdeaState, Line, Member, PageActivity } from "./records";
+import { lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
 
 describe("the Ideas a person sees", () => {
   test("are only their own, in every state, newest first", () => {
@@ -106,4 +106,78 @@ test("newestFirst puts the latest-made id first, so the app can put an Idea back
 
   expect(ideas.toSorted(newestFirst).map((idea) => idea.id)).toEqual([ideaId(3), ideaId(2), ideaId(1)]);
   expect(newestFirst(ideaBy(sam, 1), ideaBy(sam, 1))).toBe(0);
+});
+
+const samsProject = projectBy(sam, 1, "Winter tyres");
+const tick = (n: number, fields: Partial<Line> = {}) => lineOn(samsProject, n, { kind: "tick", words: `Tick ${n}`, ...fields });
+const done = { by: jo.personId, at: serverTime(nowMs - 20 * minutes) };
+const page = (lines: Line[]) => homeWith({ projects: [samsProject], lines });
+
+describe("what a Member sees", () => {
+  const older = projectBy(jo, 2, "Christmas", 800);
+  const hidden = { ...projectBy(sam, 3), removedAt: now };
+
+  test("every Project in the Circle except hidden ones, the one with the newest action first", () => {
+    const snapshot = homeWith({ projects: [older, samsProject, hidden] });
+
+    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older] });
+  });
+
+  test("the list's order is by when the server took each newest action, not by ids made on phones", () => {
+    // Jo's id was made on a phone running 9 minutes slow, so it sorts before Sam's though it arrived after.
+    const josLater = { ...projectBy(jo, 2, "Christmas", 800), lastActivityAt: now };
+    const samsEarlier = { ...projectBy(sam, 3, "Tyres", 950), lastActivityAt: serverTime(nowMs - 9 * minutes) };
+    const sameMoment = { ...projectBy(sam, 4, "Gate", 700), lastActivityAt: now };
+
+    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier] });
+  });
+
+  test("a page's lines in order, dropped ones included and removed ones left out", () => {
+    const dropped = tick(2, { dropped: done });
+    const lines = [tick(3), tick(1, { removedAt: now }), dropped, lineOn(samsProject, 0)];
+
+    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)] });
+  });
+
+  test.each([
+    ["a missing Project", homeWith(), sam.personId],
+    ["a hidden Project", homeWith({ projects: [{ ...samsProject, removedAt: now }] }), sam.personId],
+    ["Izzy, who has left", page([]), izzy.personId],
+    ["Kit, who never joined", page([]), kit],
+  ])("%s is notFound", (_what, snapshot, person) => {
+    expect(projectPage(person, samsProject.id, snapshot)).toEqual({ outcome: "refused", reason: "notFound" });
+  });
+
+  test.each([izzy.personId, kit])("the Projects list is notFound for someone who isn't a current Member", (person) => {
+    expect(visibleProjects(person, page([]))).toEqual({ outcome: "refused", reason: "notFound" });
+  });
+});
+
+test("who last acted on a line comes from the newest activity naming it, whatever kind of action it was", () => {
+  const act = (n: number, by: Member, line = lineId(1)): PageActivity => ({
+    id: commandId(n),
+    circleId: home.id,
+    by: by.personId,
+    at: now,
+    verb: "line.unticked",
+    projectId: samsProject.id,
+    lineId: line,
+    before: {},
+    after: {},
+  });
+  const activity = [act(3, jo), act(1, sam), act(5, sam, lineId(2))];
+
+  expect(lastActionOn(lineId(1), activity)).toBe(activity[0]);
+  expect(lastActionOn(lineId(9), activity)).toBeUndefined();
+});
+
+test("the last action on a line is the one the server took last, even if a slow phone made its id earlier", () => {
+  const action = (n: number, by: Member, at: number): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.dropped", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {} });
+  // Sam drops the line; Jo brings it back 9 minutes later, under an id her slow phone made before Sam's.
+  const samsDrop = action(5, sam, nowMs - 9 * minutes);
+  const josBringBack = { ...action(3, jo, nowMs), verb: "line.broughtBack" as const };
+  const sameMoment = action(2, izzy, nowMs);
+
+  expect(lastActionOn(lineId(1), [samsDrop, josBringBack])).toBe(josBringBack);
+  expect(lastActionOn(lineId(1), [sameMoment, samsDrop, josBringBack])).toBe(josBringBack);
 });

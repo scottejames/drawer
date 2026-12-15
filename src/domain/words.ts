@@ -11,3 +11,15 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function isBlank(text: string): boolean {
   return /^[\s\p{Cf}]*$/u.test(text);
 }
+
+/** Scott, 15 Dec: an Idea is one sentence, so 1,000 characters is plenty. */
+const longestIdea = 1000;
+
+/**
+ * Whether these words can be an Idea, or a title or line (which can be an Idea's words). The app checks
+ * before sending, so a refusal never costs the typed words.
+ */
+export function checkIdeaWords(text: string): "ok" | "blank" | "tooLong" {
+  if (isBlank(text)) return "blank";
+  return characters(text) > longestIdea ? "tooLong" : "ok";
+}
