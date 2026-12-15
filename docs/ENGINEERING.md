@@ -49,7 +49,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - A context does one job, and its hook throws outside its provider.
 
 ## 5. Amplify Gen2
-- **No `a.model()` tables** (ADR 0003, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket.
+- **No `a.model()` tables** (ADR 0003, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket. Amplify always adds an identity pool and an IAM mode on the API: keep the pool without guest access and its roles without permissions, treat a caller without a user-pool `sub` as nobody, and pin both with CDK assertion tests (`amplify/backend.test.ts`).
 - Every custom operation is `allow.authenticated()`; the handler checks Circle membership, then applies the domain visibility filter. The one exception is `joinCircle`, which is authorised by a valid, unexpired invite for the signed-in email instead (ADR 0003 §4.3, "Joining a Circle").
 - Writes are one `act` command, validated at the boundary, written in one transaction with conditions on the fields it changes. Arrays change one element at a time.
 - Amplify operations **resolve** with `{ data: null, errors }` on server errors. Every save goes through one save-watcher that surfaces failures. Test mocks use that shape.

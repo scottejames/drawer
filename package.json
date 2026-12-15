@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.domain.json && tsc -p tsconfig.node.json && tsc -p tsconfig.amplify.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.domain.json && tsc -p tsconfig.node.json && tsc -p amplify",
     "test": "vitest run --coverage",
     "e2e": "playwright test",
     "bundle": "vite build && node scripts/check-bundle-size.ts",
@@ -20,6 +20,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@aws-amplify/backend": "^1.25.1",
+    "@aws-amplify/backend-cli": "^1.10.1",
     "@aws-sdk/client-dynamodb": "^3.1190.0",
     "@aws-sdk/lib-dynamodb": "^3.1190.0",
     "@playwright/test": "^1.66.0",
@@ -29,6 +31,8 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
     "fast-check": "^4.11.0",
     "jsdom": "^31.3.0",
     "oxlint": "^1.98.0",

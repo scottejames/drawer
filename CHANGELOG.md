@@ -2,6 +2,17 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: the backend's infrastructure (15 Dec 2026)
+The Amplify Gen2 backend in `amplify/`, checked offline; nothing deployed. Deploying waits for Scott: [backend-deploy-plan.md](docs/rounds/backend-deploy-plan.md).
+- **Sign-in:** Cognito's emailed one-time code on the Essentials plan, sent through SES from an address given at deploy time (`DRAWER_MAIL_FROM`; no domain in the repo). No self-sign-up, no password flows for the app, and account recovery is admin-only, so there's no forgot-password route to a password. Cognito still lists PASSWORD as a factor; the deploy plan says exactly what that leaves.
+- **API:** `ideas`, `circles`, `act` and `joinCircle`, for signed-in people only, all answered by `drawer-api`. No `a.model()` tables, no API key.
+- **Table:** one DynamoDB table in the function's stack: PK and SK, on-demand, point-in-time recovery, deletion protection, TTL on `expiresAt`. The Lambda may only get, query, put, update and condition-check items in it.
+- **What Amplify always adds:** an identity pool (now with no guest access, and roles with no permissions) and an IAM mode on the API (which refuses identity-pool callers; the handler refuses anyone without a sign-in). Tests scan every stack, nested ones included, for any grant to either role and for any AppSync permission.
+- **Seed:** `amplify/seed-home.ts` makes Home and Scott's Member, Person and sign-in link in one transaction; only Scott runs it. A fixed `SEED` item makes any second run fail, and it reads the table's name from `amplify_outputs.json`.
+- **Deploy plan:** a sandbox is for testing only; real family data waits for a permanent branch deployment, a separate decision.
+- **Domain:** `newId` makes UUIDv7 ids, for the seed now and the app next.
+- New dev dependencies: `@aws-amplify/backend` and `@aws-amplify/backend-cli` (Amplify Gen2, ADR 0002), and `aws-cdk-lib` and `constructs`, its peer, pinned so npm keeps one copy (the table and the overrides Amplify can't express).
+
 ## Slice 1: the drawer-api handler (15 Dec 2026)
 The server side of Ideas, in `amplify/functions/drawer-api/`. Tested against an in-memory store; nothing deployed.
 - **Reads:** `ideas` returns only your own Ideas, newest first; `circles` lists the Circles you're a current Member of (empty means "Ask someone for an invite"). Someone who isn't a Member, a Circle that doesn't exist and a malformed id all get the same "not found".

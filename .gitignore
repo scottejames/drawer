@@ -6,3 +6,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+
+# Amplify Gen2: generated per sandbox or deploy, never committed
+.amplify/
+amplify_outputs.json
