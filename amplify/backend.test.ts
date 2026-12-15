@@ -129,12 +129,16 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 
   test("every operation is for signed-in people only, and there are no a.model() tables", () => {
-    for (const operation of ["ideas(", "circles", "act(", "joinCircle("]) {
+    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "joinCircle("]) {
       expect(schemaText).toMatch(new RegExp(`${operation.replace("(", "\\(")}[^\\n]*@auth\\(rules: \\[\\{allow: private\\}\\]\\)`));
     }
     expect(schemaText).not.toContain("@model");
     expect(resourcesOf("AWS::DynamoDB::Table").flatMap((found) => Object.keys(found))).toHaveLength(1);
   });
+});
+
+test("a join names its invite by the link's token or, found by email, by its Circle", () => {
+  expect(schemaText).toMatch(/joinCircle\(token: String, circleId: ID, name: String!\): Answer/);
 });
 
 test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {

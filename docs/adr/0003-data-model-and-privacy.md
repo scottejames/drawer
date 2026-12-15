@@ -352,6 +352,10 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
   - **Invites create Cognito accounts, uncapped, and they stay** after the invite expires or goes unused. Any Member can do this for any email, and each such account can be sent sign-in codes. *Accepted by Scott, 15 Dec 2026, at friends-only scale; revisit if Drawer goes beyond friends* ([`LATER.md`](../LATER.md)).
   - **A join sent again after it worked** is answered as success: the membership item (`PERSON#`/`CIRCLE#`) records the invite it used, so the handler finds it once the invite is gone.
   - The Lambda may also delete items (the join's Delete of the invite) and call `AdminGetUser` and `AdminCreateUser` on the one user pool.
+- *Settled in code (slice 1, joining without the link, after the owner's first live try; [`src/domain/README.md`](../../src/domain/README.md) decisions 24 and 25):*
+  - **A signed-in person with no Circle sees the Circles their verified email has a working invite to**, by name only ("You're invited to Home"), and can join one without the link. Before this, someone who signed in without opening the link landed on "Ask someone for an invite" with a working invite waiting.
+  - **Found through a lookup item, not an index:** making an invite also writes `PK = EMAIL#{email}`, `SK = INVITE#{tokenHash}` (`tokenHash`, `expiresAt` for TTL) in the same transaction; joining deletes it in the join's transaction, with no condition, so an invite made before the lookup existed still joins by its link. The `invitedTo` query and a join by Circle read the caller's own `EMAIL#` partition and then each invite under its hash, so the Invite stays the one record that says whether it works. No GSI, no change to the table or its permissions. The lookup holds the email in its key; like the invite, it goes when the invite is used or expires (it's part of "the pending invite", §2).
+  - **`joinCircle(token?, circleId?, name)`**: exactly one of the token (from a link) or a Circle (from `invitedTo`). By Circle, the verified email matching the invite is the proof, and the steps above hold unchanged: the invite is checked inside the transaction, the Circle written is the invite's, the name is checked only once the invite works, and every invite failure is "This invite doesn't work. Ask for a new one." A person only ever reads their own email's invites, so naming a Circle reveals nothing about it.
 
 ### 4.4 Inheritance
 - **Idea → Project:** the Idea was visible only to its author, so sorting it is when the author chooses who sees it: open, or Only for chosen Members.
@@ -443,6 +447,7 @@ Lookups under their own partition keys:
 - `COGNITO#{sub}` → `personId` only.
 - `PK = PERSON#{personId}`, `SK = CIRCLE#{circleId}`: one item per membership, listing a person's Circles. Written in the same transaction as the `MEMBER#` item, from slice 1.
 - `INVITE#{tokenHash}` (TTL).
+- `PK = EMAIL#{email}`, `SK = INVITE#{tokenHash}` (TTL): finds an email's invites without the link (§4.3, *settled in code*, joining without the link).
 - *Settled in code (slice 1 PR 3):* the lookup is `PK = COGNITO#{sub}`, `SK = PERSON`; the Person itself is `PK = PERSON#{personId}`, `SK = PERSON` (its id and `createdAt`). Every item holds its record's own fields beside `PK` and `SK`, and each is checked as it's read. The one-off seed also writes `PK = SEED`, `SK = HOME` (`circleId`), so it can never run twice.
 
 **No GSI.** Reads are partition queries filtered in the domain core; with about five people that's enough. If a measured read gets slow, a GSI can be added online. Any such index must not depend on the date (an Idea put off with Later stays in it while it's away), because nothing runs on a timer.

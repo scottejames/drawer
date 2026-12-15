@@ -27,6 +27,12 @@ export const schema = a.schema({
     .returns(a.ref("Circle").array())
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
+  /** The Circles your verified email has a working invite to, by name only: to join without the link. */
+  invitedTo: a
+    .query()
+    .returns(a.ref("Circle").array())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(drawerApi)),
   /** Every command, as JSON with the shared types in src/domain (ADR 0003 question 13). */
   act: a
     .mutation()
@@ -34,9 +40,10 @@ export const schema = a.schema({
     .returns(a.ref("Answer"))
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
+  /** By the link's token, or by a Circle from invitedTo: exactly one of the two. */
   joinCircle: a
     .mutation()
-    .arguments({ token: a.string().required(), name: a.string().required() })
+    .arguments({ token: a.string(), circleId: a.id(), name: a.string().required() })
     .returns(a.ref("Answer"))
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),

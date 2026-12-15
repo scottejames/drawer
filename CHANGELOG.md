@@ -2,6 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: joining without the link, server side (15 Dec 2026)
+Found on the owner's first live try: Jo couldn't get Sam's link onto her phone, signed in with her own email, and landed on "Ask someone for an invite" with a working invite waiting. Tested against fakes; nothing has touched AWS. **The GraphQL schema changed (a new `invitedTo` query, and `joinCircle` takes a token or a Circle): the sandbox needs a redeploy.** The table and the Lambda's permissions are unchanged.
+- **`invitedTo`** lists the Circles the signed-in, verified email has a working invite to, by name only, newest invite first, each once, leaving out any Circle the person is (or was) a Member of.
+- **`joinCircle(circleId, name)`** joins one of those without the token, by the same rules as a link: the invite checked inside the transaction, the name only once it works, one answer for every invite failure, and a join sent again answered as success.
+- **How invites are found by email:** making an invite also writes an `EMAIL#` lookup item in the same transaction, and joining deletes it. **Invites made before this deploy have no lookup**, so they still work by link but aren't listed: make a new one.
+
 ## Process: Scott is the backstop (15 Dec 2026)
 - A **live check** comes before Scott tries anything: the reviewer's owed live checks, then the new `household` agent (two or more people on separate phones, real sign-in, passing things between them outside the app) and the `ui-tester`, on the hosted test site (`docs/ENGINEERING.md` §9).
 - Slice proposals list their real moments, including off-path ones.

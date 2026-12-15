@@ -14,7 +14,9 @@ import {
   now,
   nowMs,
   nowSeconds,
+  izzy,
   personId,
+  runners,
   sam,
   uuidv7At,
 } from "../../../src/domain/fixtures";
@@ -42,6 +44,7 @@ const token = "a-token-only-the-link-holds";
 const samsIdea = ideaBy(sam, 1);
 /** Home with only Sam in it, and one of his Ideas. */
 const samsHome = () => ({ ...homeWith({ ideas: [samsIdea], activity: [captureOf(samsIdea, 10)] }), members: [sam] });
+const join = (sub: string | undefined, name = "Jo", sent: unknown = token) => request("joinCircle", sub, { token: sent, name });
 const invited = (email = "jo@example.com", expiresAt?: number) => ({ ...inviteFor(email, 1, expiresAt), tokenHash: hashOf(token) });
 
 describe("making an invite (an act command)", () => {
@@ -85,7 +88,6 @@ describe("making an invite (an act command)", () => {
 });
 
 describe("joinCircle(token, name)", () => {
-  const join = (sub: string | undefined, name = "Jo", sent: unknown = token) => request("joinCircle", sub, { token: sent, name });
 
   test("Jo joins Home as a new person, the invite is used up, and she sees none of Sam's Ideas", async () => {
     const repository = fakeRepository(people, [samsHome()], [invited()]);
@@ -236,5 +238,144 @@ describe("joinCircle(token, name)", () => {
       { ...invited(), tokenHash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as InviteHash },
     ]);
     expect(await answer(join("sub-jo", "Jo", "abc"), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+  });
+});
+
+describe("with no link: invites found by the signed-in email (after the owner's first live try)", () => {
+  const day = 24 * 60 * 60;
+  const joinBy = (sub: string, circleId: unknown, name = "Jo") => request("joinCircle", sub, { circleId, name });
+  const invitedTo = (sub: string | undefined) => request("invitedTo", sub);
+  const runnersHome = () => ({ circle: runners, members: [{ ...sam, circleId: runners.id }], ideas: [], activity: [] });
+  const toRunners = () => ({ ...inviteFor("jo@example.com", 2, nowSeconds + 2 * day), circleId: runners.id });
+
+  test("Jo signs in before opening any link: she's invited to Home, shown by name only, and joins it with no token", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    const userPool = fakeUserPool();
+
+    expect(await answer(invitedTo("sub-jo"), repository, now, userPool)).toEqual([{ id: home.id, name: "Home" }]);
+    expect(await answer(joinBy("sub-jo", home.id, " Jo "), repository, now, userPool)).toEqual({ outcome: "accepted" });
+
+    const jo = repository.people()["sub-jo"] as PersonId;
+    expect(repository.stored(home.id).members).toEqual([sam, { circleId: home.id, personId: jo, name: "Jo" }]);
+    expect(repository.invites()).toEqual([]);
+    expect(await answer(invitedTo("sub-jo"), repository, now, userPool)).toEqual([]);
+    expect(await answer(request("circles", "sub-jo"), repository, now, userPool)).toEqual([home]);
+  });
+
+  test("Jo joined from the list on her phone, then opens the link on her laptop: accepted, nothing more written", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+
+    expect(await answer(join("sub-jo"), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(repository.writes).toBe(1);
+  });
+
+  test("Jo joined by the link on her laptop: her phone's list is empty, and a Join already on screen there is accepted", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    await answer(join("sub-jo"), repository, now, fakeUserPool());
+
+    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([]);
+    expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(repository.writes).toBe(1);
+  });
+
+  test("invited to two Circles: both shown, newest invite first, and joining one leaves the other", async () => {
+    const repository = fakeRepository(people, [samsHome(), runnersHome()], [invited(), toRunners()]);
+
+    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([runners, home]);
+    expect(await answer(joinBy("sub-jo", runners.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([home]);
+    expect(repository.stored(home.id).members).toEqual([sam]);
+  });
+
+  test("Sam made two links for Jo: Home is shown once, and joining uses up only one", async () => {
+    const again = { ...inviteFor("jo@example.com", 3, nowSeconds + 6 * day) };
+    const repository = fakeRepository(people, [samsHome()], [invited(), again]);
+
+    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([home]);
+    expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(repository.invites()).toEqual([invited()]);
+    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([]);
+  });
+
+  test("Kit, already a Member of Home, with an invite left over there: not shown", async () => {
+    const repository = fakeRepository(people, [{ ...samsHome(), members: [sam, { circleId: home.id, personId: kit, name: "Kit" }] }], [
+      invited("kit@example.com"),
+    ]);
+    expect(await answer(invitedTo("sub-kit"), repository, now, fakeUserPool())).toEqual([]);
+  });
+
+  test("the same Join from two tabs at once: the second's write fails, and the reload finds it already done", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    repository.beforeNextWrite = () => {
+      const first = decideJoin("Jo", { invite: invited(), email: "jo@example.com", nameTaken: false }, now, {
+        person: personId(21),
+        activity: uuidv7At(nowMs, 21),
+      });
+      if (first.outcome === "joined") void repository.join(first.joining, "sub-jo");
+    };
+
+    expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
+    expect(repository.stored(home.id).members).toEqual([sam, { circleId: home.id, personId: personId(21), name: "Jo" }]);
+  });
+
+  describe("only the caller's own working invites are ever read, so every failure looks the same and writes nothing", () => {
+    const peopleWithIzzy = { ...people, "sub-izzy": izzy.personId };
+    const verified = { ...emails, "user-izzy": "izzy@example.com" };
+    const cases: [string, unknown, ReturnType<typeof invited>[]][] = [
+      ["no invite at all", home.id, []],
+      ["an expired invite TTL hasn't removed yet", home.id, [invited("jo@example.com", nowSeconds - 1)]],
+      ["someone else's invite to that Circle", home.id, [invited("theo@example.com")]],
+      ["an invite to another Circle", runners.id, [invited()]],
+      ["a Circle that doesn't exist", uuidv7At(nowMs, 77), [invited()]],
+    ];
+
+    test.each(cases)("Jo, %s: This invite doesn't work", async (_what, circleId, invites) => {
+      const repository = fakeRepository(people, [samsHome()], invites);
+      expect(await answer(joinBy("sub-jo", circleId), repository, now, fakeUserPool(verified))).toEqual(doesntWork);
+      expect(repository.writes).toBe(0);
+      expect(repository.reads).toEqual([["invitesFor", 1]]);
+    });
+
+    test.each([
+      ["no invite", []],
+      ["Jo's invite", [invited()]],
+      ["an expired one", [invited("kit@example.com", nowSeconds)]],
+    ])("for Kit, who has a Person, %s costs the same reads too", async (_what, invites) => {
+      const repository = fakeRepository(people, [samsHome()], invites);
+      expect(await answer(joinBy("sub-kit", home.id, "Kit"), repository, now, fakeUserPool())).toEqual(doesntWork);
+      expect(repository.reads).toEqual([["invitesFor", 1], ["member", 1]]);
+    });
+
+    test("Izzy, who left Home, with a new invite to it: not shown, and This invite doesn't work (rejoining arrives with leaving)", async () => {
+      const repository = fakeRepository(peopleWithIzzy, [{ ...samsHome(), members: [sam, izzy] }], [invited("izzy@example.com")]);
+      expect(await answer(invitedTo("sub-izzy"), repository, now, fakeUserPool(verified))).toEqual([]);
+      expect(await answer(joinBy("sub-izzy", home.id, "Izzy"), repository, now, fakeUserPool(verified))).toEqual(doesntWork);
+      expect(repository.writes).toBe(0);
+    });
+
+    test("an email Cognito hasn't verified: nothing shown, and This invite doesn't work", async () => {
+      const repository = fakeRepository(people, [samsHome()], [invited()]);
+      expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool({}))).toEqual([]);
+      expect(await answer(joinBy("sub-jo", home.id), repository, now, fakeUserPool({}))).toEqual(doesntWork);
+      expect(repository.reads).toEqual([]);
+    });
+
+    test.each([
+      ["both a token and a Circle", { token, circleId: home.id, name: "Jo" }],
+      ["neither", { name: "Jo" }],
+      ["a Circle id that isn't one", { circleId: "home", name: "Jo" }],
+    ])("%s: This invite doesn't work, with nothing read", async (_what, args) => {
+      const repository = fakeRepository(people, [samsHome()], [invited()]);
+      expect(await answer(request("joinCircle", "sub-jo", args), repository, now, fakeUserPool())).toEqual(doesntWork);
+      expect(repository.reads).toEqual([]);
+    });
+
+    test("a caller with no user-pool sub is nobody, and invited to nothing", async () => {
+      const repository = fakeRepository(people, [samsHome()], [invited()]);
+      expect(await answer(invitedTo(undefined), repository, now, fakeUserPool())).toEqual([]);
+      const noSub = { ...invitedTo("sub-jo"), identity: { username: "user-jo" } };
+      expect(await answer(noSub, repository, now, fakeUserPool())).toEqual([]);
+    });
   });
 });

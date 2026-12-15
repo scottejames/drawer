@@ -33,6 +33,9 @@ import type { Repository } from "./api";
 
 type Item = Record<string, unknown>;
 
+/** Lower-cased, as an Invite's email is, so Cognito's spelling of the email still finds it. */
+const emailPartition = (email: string) => `EMAIL#${email.toLowerCase()}`;
+
 /** The table's keys (ADR 0003 §7). A Circle is one partition; lookups have their own. */
 export const keys = {
   circle: (circleId: CircleId) => ({ PK: `C#${circleId}`, SK: "CIRCLE" }),
@@ -46,6 +49,8 @@ export const keys = {
   /** One per membership, so a person's Circles are one query. */
   membership: (person: PersonId, circleId: CircleId) => ({ PK: `PERSON#${person}`, SK: `CIRCLE#${circleId}` }),
   invite: (tokenHash: InviteHash) => ({ PK: `INVITE#${tokenHash}`, SK: "INVITE" }),
+  /** Finds an email's invites without the link: made and removed with the invite, and TTL removes it too. */
+  inviteByEmail: (email: string, tokenHash: InviteHash) => ({ PK: emailPartition(email), SK: `INVITE#${tokenHash}` }),
 };
 
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {
@@ -100,6 +105,11 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
       const item = await get(keys.invite(tokenHash));
       return item && inviteFrom(item);
     },
+    invitesFor: async (email) => {
+      const found = await query(emailPartition(email), "INVITE#");
+      const invites = await getEach(found.map((item) => keys.invite(field(item, "tokenHash", inviteHashFrom))));
+      return invites.map(inviteFrom);
+    },
     joinedWith: async (person, tokenHash) => {
       const joined = (await query(`PERSON#${person}`, "CIRCLE#")).find((item) => item["invite"] === tokenHash);
       return joined && field(joined, "circleId", idFrom<CircleId>);
@@ -125,14 +135,16 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
  */
 export function transactionFor(table: string, { changes, activity }: Accepted): TransactWriteCommandInput {
   const put = putNew(table);
-  const write = (change: Change) => {
+  const write = (change: Change): NonNullable<TransactWriteCommandInput["TransactItems"]> => {
     switch (change.kind) {
       case "createIdea":
-        return put({ ...keys.idea(change.idea.circleId, change.idea.id), ...change.idea });
-      case "createInvite":
-        return put({ ...keys.invite(change.invite.tokenHash), ...change.invite });
+        return [put({ ...keys.idea(change.idea.circleId, change.idea.id), ...change.idea })];
+      case "createInvite": {
+        const { tokenHash, email, expiresAt } = change.invite;
+        return [put({ ...keys.invite(tokenHash), ...change.invite }), put({ ...keys.inviteByEmail(email, tokenHash), tokenHash, expiresAt })];
+      }
       case "updateIdea":
-        return { Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } };
+        return [{ Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } }];
     }
   };
   const stillMember = {
@@ -143,7 +155,7 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
     },
   };
   return {
-    TransactItems: [...changes.map(write), put({ ...keys.activity(activity.circleId, activity.id), ...activity }), stillMember],
+    TransactItems: [...changes.flatMap(write), put({ ...keys.activity(activity.circleId, activity.id), ...activity }), stillMember],
   };
 }
 
@@ -165,10 +177,13 @@ export function joinTransaction(table: string, { invite, member, newPerson, acti
       ExpressionAttributeValues: { ":now": secondsOf(activity.at), ":circle": invite.circleId, ":email": invite.email },
     },
   };
+  // No condition: an invite made before the email lookup existed has none.
+  const lookup = { Delete: { TableName: table, Key: keys.inviteByEmail(invite.email, invite.tokenHash) } };
   const person = [put({ ...keys.person(personId), id: personId, createdAt: activity.at }), put({ ...keys.cognito(cognitoSub), personId })];
   return {
     TransactItems: [
       useUp,
+      lookup,
       put({ ...keys.name(circleId, member.name), personId }),
       ...(newPerson ? person : []),
       put({ ...keys.member(circleId, personId), ...member }),

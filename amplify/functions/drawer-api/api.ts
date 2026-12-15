@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import {
+  circlesInvitedTo,
   decide,
   decideJoin,
   emailFrom,
   idFrom,
+  inviteTo,
   inviteWorks,
   isCurrentMember,
   newId,
@@ -45,6 +47,8 @@ export interface Repository {
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
   invite(tokenHash: InviteHash): Promise<Invite | undefined>;
+  /** The Invites stored for this email, whether or not they still work. */
+  invitesFor(email: string): Promise<Invite[]>;
   /** The Circle this person joined with this invite, from their membership items. */
   joinedWith(person: PersonId, tokenHash: InviteHash): Promise<CircleId | undefined>;
   /** Whether a Member of the Circle holds this name, compared trimmed and lower-cased. */
@@ -101,6 +105,8 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
       return person === undefined ? [] : circles(repository, person);
     case "act":
       return act(repository, userPool, person, args?.["command"], now);
+    case "invitedTo":
+      return typeof sub === "string" && typeof identity?.username === "string" ? invitedTo(repository, userPool, identity.username, person, now) : [];
     case "joinCircle":
       return typeof sub === "string" && typeof identity?.username === "string"
         ? joinCircle(repository, userPool, { sub, username: identity.username }, person, args, now)
@@ -190,10 +196,51 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 
 /**
+ * The Circles the caller's verified email has a working invite to, so they can join without the link
+ * (on another phone, or before opening it). Only that email's own invites are read, and only each
+ * Circle's name is sent.
+ */
+async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Circle[]> {
+  const email = await userPool.verifiedEmail(username);
+  if (email === undefined) return [];
+  const [invites, memberOf] = await Promise.all([repository.invitesFor(email), person ? repository.circlesOf(person) : []]);
+  const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circle(circleId)));
+  return found.flatMap((circle) => (circle ? [circle.circle] : []));
+}
+
+/** A join names its invite by the link's token, or by the Circle when found by email: never both. */
+type JoinBy = { tokenHash: InviteHash } | { circleId: CircleId };
+
+function joinByFrom(args: Record<string, unknown> | undefined): JoinBy | undefined {
+  const token = args?.["token"] ?? undefined;
+  const sentCircle = args?.["circleId"] ?? undefined;
+  // The token travels only in the link; the table holds its hash.
+  if (typeof token === "string" && sentCircle === undefined) return { tokenHash: createHash("sha256").update(token).digest("hex") as InviteHash };
+  const circleId = token === undefined ? idFrom<CircleId>(sentCircle) : undefined;
+  return circleId && { circleId };
+}
+
+/**
+ * The invite a join names, the caller's verified email, and the Circle a join sent again would find them in.
+ * By Circle, only this email's own invites are read, so naming a Circle reveals nothing unless they're invited to it,
+ * and a current Member of it gets the success a join sent again after it worked gets.
+ */
+async function invitedBy(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, by: JoinBy, now: ServerTime) {
+  if ("tokenHash" in by) {
+    const [invite, email] = await Promise.all([repository.invite(by.tokenHash), userPool.verifiedEmail(username)]);
+    return { invite, email, joinedWith: person && (await repository.joinedWith(person, by.tokenHash)) };
+  }
+  const email = await userPool.verifiedEmail(username);
+  const invite = email === undefined ? undefined : inviteTo(by.circleId, await repository.invitesFor(email), email, now);
+  return { invite, email, joinedWith: person && by.circleId };
+}
+
+/**
  * Redeems an invite: the one operation allowed before membership, authorised by the invite (ADR 0003 §4.3).
- * Every invite failure does the same reads: the invite, the caller's email, and (if the caller is already
- * someone) which Circle they joined with it. Only once the invite works, or they joined with it before, is
- * anything of a Circle read. A failed condition is reloaded and decided again, as for `act`.
+ * By link, every invite failure does the same reads: the invite, the caller's email, and (if the caller is
+ * already someone) which Circle they joined with it. Only once the invite works, or they joined with it before,
+ * is anything of a Circle read. By Circle, the caller's own invites take the place of the first and last.
+ * A failed condition is reloaded and decided again, as for `act`.
  */
 async function joinCircle(
   repository: Repository,
@@ -203,15 +250,12 @@ async function joinCircle(
   args: Record<string, unknown> | undefined,
   now: ServerTime,
 ): Promise<JoinAnswer> {
-  const token = args?.["token"];
+  const by = joinByFrom(args);
   const name = args?.["name"];
-  if (typeof token !== "string" || typeof name !== "string") return doesntWork;
-  // The token travels only in the link; the table holds its hash.
-  const tokenHash = createHash("sha256").update(token).digest("hex") as InviteHash;
+  if (by === undefined || typeof name !== "string") return doesntWork;
   let person = signedIn;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const [invite, email] = await Promise.all([repository.invite(tokenHash), userPool.verifiedEmail(username)]);
-    const joinedWith = person && (await repository.joinedWith(person, tokenHash));
+    const { invite, email, joinedWith } = await invitedBy(repository, userPool, username, person, by, now);
     const works = inviteWorks(invite, email, now);
     const circleId = works ? invite.circleId : joinedWith;
     const member = person && circleId && (await repository.member(circleId, person));
