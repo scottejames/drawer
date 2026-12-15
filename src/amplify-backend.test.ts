@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { amplifyBackend } from "./amplify-backend";
+import type { ActivityId, CircleId, Command, IdeaId } from "./domain";
+
+// Only Amplify itself is replaced: these tests check what the app sends and how each answer is read.
+const auth = vi.hoisted(() => ({ signIn: vi.fn(), confirmSignIn: vi.fn(), getCurrentUser: vi.fn(), signOut: vi.fn() }));
+const graphql = vi.hoisted(() => vi.fn());
+vi.mock("aws-amplify", () => ({ Amplify: { configure: vi.fn() } }));
+vi.mock("aws-amplify/auth", () => auth);
+vi.mock("aws-amplify/api", () => ({ generateClient: () => ({ graphql }) }));
+
+const { signIn, api } = amplifyBackend({});
+const cognitoError = (name: string) => Object.assign(new Error("detail that must not reach the screen"), { name });
+const step = (signInStep: string) => ({ isSignedIn: signInStep === "DONE", nextStep: { signInStep } });
+const circleId = "01900000-0000-7000-8000-000000000001" as CircleId;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("sign-in by emailed code", () => {
+  test("asks Cognito for the choice-based flow with an emailed code, never a password", async () => {
+    auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_EMAIL_CODE"));
+
+    expect(await signIn.sendCode("sam@example.com")).toBe("codeSent");
+    expect(auth.signIn).toHaveBeenCalledWith({
+      username: "sam@example.com",
+      options: { authFlowType: "USER_AUTH", preferredChallenge: "EMAIL_OTP" },
+    });
+  });
+
+  test("any other next step, such as a password, is a failure", async () => {
+    auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_PASSWORD"));
+
+    expect(await signIn.sendCode("sam@example.com")).toBe("failed");
+  });
+
+  test.each([
+    // Answered like a sent code, so the screen never says whether an email has an account.
+    ["UserNotFoundException", "codeSent"],
+    ["NotAuthorizedException", "codeSent"],
+    ["LimitExceededException", "tooManyTries"],
+    ["TooManyRequestsException", "tooManyTries"],
+    ["NetworkError", "failed"],
+  ])("sending a code that fails with %s answers %s", async (name, answer) => {
+    auth.signIn.mockRejectedValue(cognitoError(name));
+
+    expect(await signIn.sendCode("sam@example.com")).toBe(answer);
+  });
+
+  test("the right code signs you in", async () => {
+    auth.confirmSignIn.mockResolvedValue(step("DONE"));
+
+    expect(await signIn.confirmCode("12345678")).toBe("signedIn");
+    expect(auth.confirmSignIn).toHaveBeenCalledWith({ challengeResponse: "12345678" });
+  });
+
+  test.each([
+    ["CodeMismatchException", "wrongCode"],
+    ["ExpiredCodeException", "expired"],
+    ["NotAuthorizedException", "expired"],
+    ["TooManyRequestsException", "tooManyTries"],
+    ["NetworkError", "failed"],
+  ])("a code that fails with %s answers %s", async (name, answer) => {
+    auth.confirmSignIn.mockRejectedValue(cognitoError(name));
+
+    expect(await signIn.confirmCode("12345678")).toBe(answer);
+  });
+
+  test("a sign-out that fails is logged, not thrown: the screen has already gone", async () => {
+    auth.signOut.mockRejectedValue(cognitoError("NetworkError"));
+
+    await expect(signIn.signOut()).resolves.toBeUndefined();
+  });
+
+  test("signed in is whether Cognito has a current user", async () => {
+    auth.getCurrentUser.mockResolvedValue({ userId: "x" });
+    expect(await signIn.isSignedIn()).toBe(true);
+
+    auth.getCurrentUser.mockRejectedValue(cognitoError("UserUnAuthenticatedException"));
+    expect(await signIn.isSignedIn()).toBe(false);
+  });
+});
+
+describe("drawer-api through AppSync", () => {
+  const command: Command = {
+    type: "deleteIdea",
+    id: "01900000-0000-7000-8000-0000000000a1" as ActivityId,
+    circleId,
+    ideaId: "01900000-0000-7000-8000-0000000000b1" as IdeaId,
+  };
+
+  test("act sends the command as JSON text, and reads accepted and refused answers", async () => {
+    graphql.mockResolvedValueOnce({ data: { act: { outcome: "accepted", reason: null } } });
+    expect(await api.act(command)).toEqual({ outcome: "accepted" });
+    expect(graphql.mock.calls[0]?.[0].variables).toEqual({ command: JSON.stringify(command) });
+
+    graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "changedSince" } } });
+    expect(await api.act(command)).toEqual({ outcome: "refused", reason: "changedSince" });
+
+    // A reason this app doesn't know would have no message to show.
+    graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "somethingNew" } } });
+    expect(await api.act(command)).toEqual({ outcome: "failed" });
+  });
+
+  test("a server error, resolved or rejected, is failed and carries no detail", async () => {
+    graphql.mockResolvedValueOnce({ data: null, errors: [{ message: "Something went wrong. Try again." }] });
+    expect(await api.act(command)).toEqual({ outcome: "failed" });
+
+    // AppSync's answer when drawer-api throws: the field is null and the reason is in errors.
+    graphql.mockResolvedValueOnce({ data: { act: null }, errors: [{ message: "Something went wrong. Try again." }] });
+    expect(await api.act(command)).toEqual({ outcome: "failed" });
+
+    graphql.mockRejectedValueOnce({ data: null, errors: [{ message: "Network error" }] });
+    expect(await api.ideas(circleId)).toEqual({ outcome: "failed" });
+
+    graphql.mockResolvedValueOnce({ data: null, errors: [{ message: "Unauthorized" }] });
+    expect(await api.circles()).toEqual({ outcome: "failed" });
+  });
+
+  test("ideas reads the list, or not found", async () => {
+    const idea = { id: command.ideaId, text: "repeat prescription", state: "unsorted", createdAt: "2026-12-15T10:00:00.000Z" };
+    graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "found", ideas: [idea] } } });
+    expect(await api.ideas(circleId)).toEqual({ outcome: "found", ideas: [idea] });
+    expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
+
+    graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "refused", ideas: null } } });
+    expect(await api.ideas(circleId)).toEqual({ outcome: "refused", reason: "notFound" });
+  });
+
+  test("circles reads your Circles", async () => {
+    graphql.mockResolvedValueOnce({ data: { circles: [{ id: circleId, name: "Home" }] } });
+
+    expect(await api.circles()).toEqual({ outcome: "found", circles: [{ id: circleId, name: "Home" }] });
+  });
+});

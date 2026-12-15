@@ -1,0 +1,126 @@
+// The real Backend: Amplify Auth for the emailed code and AppSync for drawer-api. Kept thin: every
+// rule lives in the domain core or the handler, and every failure becomes `failed` (the detail goes
+// to the console, never on screen).
+import { Amplify } from "aws-amplify";
+import { generateClient, type GraphQLResult } from "aws-amplify/api";
+import { confirmSignIn, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
+import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, SignIn } from "./backend";
+import type { Circle, Reason } from "./domain";
+
+/** The Backend for the contents of amplify_outputs.json. */
+export function amplifyBackend(outputs: unknown): Backend {
+  // Our own generated file, in the shape Amplify.configure reads.
+  Amplify.configure(outputs as Parameters<typeof Amplify.configure>[0]);
+  return { signIn: cognitoSignIn, api: appSyncApi() };
+}
+
+type SendCodeAnswer = Awaited<ReturnType<SignIn["sendCode"]>>;
+type ConfirmCodeAnswer = Awaited<ReturnType<SignIn["confirmCode"]>>;
+
+// Cognito's error names, as Amplify passes them on. Anything else is `failed`.
+const tooManyTries = { LimitExceededException: "tooManyTries", TooManyRequestsException: "tooManyTries" } as const;
+const sendCodeErrors: Record<string, SendCodeAnswer> = {
+  ...tooManyTries,
+  // Answered like a sent code, so the screen never says whether an email has an account.
+  UserNotFoundException: "codeSent",
+  NotAuthorizedException: "codeSent",
+};
+const confirmCodeErrors: Record<string, ConfirmCodeAnswer> = {
+  ...tooManyTries,
+  CodeMismatchException: "wrongCode",
+  ExpiredCodeException: "expired",
+  // What Cognito says once the sign-in session has run out or had too many wrong codes: a new code is needed.
+  NotAuthorizedException: "expired",
+};
+
+function answerFor<A>(error: unknown, known: Record<string, A>): A | "failed" {
+  console.error(error);
+  const name = error instanceof Error ? error.name : "";
+  return known[name] ?? "failed";
+}
+
+const cognitoSignIn: SignIn = {
+  isSignedIn: async () => {
+    try {
+      await getCurrentUser();
+      return true;
+    } catch {
+      // getCurrentUser throws when nobody is signed in; the sign-in screen is the answer either way.
+      return false;
+    }
+  },
+  sendCode: async (email) => {
+    try {
+      const { nextStep } = await signIn({ username: email, options: { authFlowType: "USER_AUTH", preferredChallenge: "EMAIL_OTP" } });
+      if (nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_EMAIL_CODE") return "codeSent";
+      return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep}, not an emailed code`), sendCodeErrors);
+    } catch (error) {
+      return answerFor(error, sendCodeErrors);
+    }
+  },
+  confirmCode: async (code) => {
+    try {
+      const { nextStep } = await confirmSignIn({ challengeResponse: code });
+      if (nextStep.signInStep === "DONE") return "signedIn";
+      return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep} after the code`), confirmCodeErrors);
+    } catch (error) {
+      return answerFor(error, confirmCodeErrors);
+    }
+  },
+  signOut: async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      // The app has already left the signed-in screens; the detail is for the console.
+      console.error(error);
+    }
+  },
+};
+
+const failed: Failed = { outcome: "failed" };
+const reasons: readonly Reason[] = ["notFound", "changedSince", "invalid"];
+const isReason = (sent: string | null): sent is Reason => reasons.some((reason) => reason === sent);
+
+const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
+const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
+  ideas(circleId: $circleId) { outcome ideas { id text state createdAt } }
+}`;
+const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
+
+function appSyncApi(): DrawerApi {
+  const client = generateClient();
+
+  /** The operation's data, or undefined after logging why not. */
+  async function call<T>(query: string, variables: Record<string, unknown> = {}): Promise<T | undefined> {
+    try {
+      // Queries and mutations answer once (only subscriptions stream), with the shape the query asks for.
+      const result = (await client.graphql<unknown>({ query, variables })) as GraphQLResult<T>;
+      if (!result.errors?.length && result.data) return result.data;
+      console.error(result.errors);
+    } catch (error) {
+      // Amplify rejects on some failures and resolves with `errors` on others; both are `failed`.
+      console.error(error);
+    }
+    return undefined;
+  }
+
+  return {
+    circles: async () => {
+      const data = await call<{ circles: Circle[] }>(circlesQuery);
+      return data ? { outcome: "found", circles: data.circles } : failed;
+    },
+    ideas: async (circleId) => {
+      const data = await call<{ ideas: { outcome: string; ideas: IdeaShown[] | null } }>(ideasQuery, { circleId });
+      if (data === undefined) return failed;
+      return data.ideas.outcome === "found" ? { outcome: "found", ideas: data.ideas.ideas ?? [] } : { outcome: "refused", reason: "notFound" };
+    },
+    act: async (command): Promise<ActAnswer> => {
+      // AWSJSON arguments travel as a string; drawer-api reads it with commandFrom.
+      const data = await call<{ act: { outcome: string; reason: string | null } }>(actMutation, { command: JSON.stringify(command) });
+      if (data === undefined) return failed;
+      const { outcome, reason } = data.act;
+      if (outcome === "accepted") return { outcome };
+      return isReason(reason) ? { outcome: "refused", reason } : failed;
+    },
+  };
+}

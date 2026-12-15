@@ -3,6 +3,7 @@ node_modules/
 *.log
 .env
 dist/
+dist-e2e/
 coverage/
 playwright-report/
 test-results/

@@ -79,6 +79,10 @@ describe("sign-in", () => {
     });
   });
 
+  test("sign-in answers alike whether or not an email has an account, so nobody can find out who uses Drawer", () => {
+    auth.hasResourceProperties("AWS::Cognito::UserPoolClient", { PreventUserExistenceErrors: "ENABLED" });
+  });
+
   test("codes are sent through SES from the address set at deploy time, on its verified domain", () => {
     auth.hasResourceProperties("AWS::Cognito::UserPool", {
       EmailConfiguration: {

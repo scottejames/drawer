@@ -2,6 +2,17 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 1: sign-in (15 Dec 2026)
+The app's first real screens, against fakes; nothing here has touched AWS.
+- **Sign in** with an emailed code (Cognito's choice-based sign-in, emailed code only, no passwords): your email, then the code. Plain messages for a wrong or expired code, too many tries, and anything else. **Sign out** from the top of the screen; it leaves the signed-in screens at once, even if Cognito's sign-out fails.
+- **Nobody can find out who uses Drawer:** a known and an unknown email get the same screen ("If … is in the Drawer, we've emailed it a code.") and the same answer to a wrong code. The user pool client pins Cognito's `PreventUserExistenceErrors` (Amplify's default, now asserted in `amplify/backend.test.ts`).
+- **Tab icon:** `public/favicon.svg`, so the browser's request for one doesn't fail.
+- **No Circle yet:** someone signed in who isn't a Member anywhere sees "Ask someone for an invite."
+- **Only what slice 1 has:** the app opens on Ideas with no tab bar. The three tabs, opening on Projects (spec §5), come back with Projects in slice 2.
+- **One seam to AWS** (`src/backend.ts`): screens see sign-in and the three API operations, never Amplify, and every failure comes back as one "failed" answer with the detail in the console. `amplify-backend.ts` is the real one; `fake-backend.ts` runs the real core rules in memory for tests and the end-to-end build.
+- **Settings:** the app reads `amplify_outputs.json` when it's built. CI has none, so its build says it can't reach the Drawer; the end-to-end tests use the fake. How to try it on the sandbox is in the README.
+- New dependency: `aws-amplify`, the Amplify client for Cognito sign-in and AppSync (ADR 0002). Initial JS is 144 KB gzipped (limit 200).
+
 ## Fix: a reused id reveals almost nothing (15 Dec 2026)
 - **Privacy:** a command under another Member's activity id now gets the same answer as one under an unused id (before, an old id gave "not found" if used and "invalid" if not). Only your own resend of the same command is answered as done; anything else under a used id goes through the clock and the rules, and is "invalid" where an unused id would be accepted. That one case still differs (a recent id with a command that would be accepted: "accepted" if unused, "invalid" if used). It isn't usable: ids are random (74 bits), never shown to another Member, and it works only within 10 minutes. Scott accepted that remaining case (15 Dec). Also a corrected handler comment, and an api test that couldn't fail removed (the membership guard is tested in `table.test.ts`).
 

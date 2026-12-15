@@ -1,43 +1,63 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { fakeBackend, fakeCode } from "./fake-backend";
 
 afterEach(cleanup);
 
-test("opens on Projects, with the three tabs in order and Projects' panel showing", () => {
-  render(<App />);
+async function signInAs(email: string) {
+  fireEvent.change(await screen.findByLabelText("Your email"), { target: { value: email } });
+  fireEvent.click(screen.getByRole("button", { name: "Send me a code" }));
+  fireEvent.change(await screen.findByLabelText("Code from the email"), { target: { value: fakeCode } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+}
 
-  const tabs = screen.getAllByRole("tab");
-  expect(tabs.map((tab) => tab.textContent)).toEqual(["Ideas", "Projects", "Ask"]);
-  expect(screen.getByRole("tab", { name: "Projects", selected: true })).toBeDefined();
-  expect(screen.getByRole("tabpanel", { name: "Projects" })).toBeDefined();
+test("someone not signed in signs in, then lands on their Ideas", async () => {
+  render(<App backend={fakeBackend()} />);
+
+  await signInAs("sam@example.com");
+
+  expect(await screen.findByRole("heading", { name: "Ideas" })).toBeDefined();
+  await vi.waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+  expect(screen.queryByText("Ask someone for an invite.")).toBeNull();
 });
 
-test("only the selected tab is a Tab stop", () => {
-  render(<App />);
+test("someone already signed in goes straight to their Ideas, with only what slice 1 has", async () => {
+  render(<App backend={fakeBackend({ signedInAs: "sam@example.com" })} />);
 
-  const tabStops = screen.getAllByRole("tab").map((tab) => tab.tabIndex);
-  expect(tabStops).toEqual([-1, 0, -1]);
+  await vi.waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
+  expect(screen.queryByLabelText("Your email")).toBeNull();
+  expect(screen.queryByRole("tab")).toBeNull();
 });
 
-test("clicking a tab selects it and shows its panel", () => {
-  render(<App />);
+test("someone signed in with no Circle is asked to get an invite, and can sign out", async () => {
+  render(<App backend={fakeBackend()} />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Ask" }));
+  await signInAs("kit@example.com");
 
-  expect(screen.getByRole("tab", { name: "Ask", selected: true })).toBeDefined();
-  expect(screen.getByRole("tabpanel", { name: "Ask" })).toBeDefined();
+  expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByLabelText("Your email")).toBeDefined();
 });
 
-test("arrow keys move selection and focus between tabs, wrapping at the ends", () => {
-  render(<App />);
+test("Sign out goes back to the sign-in screen at once, even if signing out fails", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  render(<App backend={{ ...backend, signIn: { ...backend.signIn, signOut: () => new Promise(() => {}) } }} />);
 
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Projects" }), { key: "ArrowRight" });
-  expect(screen.getByRole("tab", { name: "Ask", selected: true })).toBe(document.activeElement);
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Ask" }), { key: "ArrowRight" });
-  expect(screen.getByRole("tab", { name: "Ideas", selected: true })).toBe(document.activeElement);
+  expect(await screen.findByLabelText("Your email")).toBeDefined();
+});
 
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Ideas" }), { key: "ArrowLeft" });
-  expect(screen.getByRole("tab", { name: "Ask", selected: true })).toBe(document.activeElement);
+test("if the Drawer can't be reached, says so plainly, and Try again carries on", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  backend.failNext(1);
+  render(<App backend={backend} />);
+
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Couldn't reach the Drawer. Check your connection.Try again");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await vi.waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -1,12 +1,29 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { amplifyBackend } from "./amplify-backend";
+import "./app.css";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("index.html has no #root element");
 
+// Written by an Amplify sandbox or deploy and never committed, so CI builds without it: the glob then finds nothing.
+const outputs = Object.values(import.meta.glob<{ default: unknown }>("/amplify_outputs.json", { eager: true }))[0]?.default;
+
+// The end-to-end build (`vite build --mode e2e`) runs against the fake; every other build leaves it out.
+const backend =
+  import.meta.env.MODE === "e2e"
+    ? (await import("./fake-backend")).fakeBackend()
+    : outputs === undefined
+      ? undefined
+      : amplifyBackend(outputs);
+
 createRoot(container).render(
   <StrictMode>
-    <App />
+    {backend ? (
+      <App backend={backend} />
+    ) : (
+      <p>This copy of Drawer was built without amplify_outputs.json, so it can't reach the Drawer. See the README.</p>
+    )}
   </StrictMode>,
 );
