@@ -30,7 +30,6 @@ export function App({ backend }: { backend: Backend }) {
     void backend.signIn.isSignedIn().then((signedIn) => (signedIn ? findCircles() : setWhere("signedOut")));
   }, [backend, findCircles]);
 
-  // A link opened while the app is already open, in this tab.
   useEffect(() => {
     const read = () => setInviteToken(inviteTokenIn(location.hash));
     addEventListener("hashchange", read);

@@ -23,7 +23,8 @@ export function InvitePanel({ api, circleId, onClose }: { api: DrawerApi; circle
   const busy = useRef(false);
   /**
    * The invite that couldn't be sent, so trying again resends the same one rather than making a second link.
-   * Past the server's 10-minute clock window it would be refused, so a fresh one is made instead.
+   * Past the server's 10-minute clock window it would be refused, so a fresh one is made instead. If the
+   * first send did land, its invite is left unused: nobody has its link, and it expires in 7 days.
    */
   const unsent = useRef<{ email: string; command: Command; link: string }>(undefined);
 
