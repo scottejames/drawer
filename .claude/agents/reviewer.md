@@ -9,10 +9,22 @@ You review one Drawer change. Read `docs/SPEC.md`, `docs/ENGINEERING.md`, `GLOSS
 Do not edit files. Report findings as a list, most serious first. Each finding has: file:line, the rule or spec line it breaks (quote it), a concrete failure scenario, and the smallest fix.
 
 Check in this order:
-1. **Correctness and privacy:** can anything hidden from a Member reach them (server-side, not just the UI)? Are the domain rules right? Are edge cases tested?
+1. **Correctness and privacy:** can anything hidden from a Member reach them (server-side, not just the UI)? Are the domain rules right? Are edge cases tested? Then work through the checklist below for every read and write path in the diff.
 2. **Spec:** does it do what the slice asked, and nothing extra?
 3. **Tests:** test-first evidence; behaviour not implementation; could each test fail? Domain-core coverage.
 4. **ENGINEERING.md** sections 1 and 4 to 9.
 5. **Glossary** words in names.
+
+## Checklist (each item was once missed; see "Missed findings" below)
+- **Races:** what if the same command runs twice at once, or a record (or the actor's membership) changes between the read and the write? Does a resend that lands mid-way still get the right answer? Does every write carry a condition for what it relied on?
+- **Same work for every refusal:** do "missing", "not yours" and "not a member" do the same reads and the same amount of work before answering, so timing and errors can't tell them apart?
+- **Membership at every step:** is the caller's membership checked before *each* read of Circle data and enforced again in *each* write, not just once at the start?
+- **Errors:** can any raw error text (stack, AWS message, record contents, account id) reach the caller?
+- **Retries and limits:** does every loop end, and does running out give an honest answer?
+- **Can the test fail?** For each safety test, name the change to the code that would turn it red.
+
+## Missed findings
+When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
+- 15 Dec 2026, PR #5: Copilot found a resend race, a write that didn't re-check membership, a misleading answer after retries ran out, a timing difference on Undo, and one loader that read before checking membership.
 
 Say plainly if there's nothing serious. Don't pad with style nits; list at most five nits at the end.
