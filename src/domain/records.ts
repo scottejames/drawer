@@ -1,4 +1,5 @@
-import type { ActivityId, CircleId, IdeaId, InviteHash, PersonId, ServerTime } from "./ids";
+import type { ActivityId, CircleId, IdeaId, InviteHash, LineId, PersonId, ProjectId, ServerTime } from "./ids";
+import type { Position } from "./position";
 
 export interface Circle {
   id: CircleId;
@@ -15,7 +16,7 @@ export interface Member {
   leftAt?: ServerTime;
 }
 
-/** Slice 1 writes only `unsorted` and `deleted`; the rest arrive with Later and Projects. */
+/** `promoted`: made into a Project. `added`: added to one as a line. Later arrives in St2. */
 export const ideaStates = ["unsorted", "later", "deleted", "promoted", "added"] as const;
 export type IdeaState = (typeof ideaStates)[number];
 
@@ -38,8 +39,80 @@ export interface IdeaFields {
   deletedIn?: ActivityId;
 }
 
+/** Words a change replaced, kept so Undo can put them back while the activity record holds no words (ADR 0006 D2). */
+export interface EarlierWords {
+  words: string;
+  /** The change that replaced them. */
+  activityId: ActivityId;
+}
+
+/** A title and a page of lines (ADR 0004). In slice 2 everyone in the Circle sees every Project. */
+export interface Project {
+  id: ProjectId;
+  circleId: CircleId;
+  createdBy: PersonId;
+  createdAt: ServerTime;
+  /** Exactly as typed. */
+  title: string;
+  /** Titles a rename replaced, oldest first. Only ever added to. */
+  earlier: readonly EarlierWords[];
+  /** Set by taking back its creation (ADR 0006 D4): every read leaves it out. */
+  removedAt?: ServerTime;
+}
+
+/** The one field an action can change on a Project, apart from its title. */
+export type ProjectFields = Pick<Project, "removedAt">;
+
+export const lineKinds = ["plain", "heading", "tick"] as const;
+/** Slice 2's kinds. Waiting on and Date arrive in slice 3. */
+export type LineKind = (typeof lineKinds)[number];
+
+/** Who did something to a line, and when. */
+export interface Mark {
+  by: PersonId;
+  at: ServerTime;
+}
+
+/** The fields an action can change on a line: its kind, marks and times, never words. An absent field is "none". */
+export interface LineFields {
+  kind?: LineKind;
+  /** Plain only: shown with a bullet (ADR 0005, cue 0). */
+  listItem?: true;
+  /** Tick only. A done Tick can also be dropped. */
+  done?: Mark;
+  /** A person's Delete: the line stays as a struck-through trace, with Bring back (ADR 0006 D4). */
+  dropped?: Mark;
+  /** Set by taking back its add (ADR 0006 D4): every read leaves it out. */
+  removedAt?: ServerTime;
+}
+
+/** One row on a Project's page. Its kind was inferred once, as it was typed, and is never worked out again (ADR 0005). */
+export interface Line extends LineFields {
+  id: LineId;
+  projectId: ProjectId;
+  circleId: CircleId;
+  createdBy: PersonId;
+  createdAt: ServerTime;
+  kind: LineKind;
+  /** As saved: trimmed, without a list marker or a heading's ":". */
+  words: string;
+  position: Position;
+  /** Words a change replaced, oldest first. Only ever added to. */
+  earlier: readonly EarlierWords[];
+}
+
 export const verbs = ["idea.captured", "idea.deleted", "takenBack", "member.invited", "member.joined"] as const;
-export type Verb = (typeof verbs)[number];
+export const pageVerbs = [
+  "project.created",
+  "project.renamed",
+  "line.added",
+  "line.changed",
+  "line.ticked",
+  "line.unticked",
+  "line.dropped",
+  "line.broughtBack",
+] as const;
+export type Verb = (typeof verbs)[number] | (typeof pageVerbs)[number];
 
 /** Who did it, when, and under which id: the same on every activity. */
 interface Recorded {
@@ -51,7 +124,7 @@ interface Recorded {
 }
 
 /** The stored record of one action. Written once, never edited. */
-export type Activity = IdeaActivity | MemberActivity;
+export type Activity = IdeaActivity | MemberActivity | PageActivity;
 
 export interface IdeaActivity extends Recorded {
   verb: "idea.captured" | "idea.deleted" | "takenBack";
@@ -67,6 +140,23 @@ export interface IdeaActivity extends Recorded {
 export interface MemberActivity extends Recorded {
   verb: "member.invited" | "member.joined";
   invite: InviteHash;
+}
+
+/**
+ * An action on a Project's page: on the Project itself (no `lineId`) or on one line. A Project's fields
+ * are only `removedAt`. Words are never here: a change keeps the words it replaced in the record's `earlier`.
+ */
+export interface PageActivity extends Recorded {
+  verb: (typeof pageVerbs)[number] | "takenBack";
+  projectId: ProjectId;
+  lineId?: LineId;
+  /** Absent for a create: there was nothing before. Holds only the fields it changed. */
+  before?: LineFields;
+  after: LineFields;
+  /** It replaced the words (or the title), which are now the newest entry in `earlier`, under this activity's id. */
+  reworded?: true;
+  /** Set on a take-back: the activity it took back. */
+  undoes?: ActivityId;
 }
 
 /**
@@ -88,5 +178,8 @@ export interface CircleSnapshot {
   circle: Circle;
   members: readonly Member[];
   ideas: readonly Idea[];
+  projects: readonly Project[];
+  /** Lines of the Projects above, including removed ones (a take-back may bring them back). */
+  lines: readonly Line[];
   activity: readonly Activity[];
 }

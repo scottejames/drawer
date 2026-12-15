@@ -245,7 +245,7 @@ describe("with no link: invites found by the signed-in email (after the owner's 
   const day = 24 * 60 * 60;
   const joinBy = (sub: string, circleId: unknown, name = "Jo") => request("joinCircle", sub, { circleId, name });
   const invitedTo = (sub: string | undefined) => request("invitedTo", sub);
-  const runnersHome = () => ({ circle: runners, members: [{ ...sam, circleId: runners.id }], ideas: [], activity: [] });
+  const runnersHome = () => ({ circle: runners, members: [{ ...sam, circleId: runners.id }], ideas: [], activity: [], projects: [], lines: [] });
   const toRunners = () => ({ ...inviteFor("jo@example.com", 2, nowSeconds + 2 * day), circleId: runners.id });
 
   test("Jo signs in before opening any link: she's invited to Home, shown by name only, and joins it with no token", async () => {

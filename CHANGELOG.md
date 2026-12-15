@@ -2,6 +2,11 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 2: Project pages, the groundwork (15 Dec 2026)
+The first part of slice 2 PR 1: the Project and line types, position keys and the label's rules, as pure code with tests. Nothing on screen or on the server changes yet.
+- **Position keys** say where a line sits on its page, so adding one never moves another. A key of the wrong shape is refused rather than looped on.
+- **The label** (`infer`): "- " makes a list item, one to four words ending in ":" make a Heading, a section that's mostly Ticks makes a Tick and says so, and otherwise a line starting with a verb makes a Tick. A dropped heading starts no section: its lines, and a line added under it, belong to the heading above.
+
 ## Slice 1: joining without the link, on the phone (15 Dec 2026)
 - Someone signed in with no Circle now sees "You're invited to Home." with **Join Home** for each Circle their email is invited to, instead of only "Ask someone for an invite". Join goes to the same name step as a link, and **Not now** goes back to the list. With no working invite (none, expired, or for another email) it's "Ask someone for an invite." as before.
 - The link works as before. Joining on one device and tapping Join on another still lands you in the Circle. Signing out mid-join leaves nothing on screen for the next person.

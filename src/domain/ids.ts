@@ -7,6 +7,9 @@ export type CircleId = Id<"Circle">;
 /** One human across all their Circles (ADR 0003 §2). Every stored reference to someone is this. */
 export type PersonId = Id<"Person">;
 export type IdeaId = Id<"Idea">;
+export type ProjectId = Id<"Project">;
+/** One line on a Project's page (ADR 0004). */
+export type LineId = Id<"Line">;
 /** A command's id, which becomes the id of the Activity it writes. */
 export type ActivityId = Id<"Activity">;
 
@@ -21,6 +24,9 @@ export function inviteHashFrom(raw: unknown): InviteHash | undefined {
   return typeof raw === "string" && /^[0-9a-f]{64}$/.test(raw) ? (raw as InviteHash) : undefined;
 }
 
+/** Every kind of id a client makes or a boundary reads. */
+type RecordId = CircleId | PersonId | IdeaId | ProjectId | LineId | ActivityId;
+
 /** Server time as an ISO 8601 UTC string. Never a wall-clock Date (glossary: Date). */
 export type ServerTime = string & { readonly [kind]: "ServerTime" };
 
@@ -33,12 +39,12 @@ export function serverTime(ms: number): ServerTime {
 const uuidv7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** For the boundary (PR 3): the raw value as an id if it is a UUIDv7, otherwise undefined. */
-export function idFrom<I extends CircleId | PersonId | IdeaId | ActivityId>(raw: unknown): I | undefined {
+export function idFrom<I extends RecordId>(raw: unknown): I | undefined {
   return typeof raw === "string" && uuidv7.test(raw) ? (raw as I) : undefined;
 }
 
 /** A new UUIDv7 made at `ms` from 10 random bytes (RFC 9562), for the client and the seed to make ids with. */
-export function newId<I extends CircleId | PersonId | IdeaId | ActivityId>(ms: number, random: Uint8Array): I {
+export function newId<I extends RecordId>(ms: number, random: Uint8Array): I {
   const bits = [...random].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const time = ms.toString(16).padStart(12, "0");
   const variant = ((Number.parseInt(bits.slice(4, 6), 16) & 0x3f) | 0x80).toString(16);
