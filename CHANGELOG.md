@@ -8,7 +8,7 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Slice 2: Ideas become Projects; Archive (16 Dec 2026)
 Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2-proposal.md), "Scott's decisions, 16 Dec"). Tested with the in-memory fake; nothing has touched AWS. **The GraphQL schema changed (`archived` on a Project and in an action's fields): the sandbox needs a redeploy.**
 - **Every Project starts as an Idea.** Tap an Idea: **Make it a project** or **Delete**. Making one takes the Idea's words as the title, takes it off the Ideas list, and opens the new, empty page with the add box ready. The toast's Undo puts the Idea back and returns to Ideas. The Projects tab has no box to make one from a title; when it's empty it says how, with **Go to Ideas**. "Undo making this project" has gone.
-- **Archive and Bring back** in the rules and on the server: anyone can archive a Project; it keeps everything, and is read-only until brought back.
+- **Archive** on a Project's page, with Undo: it leaves the list for a quiet **Archived (n)** row at the bottom, which says who archived it. An archived page keeps every line and who did what, read-only, with one button, **Bring back**. If Jo archives a page Sam has open, Sam's next change says "Jo archived this project, so nothing was changed." and the page turns read-only.
 - **Add to a Project** is gone, until it comes back with AI ([`docs/LATER.md`](docs/LATER.md)).
 - **Switching tabs reads the tab again,** as coming back to the app does.
 - Decisions 34 (revised) and 55 in [`src/domain/README.md`](src/domain/README.md).

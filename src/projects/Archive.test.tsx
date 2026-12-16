@@ -1,0 +1,70 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { fakeHome } from "../fake-backend";
+import { freshId } from "../fresh-id";
+import { open, pageBy, samAndJo, showTab } from "./test-support";
+
+afterEach(cleanup);
+
+const listed = () => within(screen.getByRole("list", { name: "Projects" })).getAllByRole("listitem").map((row) => row.textContent);
+const toastButton = (name: string) => within(screen.getByRole("status")).getByRole("button", { name });
+
+test("Archive, from the page: back to the list without it, in a quiet Archived row that says who; Undo puts it back", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Gate", []);
+  await pageBy(sam, "Winter tyres", [["Ring Smiths Garage", "tick"]]);
+  await open(sam, "Winter tyres");
+
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+
+  expect(screen.getByRole("status").textContent).toBe("Archived Winter tyres.Undo");
+  expect(listed()).toEqual(["Gate"]);
+  fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
+  expect(within(screen.getByRole("list", { name: "Archived projects" })).getByRole("listitem").textContent).toBe("Winter tyresarchived by you, today");
+  await vi.waitFor(() => expect(sam.stored().projects.find((project) => project.title === "Winter tyres")?.archived).toBeDefined());
+
+  fireEvent.click(toastButton("Undo"));
+  expect(listed()).toEqual(["Winter tyres", "Gate"]);
+  expect(screen.queryByRole("button", { name: /Archived/ })).toBeNull();
+  await vi.waitFor(() => expect(sam.stored().projects.find((project) => project.title === "Winter tyres")?.archived).toBeUndefined());
+});
+
+test("an archived page is read-only: its lines and who did what, and one button, Bring back; nothing is lost", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId, added } = await pageBy(jo, "Winter tyres", [
+    ["Tyres", "heading"],
+    ["Ring Smiths Garage", "tick"],
+  ]);
+  const line = added[1];
+  await jo.api.act({ type: "tickLine", id: freshId(), circleId: fakeHome.id, projectId, lineId: line?.lineId as never });
+  await jo.api.act({ type: "archiveProject", id: freshId(), circleId: fakeHome.id, projectId });
+  showTab(sam);
+  fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+  expect(screen.getByText("archived by Jo, today")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: /^Winter tyres/ }));
+  const page = within(await screen.findByRole("list", { name: "Lines" }));
+
+  expect(page.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Tyres", "✓Ring Smiths Garagedone by Jo, today · added by Jo, today"]);
+  expect(screen.getByText("Archived by Jo, today. Bring it back to change it.")).toBeDefined();
+  const region = within(screen.getByRole("region", { name: "Winter tyres" }));
+  expect(region.getAllByRole("button").map((button) => button.textContent)).toEqual(["‹ Projects", "Bring back"]);
+
+  fireEvent.click(region.getByRole("button", { name: "Bring back" }));
+  expect(await screen.findByRole("button", { name: "+ Add a line" })).toBeDefined();
+  expect(screen.getByRole("status").textContent).toBe("Brought back Winter tyres.Undo");
+  await vi.waitFor(() => expect(sam.stored().projects[0]?.archived).toBeUndefined());
+});
+
+test("Jo archives while Sam has the page open: Sam's tick says so, and the page turns read-only", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId } = await pageBy(sam, "Winter tyres", [["Ring Smiths Garage", "tick"]]);
+  const page = await open(sam, "Winter tyres");
+  await jo.api.act({ type: "archiveProject", id: freshId(), circleId: fakeHome.id, projectId });
+
+  fireEvent.click(page.getByRole("button", { name: "Tick Ring Smiths Garage" }));
+
+  expect(await screen.findByText("Jo archived this project, so nothing was changed.")).toBeDefined();
+  expect(screen.getByText("Archived by Jo, today. Bring it back to change it.")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /Tick Ring Smiths Garage/ })).toBeNull();
+  expect(sam.stored().lines[0]?.done).toBeUndefined();
+});

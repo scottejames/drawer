@@ -138,6 +138,9 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     const on = actedOn(command);
     const { reader, snapshot } = held;
     if (reason !== "changedSince" || on.projectId === undefined || reader === undefined) return whyRefused(command.id, reason);
+    // A read-only page: whatever was asked, it was archived since (decision 55).
+    const archived = command.type !== "bringBackProject" && snapshot.projects.find((project) => project.id === on.projectId)?.archived;
+    if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
     const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader);
     if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
     const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";

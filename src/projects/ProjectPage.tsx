@@ -51,6 +51,10 @@ export function ProjectPage({
   const who = (person: PersonId) => (person === reader ? "you" : projects.nameOf(person));
   const runs = page?.outcome === "found" && reader ? addedRuns(page.lines, reader) : new Map<string, number>();
   const lines = page?.outcome === "found" ? page.lines : [];
+  /** An archived Project is read-only, with one button, Bring back (Scott, 16 Dec). */
+  const archived = page?.outcome === "found" ? page.project.archived : undefined;
+  const editable = status === "ready" && page?.outcome === "found" && archived === undefined;
+  const title = page?.outcome === "found" ? page.project.title.trim() : "";
   const anchor = adding?.after !== undefined && lines.some((line) => line.id === adding.after && line.dropped === undefined) ? adding.after : undefined;
   const addBox = adding && (
     <AddBox
@@ -75,12 +79,20 @@ export function ProjectPage({
       {status === "loading" && <p className="quiet">{projects.failing ? "Waiting for your last change to save first." : "Loading…"}</p>}
       {(status === "notFound" || (status === "ready" && page?.outcome !== "found")) && <p>That isn't in the Drawer any more.</p>}
       {status === "failed" && <RetryAlert onRetry={() => openPage(projectId)}>Couldn't load this project. Check your connection.</RetryAlert>}
-      {status === "ready" && page?.outcome === "found" && !adding && (
+      {archived && (
+        <p className="quiet">
+          Archived by {who(archived.by)}, {dayWord(archived.at, now)}. Bring it back to change it.{" "}
+          <button type="button" className="link" onClick={() => perform(`Brought back ${title}.`, [{ type: "bringBackProject", id: freshId(), circleId, projectId }])}>
+            Bring back
+          </button>
+        </p>
+      )}
+      {editable && !adding && (
         <button type="button" className="link" onClick={() => setAdding({ ...whereAfter(lines, touched), text: "" })}>
           + Add a line
         </button>
       )}
-      {anchor === undefined && addBox}
+      {editable && anchor === undefined && addBox}
       {status === "ready" && page?.outcome === "found" && (
         <ul className="page" aria-label="Lines">
           {page.lines.map((line) => {
@@ -92,7 +104,14 @@ export function ProjectPage({
             ].filter(Boolean);
             return [
               <li key={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
-                {editing === line.id ? (
+                {archived ? (
+                  <span className="words">
+                    {line.kind === "tick" && <span aria-hidden="true">{line.done ? "✓" : "○"}</span>}
+                    {line.listItem && <span aria-hidden="true">• </span>}
+                    {line.dropped ? <s>{line.words}</s> : line.words}
+                    {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
+                  </span>
+                ) : editing === line.id ? (
                   <LineEditor
                     line={line}
                     lastAction={lastActionOn(line.id, page.activity)}
@@ -143,7 +162,7 @@ export function ProjectPage({
                   </>
                 )}
               </li>,
-              line.id === anchor && (
+              editable && line.id === anchor && (
                 <li key={`add-${line.id}`} className="add-inline">
                   {addBox}
                 </li>
@@ -151,6 +170,11 @@ export function ProjectPage({
             ];
           })}
         </ul>
+      )}
+      {editable && (
+        <button type="button" className="link" onClick={() => (perform(`Archived ${title}.`, [{ type: "archiveProject", id: freshId(), circleId, projectId }]), onBack())}>
+          Archive
+        </button>
       )}
     </section>
   );
