@@ -4,6 +4,7 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
+- As for a real account, the third wrong code, or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 codes and 3 minutes are to be confirmed on the sandbox.
 
 ## Slice 2: Project pages, the rules (15 Dec 2026)
 The domain core for Projects with a page of lines (slice 2 PR 1). Pure rules and tests: no server, screen or AWS change yet, and the server still accepts only slice 1's commands.

@@ -24,6 +24,7 @@ Check in this order:
 - **Can the test fail?** For each safety test, name the change to the code that would turn it red.
 - **Fakes are guesses:** for every fake or mock that stands in for AWS (Cognito, AppSync, DynamoDB), what real behaviour is it copying, and has that been seen on the live sandbox? List each one not yet seen as a live check owed, and say it blocks handing the change to the owner.
 - **Real moments, not the designed path:** for each journey the change touches, what happens when people do it in another order, on another device, without the link, or with an email that has no account? Is each one tested?
+- **After a fix to one auth step, check the next step's answers too:** for each state the fix handles (an email with no account, an expired session), follow it to the step after and compare that step's answers, their count and their timing, with a real account's. Anything that differs tells which emails have accounts.
 
 ## Missed findings
 When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
