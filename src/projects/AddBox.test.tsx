@@ -122,7 +122,7 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Under Spare wheel");
 });
 
-test("a paste of 10 lines adds each as Plain, list items kept, in order, sent one at a time; Undo takes them all back", async () => {
+test("a paste of 11 lines adds each read as typing would, a blank line kept, in order, sent one at a time; Undo takes them all back (ui test 4, #5)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Packing", [["Already here", "plain"]]);
   let inFlight = 0;
@@ -142,16 +142,16 @@ test("a paste of 10 lines adds each as Plain, list items kept, in order, sent on
 
   // Shown with their labels first (ui check, 16 Dec): nothing is added until Sam says so.
   const preview = within(screen.getByRole("list", { name: "Pasted lines" }));
-  expect(preview.getAllByRole("listitem").slice(0, 3).map((item) => item.textContent)).toEqual(["Call the vetPlain", "• passportsList item", "Book a van:Plain"]);
+  expect(preview.getAllByRole("listitem").slice(0, 5).map((item) => item.textContent)).toEqual(["Call the vetPlain", "• passportsList item", "Blank line", "Book a vanHeading", "Thing 5Plain"]);
   expect(sam.stored().lines).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Add 10 lines" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add 11 lines" }));
 
   expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("Added 10 lines at the top.Undo");
-  const expected = ["Call the vet", "passports", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
+  expect(screen.getByRole("status").textContent).toBe("Added 11 lines at the top.Undo");
+  const expected = ["Call the vet", "passports", "", "Book a van", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
   await vi.waitFor(() => expect(sam.stored().lines.toSorted((a, b) => (a.position < b.position ? -1 : 1)).map((line) => line.words)).toEqual(expected));
   expect(most).toBe(1);
-  expect(sam.stored().lines.filter((line) => line.kind !== "plain")).toEqual([]);
+  expect(sam.stored().lines.filter((line) => line.kind !== "plain").map((line) => line.words)).toEqual(["Book a van"]);
   expect(sam.stored().lines.find((line) => line.words === "passports")?.listItem).toBe(true);
 
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));

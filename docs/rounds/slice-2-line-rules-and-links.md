@@ -51,7 +51,7 @@ Links open in a new tab, with a 44 px tap target. Words are kept as typed.
 14. **Save always does what the label shows.** An old Plain "These are key features:" opens in the editor labelled Heading, and Save makes it a heading. To keep it Plain, tap the label first ("Heading · make it Plain"). Kept Plain, the label offers "make it a Heading", so a second tap puts it back (review 6).
 15. **A blank line is a small visible gap,** about a third of a line. A tap on it still opens the editor, and the tap area is the whole gap. This is an exception to the 44 px tap target: Scott chose the gap.
 16. **"- Things to pack:" is a list item.** The marker at the start wins over the ":" at the end.
+17. **A paste is read exactly as typing would** (ui test 4, from Q1's "any line"): a line ending in ":" is a heading, a line with no marker follows the line above it, and an empty line is a blank line. This replaces "pasted lines are Plain, except '- ' list items".
 
 ## Not changed
-- Pasting several lines: each is Plain, except "- " list items. Pasted lines don't follow the line above, and "-- " in a paste makes a Tick.
 - Lines saved before this change keep their kinds.

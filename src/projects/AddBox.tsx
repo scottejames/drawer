@@ -107,7 +107,7 @@ export function AddBox({
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;
     event.preventDefault();
-    const pasted = text.split(/\r?\n|\r/).map(inferPasted).filter((each) => each.words !== "");
+    const pasted = inferPasted(text, page.find((line) => line.id === above));
     if (pasted.length === 0) return;
     if (pasted.some((each) => checkIdeaWords(each.words) === "tooLong")) return onChange({ ...adding, tooLong: true });
     onChange({ ...adding, pasted, tooLong: false });

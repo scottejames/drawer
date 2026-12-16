@@ -51,10 +51,17 @@ export function infer(typed: string, above: Pick<Line, "kind" | "listItem" | "wo
   return shown("plain", words);
 }
 
-/** A pasted line: its marker counts, but it's never a heading by itself, nor follows the line above. */
-export function inferPasted(typed: string): Inferred {
-  const made = infer(typed, undefined);
-  return made.kind === "heading" ? shown("plain", typed.trim()) : made;
+/**
+ * A paste of several lines, each read exactly as typing would (ui test 4; Scott's Q1, "any line"): the first like the
+ * line where it lands, each next like the one before it, and an empty line a blank line. Empty lines at either end go.
+ */
+export function inferPasted(text: string, above: Pick<Line, "kind" | "listItem" | "words"> | undefined): Inferred[] {
+  const lines = text.split(/\r?\n|\r/u);
+  const first = lines.findIndex((line) => line.trim() !== "");
+  const last = lines.findLastIndex((line) => line.trim() !== "");
+  const read: Inferred[] = [];
+  for (const line of first === -1 ? [] : lines.slice(first, last + 1)) read.push(infer(line, read.at(-1) ?? above));
+  return read;
 }
 
 const labels: Record<LineKind, string> = { plain: "Plain", heading: "Heading", tick: "Tick" };

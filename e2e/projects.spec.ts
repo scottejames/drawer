@@ -299,8 +299,9 @@ test("Ideas to a Project and back out: capture, make, add and paste, Undo and Re
     await box.fill(line);
     await box.press("Enter");
   }
+  // Read as typing would (ui test 4): Torch follows the list item above it.
   await pasteOnly(page, "Jack\n- chains\nTorch");
-  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["JackPlain", "• chainsList item", "TorchPlain"]);
+  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["JackPlain", "• chainsList item", "• TorchList item (like the line above)"]);
   await page.getByRole("button", { name: "Add 3 lines" }).click();
   await expect(lines(page)).toHaveCount(8);
   await expect(page.getByRole("status")).toHaveText("Added 3 lines under Tyres.Undo");

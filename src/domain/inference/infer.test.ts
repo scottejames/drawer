@@ -113,14 +113,22 @@ test("a list of bare links carries on: a line after a list item with no words is
   expect(infer("https://b.example.com", above({ kind: "plain", listItem: true, words: "" }))).toMatchObject({ kind: "plain", listItem: true });
 });
 
-describe("a pasted line: markers count, but never a heading and never the line above", () => {
-  test.each([
-    ["- passports", { kind: "plain", listItem: true, words: "passports" }],
-    ["-- Book a van", { kind: "tick", words: "Book a van" }],
-    ["Book a van:", { kind: "plain", words: "Book a van:" }],
-    ["Thing 5", { kind: "plain", words: "Thing 5" }],
-  ])("%j", (typed, made) => {
-    expect(inferPasted(typed)).toMatchObject(made);
+describe("a paste: each line read exactly as typing would (ui test 4, #5; Scott's Q1, any line)", () => {
+  test("headings, markers, the line above, and an empty line as a blank line", () => {
+    const read = inferPasted("\nPasted:\n- pa\n-- pb\npc\n\nlast\n\n", undefined);
+    expect(read.map((line) => [line.kind, line.listItem, line.words])).toEqual([
+      ["heading", undefined, "Pasted"],
+      ["plain", true, "pa"],
+      ["tick", undefined, "pb"],
+      // Like the line above, as typed.
+      ["tick", undefined, "pc"],
+      ["plain", undefined, ""],
+      ["plain", undefined, "last"],
+    ]);
+  });
+
+  test("the first line follows the line where the paste lands", () => {
+    expect(inferPasted("Pegs\nMallet", tick).map(({ kind }) => kind)).toEqual(["tick", "tick"]);
   });
 });
 
