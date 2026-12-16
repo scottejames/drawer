@@ -1,4 +1,18 @@
-import { idFrom, inviteHashFrom, type ActivityId, type CircleId, type Command, type IdeaId } from "../../../src/domain";
+import {
+  idFrom,
+  inviteHashFrom,
+  lineKinds,
+  positionFrom,
+  type ActivityId,
+  type CircleId,
+  type Command,
+  type IdeaId,
+  type LineId,
+  type PageCommand,
+  type ProjectId,
+} from "../../../src/domain";
+
+type Sent = Record<string, unknown>;
 
 /**
  * The command in an `act` request, or undefined if it isn't one. Only the fields a command
@@ -7,7 +21,7 @@ import { idFrom, inviteHashFrom, type ActivityId, type CircleId, type Command, t
 export function commandFrom(sent: unknown): Command | undefined {
   const fields = typeof sent === "string" ? parsed(sent) : sent;
   if (typeof fields !== "object" || fields === null) return undefined;
-  const { type, id, circleId, ideaId, text, activityId, email, tokenHash } = fields as Record<string, unknown>;
+  const { type, id, circleId, ideaId, text, activityId, email, tokenHash } = fields as Sent;
   const named = { id: idFrom<ActivityId>(id), circleId: idFrom<CircleId>(circleId) };
   if (named.id === undefined || named.circleId === undefined) return undefined;
   const envelope = { id: named.id, circleId: named.circleId };
@@ -15,7 +29,7 @@ export function commandFrom(sent: unknown): Command | undefined {
   switch (type) {
     case "captureIdea":
       return idea !== undefined && typeof text === "string" ? { type, ...envelope, ideaId: idea, text } : undefined;
-    case "deleteIdea":
+    case "archiveIdea":
       return idea !== undefined ? { type, ...envelope, ideaId: idea } : undefined;
     case "takeBack": {
       const earlier = idFrom<ActivityId>(activityId);
@@ -26,8 +40,59 @@ export function commandFrom(sent: unknown): Command | undefined {
       return hash !== undefined && typeof email === "string" ? { type, ...envelope, email, tokenHash: hash } : undefined;
     }
     default:
+      return pageCommandFrom(envelope, fields as Sent);
+  }
+}
+
+/** A command on a Project's page. Every one names its Project, because a line is stored under it. */
+function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent: Sent): PageCommand | undefined {
+  const projectId = idFrom<ProjectId>(sent["projectId"]);
+  if (projectId === undefined) return undefined;
+  const page = { ...envelope, projectId };
+  const lineId = idFrom<LineId>(sent["lineId"]);
+  const ideaId = idFrom<IdeaId>(sent["ideaId"]);
+  const position = positionFrom(sent["position"]);
+  const title = sent["title"];
+  const shown = shownFrom(sent);
+  // Optional, so left out is fine; anything else sent (null included) must read, or the command is refused.
+  const lastChange = idFrom<ActivityId>(sent["lastChange"]);
+  const seen = sent["lastChange"] === undefined || lastChange !== undefined;
+  const untick = sent["untick"] === undefined || sent["untick"] === true;
+  switch (sent["type"]) {
+    case "renameProject":
+      return typeof title === "string" && seen ? { type: "renameProject", ...page, title, ...(lastChange && { lastChange }) } : undefined;
+    case "addLine": {
+      // Optional; the core checks it's an address a line may link to.
+      const url = sent["url"];
+      const link = url === undefined || typeof url === "string";
+      return lineId && shown && position && link ? { type: "addLine", ...page, lineId, ...shown, position, ...(typeof url === "string" && { url }) } : undefined;
+    }
+    case "changeLine":
+      return lineId && shown && seen && untick
+        ? { type: "changeLine", ...page, lineId, ...shown, ...(lastChange && { lastChange }), ...(sent["untick"] === true ? { untick: true as const } : {}) }
+        : undefined;
+    case "tickLine":
+    case "untickLine":
+    case "dropLine":
+    case "bringBackLine":
+      return lineId ? { type: sent["type"], ...page, lineId } : undefined;
+    case "makeProject":
+      return ideaId ? { type: "makeProject", ...page, ideaId } : undefined;
+    case "archiveProject":
+    case "bringBackProject":
+      return { type: sent["type"], ...page };
+    default:
       return undefined;
   }
+}
+
+/** The words and kind the label showed. `listItem` is true or left out, as the core stores it. */
+function shownFrom(sent: Sent) {
+  const words = sent["words"];
+  const kind = lineKinds.find((one) => one === sent["kind"]);
+  const listItem = sent["listItem"];
+  if (typeof words !== "string" || kind === undefined || (listItem !== undefined && listItem !== true)) return undefined;
+  return { words, kind, ...(listItem === true ? { listItem: true as const } : {}) };
 }
 
 function parsed(json: string): unknown {

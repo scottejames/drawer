@@ -13,7 +13,8 @@ const outputs = Object.values(import.meta.glob<{ default: unknown }>("/amplify_o
 // The end-to-end build (`vite build --mode e2e`) runs against the fake; every other build leaves it out.
 const backend =
   import.meta.env.MODE === "e2e"
-    ? (await import("./fake-backend")).fakeBackend()
+    ? // Kept in this browser's storage, so two pages here are two phones on one server, and a reload keeps it.
+      (await import("./fake-backend")).fakeBackend({}, localStorage)
     : outputs === undefined
       ? undefined
       : amplifyBackend(outputs);

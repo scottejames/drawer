@@ -4,13 +4,13 @@ import { decide } from "./decide";
 import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, lineId, lineOn, minutes, now, nowMs, personId, projectBy, sam } from "./fixtures";
 import { serverTime } from "./ids";
 import type { CircleSnapshot, IdeaState, Line, Member, PageActivity } from "./records";
-import { lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
+import { changedSinceBy, lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
 
 describe("the Ideas a person sees", () => {
   test("are only their own, in every state, newest first", () => {
     const oldest = ideaBy(sam, 1, "unsorted");
     const middle = ideaBy(sam, 2, "later");
-    const newest = ideaBy(sam, 3, "deleted");
+    const newest = ideaBy(sam, 3, "archived");
     const josIdea = ideaBy(jo, 4);
 
     const view = visibleIdeas(sam.personId, homeWith({ ideas: [middle, josIdea, oldest, newest] }));
@@ -19,7 +19,7 @@ describe("the Ideas a person sees", () => {
   });
 
   test("never include another Member's Idea, whatever its state", () => {
-    const samsIdeas = (["unsorted", "later", "deleted", "promoted", "added"] as const).map((state, n) =>
+    const samsIdeas = (["unsorted", "later", "archived", "promoted", "added"] as const).map((state, n) =>
       ideaBy(sam, n, state),
     );
 
@@ -36,7 +36,7 @@ describe("the Ideas a person sees", () => {
   });
 });
 
-const states: IdeaState[] = ["unsorted", "later", "deleted", "promoted", "added"];
+const states: IdeaState[] = ["unsorted", "later", "archived", "promoted", "added"];
 
 /** Any Circle of 1 to 6 people, some of whom have left, with up to 30 Ideas between them. */
 const circles = fc
@@ -81,18 +81,18 @@ describe("in any Circle (property)", () => {
     );
   });
 
-  test("another Member's Idea answers a Delete exactly as a missing one does", () => {
+  test("another Member's Idea answers an Archive exactly as a missing one does", () => {
     fc.assert(
       fc.property(circles, (circle) => {
         for (const { personId: person } of circle.members) {
           const missing = decide(
-            { type: "deleteIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(999) },
+            { type: "archiveIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(999) },
             person,
             circle,
             now,
           );
           for (const idea of circle.ideas.filter((other) => other.createdBy !== person)) {
-            const command = { type: "deleteIdea", id: commandId(1), circleId: home.id, ideaId: idea.id } as const;
+            const command = { type: "archiveIdea", id: commandId(1), circleId: home.id, ideaId: idea.id } as const;
             expect(decide(command, person, circle, now)).toEqual(missing);
           }
         }
@@ -113,6 +113,12 @@ const tick = (n: number, fields: Partial<Line> = {}) => lineOn(samsProject, n, {
 const done = { by: jo.personId, at: serverTime(nowMs - 20 * minutes) };
 const page = (lines: Line[]) => homeWith({ projects: [samsProject], lines });
 
+/** Every view names its reader, and every Member by name, Izzy (who has left) included: her lines stay hers. */
+const namesFor = (reader: Member) => ({
+  reader: reader.personId,
+  names: [sam, jo, izzy].map((member) => ({ personId: member.personId, name: member.name })),
+});
+
 describe("what a Member sees", () => {
   const older = projectBy(jo, 2, "Christmas", 800);
   const hidden = { ...projectBy(sam, 3), removedAt: now };
@@ -120,7 +126,7 @@ describe("what a Member sees", () => {
   test("every Project in the Circle except hidden ones, the one with the newest action first", () => {
     const snapshot = homeWith({ projects: [older, samsProject, hidden] });
 
-    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older] });
+    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older], ...namesFor(jo) });
   });
 
   test("the list's order is by when the server took each newest action, not by ids made on phones", () => {
@@ -129,14 +135,34 @@ describe("what a Member sees", () => {
     const samsEarlier = { ...projectBy(sam, 3, "Tyres", 950), lastActivityAt: serverTime(nowMs - 9 * minutes) };
     const sameMoment = { ...projectBy(sam, 4, "Gate", 700), lastActivityAt: now };
 
-    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier] });
+    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier], ...namesFor(sam) });
   });
 
   test("a page's lines in order, dropped ones included and removed ones left out", () => {
     const dropped = tick(2, { dropped: done });
     const lines = [tick(3), tick(1, { removedAt: now }), dropped, lineOn(samsProject, 0)];
 
-    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)] });
+    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)], activity: [], ...namesFor(jo) });
+  });
+
+  test("a page brings the actions on it, newest first, for Undo on a line and who changed it since", () => {
+    const action = (n: number, more: Partial<PageActivity> = {}): PageActivity => ({ id: commandId(n), circleId: home.id, by: sam.personId, at: now, verb: "line.ticked", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {}, ...more });
+    const elsewhere = action(4, { projectId: projectBy(jo, 2).id });
+    const capture = { id: commandId(5), circleId: home.id, by: sam.personId, at: now, verb: "idea.captured" as const, ideaId: ideaId(1), after: { state: "unsorted" as const } };
+    const snapshot = { ...page([tick(1)]), activity: [action(1), action(3), elsewhere, capture] };
+
+    expect(projectPage(jo.personId, samsProject.id, snapshot)).toMatchObject({ activity: [action(3), action(1)] });
+  });
+
+  test("an action that sorted an Idea names the Idea only to its author: Ideas are private (decision 3)", () => {
+    const idea = { id: ideaId(1), before: { state: "unsorted" as const }, after: { state: "added" as const } };
+    const adding: PageActivity = { id: commandId(1), circleId: home.id, by: sam.personId, at: now, verb: "line.added", projectId: samsProject.id, lineId: lineId(1), after: { kind: "tick" }, idea };
+    const snapshot = { ...page([tick(1)]), activity: [adding] };
+    const { idea: _named, ...withoutIdea } = adding;
+
+    expect(projectPage(sam.personId, samsProject.id, snapshot)).toMatchObject({ activity: [adding] });
+    expect(projectPage(jo.personId, samsProject.id, snapshot)).toMatchObject({ activity: [withoutIdea] });
+    expect(JSON.stringify(projectPage(jo.personId, samsProject.id, snapshot))).not.toContain(ideaId(1));
   });
 
   test.each([
@@ -180,4 +206,46 @@ test("the last action on a line is the one the server took last, even if a slow 
 
   expect(lastActionOn(lineId(1), [samsDrop, josBringBack])).toBe(josBringBack);
   expect(lastActionOn(lineId(1), [sameMoment, samsDrop, josBringBack])).toBe(josBringBack);
+});
+
+test("'Jo has changed this since' names the newest action on the line by someone other than the person refused, or no one", () => {
+  const action = (n: number, by: Member, at: number, line = lineId(1)): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.changed", projectId: samsProject.id, lineId: line, before: {}, after: {} });
+  const josChange = action(1, jo, nowMs - 9 * minutes);
+  const izzysChange = action(2, izzy, nowMs - 20 * minutes);
+  const samsOwn = action(3, sam, nowMs);
+  const elsewhere = action(4, izzy, nowMs, lineId(2));
+
+  const on = { projectId: samsProject.id, lineId: lineId(1) };
+  expect(changedSinceBy(on, [izzysChange, samsOwn, josChange, elsewhere], sam.personId)).toBe(josChange);
+  // Only Sam has acted on it since: on another of Sam's devices.
+  expect(changedSinceBy(on, [samsOwn, elsewhere], sam.personId)).toBeUndefined();
+});
+
+test("only actions the phone hadn't seen count: Jo's own change elsewhere is hers, not the older add or change by Sam (sim Jo; re-check 8)", () => {
+  const action = (n: number, by: Member, at: number): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.changed", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {} });
+  const samsAdd = { ...action(1, sam, nowMs - 30 * minutes), verb: "line.added" as const };
+  const samsChange = action(2, sam, nowMs - 9 * minutes);
+  const josChangeElsewhere = action(3, jo, nowMs);
+  const on = { projectId: samsProject.id, lineId: lineId(1) };
+
+  // Jo's phone had seen Sam's add and change; since then only Jo has acted, on another device.
+  expect(changedSinceBy(on, [samsAdd, samsChange, josChangeElsewhere], jo.personId, [samsAdd, samsChange])).toBeUndefined();
+  // Jo's phone had seen only the add: Sam's change is news.
+  expect(changedSinceBy(on, [samsAdd, samsChange, josChangeElsewhere], jo.personId, [samsAdd])).toBe(samsChange);
+  // The page was read again after Sam's change, but Jo's editor was made knowing only the add: Sam's new words count.
+  const reworded = { ...samsChange, reworded: true as const };
+  expect(changedSinceBy(on, [samsAdd, reworded], jo.personId, [samsAdd, reworded])).toBeUndefined();
+  expect(changedSinceBy(on, [samsAdd, reworded], jo.personId, [samsAdd, reworded], { change: undefined })).toBe(reworded);
+  expect(changedSinceBy(on, [samsAdd, reworded], jo.personId, [samsAdd, reworded], { change: reworded.id })).toBeUndefined();
+});
+
+test("for a refusal on the Project itself (an Undo of making it), it names the newest action anywhere on the page by someone else", () => {
+  const action = (n: number, by: Member, at: number, projectId = samsProject.id): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.added", projectId, lineId: lineId(n), after: {} });
+  const josLine = action(1, jo, nowMs - minutes);
+  const izzysEarlier = action(2, izzy, nowMs - 9 * minutes);
+  const samsOwn = action(3, sam, nowMs);
+  const otherPage = action(4, izzy, nowMs, projectBy(sam, 9).id);
+
+  expect(changedSinceBy({ projectId: samsProject.id }, [izzysEarlier, samsOwn, otherPage, josLine], sam.personId)).toBe(josLine);
+  expect(changedSinceBy({ projectId: samsProject.id }, [samsOwn, otherPage], sam.personId)).toBeUndefined();
 });

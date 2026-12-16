@@ -10,6 +10,9 @@ import {
   idFrom,
   ideaStates,
   inviteHashFrom,
+  lineKinds,
+  pageVerbs,
+  positionFrom,
   verbs,
   type Accepted,
   type Activity,
@@ -17,14 +20,25 @@ import {
   type Change,
   type Circle,
   type CircleId,
+  type EarlierWords,
   type Idea,
   type IdeaFields,
   type IdeaId,
   type Invite,
   type InviteHash,
   type Joining,
+  type Line,
+  type LineFields,
+  type Link,
+  type PageFields,
+  type LineId,
+  type Mark,
   type Member,
+  type PageActivity,
   type PersonId,
+  type Project,
+  type ProjectId,
+  type Reworded,
   type ServerTime,
   nameKey,
   secondsOf,
@@ -41,6 +55,9 @@ export const keys = {
   name: (circleId: CircleId, name: string) => ({ PK: `C#${circleId}`, SK: `NAME#${nameKey(name)}` }),
   idea: (circleId: CircleId, ideaId: IdeaId) => ({ PK: `C#${circleId}`, SK: `IDEA#${ideaId}` }),
   activity: (circleId: CircleId, activityId: ActivityId) => ({ PK: `C#${circleId}`, SK: `ACT#${activityId}` }),
+  project: (circleId: CircleId, projectId: ProjectId) => ({ PK: `C#${circleId}`, SK: `PROJECT#${projectId}` }),
+  /** Under its Project (ADR 0006 D9), so a page is one query and a line is found only on its own page. */
+  line: (circleId: CircleId, projectId: ProjectId, lineId: LineId) => ({ PK: `C#${circleId}`, SK: `PROJECT#${projectId}#LINE#${lineId}` }),
   cognito: (sub: string) => ({ PK: `COGNITO#${sub}`, SK: "PERSON" }),
   person: (person: PersonId) => ({ PK: `PERSON#${person}`, SK: "PERSON" }),
   /** One per membership, so a person's Circles are one query. */
@@ -101,7 +118,23 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
         : await getEach(ids.map((id) => keys.idea(circleId, id)))
       ).map(ideaFrom),
     activity: async (circleId, ids) => (await getEach(ids.map((id) => keys.activity(circleId, id)))).map(activityFrom),
+    // "PROJECT#" finds every line too; only headers are kept. A measured slow list is the first index (ADR 0003 §7).
+    projects: async (circleId, ids) =>
+      (ids === "all"
+        ? (await query(`C#${circleId}`, "PROJECT#")).filter((item) => !`${item["SK"]}`.includes("#LINE#"))
+        : await getEach(ids.map((id) => keys.project(circleId, id)))
+      ).map(projectFrom),
+    lines: async (circleId, projectId, ids) =>
+      (ids === "all"
+        ? await query(`C#${circleId}`, `PROJECT#${projectId}#LINE#`)
+        : await getEach(ids.map((id) => keys.line(circleId, projectId, id)))
+      ).map(lineFrom),
+    // No index: every activity in the Circle is read and the page's kept (ADR 0003 §7 names this the first to index).
+    activityOn: async (circleId, projectId) =>
+      (await query(`C#${circleId}`, "ACT#")).filter((item) => item["projectId"] === projectId).map(activityFrom),
     write: (accepted) => transact(transactionFor(table, accepted)),
+    // A name typed meanwhile, a title already there, or the page or person gone: nothing is written.
+    nameLink: async (by, line, change) => void (await transact(linkNamed(table, by, line, change))),
     invite: async (tokenHash) => {
       const item = await get(keys.invite(tokenHash));
       return item && inviteFrom(item);
@@ -146,8 +179,20 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
       }
       case "updateIdea":
         return [{ Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } }];
-      default:
-        throw new Error("Projects are written from slice 2 PR 2: command.ts doesn't accept page commands yet");
+      case "createProject":
+        return [put({ ...keys.project(change.project.circleId, change.project.id), ...change.project })];
+      case "createLine":
+        return [put({ ...keys.line(change.line.circleId, change.line.projectId, change.line.id), ...change.line })];
+      case "updateProject": {
+        // The one write that keeps a page's writes one at a time: only if no other action got there first.
+        const newest = { activity: activity.id, at: activity.at, was: change.lastActivityWas };
+        const reworded = change.reworded && { field: "title" as const, to: change.reworded };
+        return [{ Update: { TableName: table, Key: keys.project(activity.circleId, change.projectId), ...updateOf(change.before, change.after, { reworded, newest }) } }];
+      }
+      case "updateLine": {
+        const reworded = change.reworded && { field: "words" as const, to: change.reworded };
+        return [{ Update: { TableName: table, Key: keys.line(activity.circleId, change.projectId, change.lineId), ...updateOf(change.before, change.after, { reworded }) } }];
+      }
     }
   };
   const stillMember = {
@@ -201,27 +246,53 @@ const putNew = (table: string) => (item: Item) => ({
   Put: { TableName: table, Item: item, ConditionExpression: "attribute_not_exists(PK)" },
 });
 
-// Works from the fields' own keys, so a field added to IdeaFields (Later's date) is conditioned too.
-// A field absent from `after` is removed; one absent from `before` must not exist yet.
-function updateOf(before: IdeaFields, after: IdeaFields) {
-  const names = Object.keys({ ...after, ...before }) as (keyof IdeaFields)[];
-  const named = names.map((name, n) => ({ name, n }));
-  const set = named.filter(({ name }) => after[name] !== undefined);
-  const removed = named.filter(({ name }) => after[name] === undefined);
+/** What an update writes besides the fields: new words (ADR 0006 D2), and a Project's newest action. */
+interface Besides {
+  reworded?: { field: "words" | "title"; to: Reworded } | undefined;
+  newest?: { activity: ActivityId; at: ServerTime; was: ActivityId };
+}
+
+/**
+ * An update, conditioned on what `decide` saw. Works from the fields' own keys, so a field added later
+ * (Later's date) is conditioned too. A field absent from `after` is removed; one absent from `before` must
+ * not exist yet. New words go onto the end of `earlier` only while `earlier` is as `decide` saw it.
+ */
+function updateOf(was: IdeaFields | LineFields, now: IdeaFields | LineFields, { reworded, newest }: Besides = {}) {
+  const before = was as Record<string, unknown>;
+  const after = now as Record<string, unknown>;
+  const named = Object.keys({ ...after, ...before }).map((name, n) => ({ name, n }));
+  const kept = named.filter(({ name }) => after[name] !== undefined);
+  const names: Record<string, string> = Object.fromEntries(named.map(({ name, n }) => [`#f${n}`, name]));
+  const values: Record<string, unknown> = Object.fromEntries([
+    ...kept.map(({ name, n }) => [`:after${n}`, after[name]]),
+    ...named.filter(({ name }) => before[name] !== undefined).map(({ name, n }) => [`:before${n}`, before[name]]),
+  ]);
+  const sets = kept.map(({ n }) => `#f${n} = :after${n}`);
+  const removed = named.filter(({ name }) => after[name] === undefined).map(({ n }) => `#f${n}`);
+  const conditions = ["attribute_exists(PK)", ...named.map(({ name, n }) => (before[name] === undefined ? `attribute_not_exists(#f${n})` : `#f${n} = :before${n}`))];
+  if (reworded) {
+    const { field: wordsField, to } = reworded;
+    Object.assign(names, { [`#${wordsField}`]: wordsField, "#earlier": "earlier" });
+    Object.assign(values, { ":words": to.words, ":replaced": [to.replaced], ":earlierLength": to.earlierLength });
+    sets.push(`#${wordsField} = :words`, "#earlier = list_append(#earlier, :replaced)");
+    conditions.push("size(#earlier) = :earlierLength");
+    if (to.lastChange !== undefined) {
+      Object.assign(names, { "#activityId": "activityId" });
+      Object.assign(values, { ":lastChange": to.lastChange });
+      conditions.push(`#earlier[${to.earlierLength - 1}].#activityId = :lastChange`);
+    }
+  }
+  if (newest) {
+    Object.assign(names, { "#lastActivity": "lastActivity", "#lastActivityAt": "lastActivityAt" });
+    Object.assign(values, { ":activity": newest.activity, ":at": newest.at, ":was": newest.was });
+    sets.push("#lastActivity = :activity", "#lastActivityAt = :at");
+    conditions.push("#lastActivity = :was");
+  }
   return {
-    UpdateExpression: [
-      `SET ${set.map(({ n }) => `#f${n} = :after${n}`).join(", ")}`,
-      ...(removed.length > 0 ? [`REMOVE ${removed.map(({ n }) => `#f${n}`).join(", ")}`] : []),
-    ].join(" "),
-    ConditionExpression: [
-      "attribute_exists(PK)",
-      ...named.map(({ name, n }) => (before[name] === undefined ? `attribute_not_exists(#f${n})` : `#f${n} = :before${n}`)),
-    ].join(" AND "),
-    ExpressionAttributeNames: Object.fromEntries(named.map(({ name, n }) => [`#f${n}`, name])),
-    ExpressionAttributeValues: Object.fromEntries([
-      ...set.map(({ name, n }) => [`:after${n}`, after[name]]),
-      ...named.filter(({ name }) => before[name] !== undefined).map(({ name, n }) => [`:before${n}`, before[name]]),
-    ]),
+    UpdateExpression: [sets.length > 0 ? `SET ${sets.join(", ")}` : "", removed.length > 0 ? `REMOVE ${removed.join(", ")}` : ""].filter(Boolean).join(" "),
+    ConditionExpression: conditions.join(" AND "),
+    ExpressionAttributeNames: names,
+    ExpressionAttributeValues: values,
   };
 }
 
@@ -252,12 +323,14 @@ const oneOf =
   <T extends string>(allowed: readonly T[]) =>
   (value: unknown) =>
     allowed.find((one) => one === value);
+/** The Archive that archived an Idea; only an archived Idea has one. */
+const archivedIn = (item: Item) => optional(item, "archivedIn", idFrom<ActivityId>);
 const fields = (value: unknown): IdeaFields | undefined => {
   const stored = value as Item | undefined;
   const state = oneOf(ideaStates)(stored?.["state"]);
   if (state === undefined || stored === undefined) return undefined;
-  const deletedIn = optional(stored, "deletedIn", idFrom<ActivityId>);
-  return deletedIn === undefined ? { state } : { state, deletedIn };
+  const archive = archivedIn(stored);
+  return archive === undefined ? { state } : { state, archivedIn: archive };
 };
 
 function circleFrom(item: Item): Circle {
@@ -275,8 +348,7 @@ function memberFrom(item: Item): Member {
 }
 
 function ideaFrom(item: Item): Idea {
-  // Only a deleted Idea has one.
-  const deletedIn = optional(item, "deletedIn", idFrom<ActivityId>);
+  const archive = archivedIn(item);
   const idea: Idea = {
     id: field(item, "id", idFrom<IdeaId>),
     circleId: field(item, "circleId", idFrom<CircleId>),
@@ -285,7 +357,7 @@ function ideaFrom(item: Item): Idea {
     text: field(item, "text", text),
     state: field(item, "state", oneOf(ideaStates)),
   };
-  return deletedIn === undefined ? idea : { ...idea, deletedIn };
+  return archive === undefined ? idea : { ...idea, archivedIn: archive };
 }
 
 function activityFrom(item: Item): Activity {
@@ -295,6 +367,7 @@ function activityFrom(item: Item): Activity {
     by: field(item, "by", idFrom<PersonId>),
     at: field(item, "at", time),
   };
+  if (item["projectId"] !== undefined) return pageActivityFrom(item, recorded);
   const verb = field(item, "verb", oneOf(verbs));
   if (verb === "member.invited" || verb === "member.joined") return { ...recorded, verb, invite: field(item, "invite", inviteHashFrom) };
   const before = optional(item, "before", fields);
@@ -307,6 +380,130 @@ function activityFrom(item: Item): Activity {
     after: field(item, "after", fields),
     ...(undoes === undefined ? {} : { undoes }),
   };
+}
+
+function pageActivityFrom(item: Item, recorded: Pick<PageActivity, "id" | "circleId" | "by" | "at">): PageActivity {
+  const optionals = {
+    lineId: optional(item, "lineId", idFrom<LineId>),
+    before: optional(item, "before", pageFields),
+    reworded: optional(item, "reworded", isTrue),
+    idea: optional(item, "idea", sortedIdea),
+    undoes: optional(item, "undoes", idFrom<ActivityId>),
+  };
+  return {
+    ...recorded,
+    verb: field(item, "verb", oneOf([...pageVerbs, "takenBack"] as const)),
+    projectId: field(item, "projectId", idFrom<ProjectId>),
+    after: field(item, "after", pageFields),
+    ...present(optionals),
+  };
+}
+
+function projectFrom(item: Item): Project {
+  const removedAt = optional(item, "removedAt", time);
+  const archived = optional(item, "archived", mark);
+  return {
+    id: field(item, "id", idFrom<ProjectId>),
+    circleId: field(item, "circleId", idFrom<CircleId>),
+    createdBy: field(item, "createdBy", idFrom<PersonId>),
+    createdAt: field(item, "createdAt", time),
+    title: field(item, "title", text),
+    earlier: field(item, "earlier", earlierWords),
+    lastActivity: field(item, "lastActivity", idFrom<ActivityId>),
+    lastActivityAt: field(item, "lastActivityAt", time),
+    ...present({ removedAt, archived }),
+  };
+}
+
+function lineFrom(item: Item): Line {
+  return {
+    id: field(item, "id", idFrom<LineId>),
+    projectId: field(item, "projectId", idFrom<ProjectId>),
+    circleId: field(item, "circleId", idFrom<CircleId>),
+    createdBy: field(item, "createdBy", idFrom<PersonId>),
+    createdAt: field(item, "createdAt", time),
+    kind: field(item, "kind", oneOf(lineKinds)),
+    words: field(item, "words", text),
+    position: field(item, "position", positionFrom),
+    earlier: field(item, "earlier", earlierWords),
+    ...present({ link: optional(item, "link", linkFrom) }),
+    ...lineFields(item),
+  };
+}
+
+/**
+ * A bare link's title, or a try that couldn't reach its site (`nameLink`), with the conditions of any write: the line
+ * still there, with the same address, no words and no title; its page live; and `by` still a Member.
+ */
+export function linkNamed(table: string, by: PersonId, { circleId, projectId, id, link }: Pick<Line, "circleId" | "projectId" | "id" | "link">, change: Omit<Link, "url">): TransactWriteCommandInput {
+  const set = Object.entries(change);
+  return {
+    TransactItems: [
+      {
+        Update: {
+          TableName: table,
+          Key: keys.line(circleId, projectId, id),
+          UpdateExpression: `SET ${set.map(([name]) => `#link.#${name} = :${name}`).join(", ")}`,
+          ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
+          ExpressionAttributeNames: { ...Object.fromEntries(set.map(([name]) => [`#${name}`, name])), "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
+          ExpressionAttributeValues: { ...Object.fromEntries(set.map(([name, value]) => [`:${name}`, value])), ":url": link?.url ?? "", ":none": "" },
+        },
+      },
+      { ConditionCheck: { TableName: table, Key: keys.project(circleId, projectId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(archived) AND attribute_not_exists(removedAt)" } },
+      { ConditionCheck: { TableName: table, Key: keys.member(circleId, by), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" } },
+    ],
+  };
+}
+
+const linkFrom = (value: unknown): Link | undefined => {
+  const stored = value as Item | null | undefined;
+  const url = text(stored?.["url"]);
+  const title = stored?.["title"] === undefined ? undefined : text(stored["title"]);
+  const tries = stored?.["tries"];
+  if (url === undefined || (stored?.["title"] !== undefined && title === undefined)) return undefined;
+  return { url, ...present({ title, tries: typeof tries === "number" ? tries : undefined }) };
+};
+
+const isTrue = (value: unknown) => (value === true ? (true as const) : undefined);
+const mark = (value: unknown): Mark | undefined => {
+  const stored = value as Item | null | undefined;
+  const by = idFrom<PersonId>(stored?.["by"]);
+  const at = time(stored?.["at"]);
+  return by && at && { by, at };
+};
+/** A line's fields, from a line or an activity's `before` or `after`: only those it has. */
+const lineFields = (value: unknown): LineFields | undefined => {
+  const stored = value as Item | null | undefined;
+  if (typeof stored !== "object" || stored === null) return undefined;
+  return present({
+    kind: optional(stored, "kind", oneOf(lineKinds)),
+    listItem: optional(stored, "listItem", isTrue),
+    done: optional(stored, "done", mark),
+    dropped: optional(stored, "dropped", mark),
+    removedAt: optional(stored, "removedAt", time),
+  });
+};
+/** An action's `before` or `after`: a line's fields, or a Project's. */
+const pageFields = (value: unknown): PageFields | undefined => {
+  const ofLine = lineFields(value);
+  return ofLine && { ...ofLine, ...present({ archived: optional(value as Item, "archived", mark) }) };
+};
+const earlierWords = (value: unknown): EarlierWords[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const read = (value as Item[]).map((entry) => ({ words: text(entry?.["words"]), activityId: idFrom<ActivityId>(entry?.["activityId"]) }));
+  return read.every((entry): entry is EarlierWords => entry.words !== undefined && entry.activityId !== undefined) ? read : undefined;
+};
+const sortedIdea = (value: unknown): PageActivity["idea"] | undefined => {
+  const stored = value as Item | null | undefined;
+  const id = idFrom<IdeaId>(stored?.["id"]);
+  const before = fields(stored?.["before"]);
+  const after = fields(stored?.["after"]);
+  return id && before && after && { id, before, after };
+};
+
+/** Leaves out the absent ones: storage never holds an undefined. */
+function present<T extends Record<string, unknown>>(record: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
 function inviteFrom(item: Item): Invite {

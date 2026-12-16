@@ -22,25 +22,25 @@ A shared, trusted memory for a **Circle** of people (in v1, one family: the Home
 Built for this family first, but each family is a separate Circle from day one. No billing.
 
 ## 4. Core model (in plain words)
-- **Idea** → one sentence, waiting in the **Ideas** list until it's sorted: made into a Project, added to one, put off with **Later**, or deleted. The Idea itself is visible only to its author, in every state. Making it into a Project or adding it to one copies its words there, where the Project's audience sees them.
+- **Idea** → one sentence, waiting in the **Ideas** list, a private inbox you empty: make it a Project, put it off with **Later**, or **Archive** it (Bring back is in the Archived row). The Idea itself is visible only to its author, in every state. Making it into a Project copies its words there as the title, where the Project's audience sees them. Every Project starts as an Idea (Scott, 16 Dec).
 - **Project** → a title, who can see it, a page of **lines**, and its **Notes** ([ADR 0004](adr/0004-project-page-is-lines.md)). The page is like a short wiki page: people add lines in the order they want and make their own sections with headings. There's no fixed Info or Steps section.
-- **line** → one row on the page, with one **kind**: Plain (including a **list item**), Heading, Tick, Waiting on or Date. People just type; plain code works out the kind from the words and the section, shows it in a label before saving, and stores it ([ADR 0005](adr/0005-meaning-inferred-at-entry.md)). Starting a line with "- " always makes a list item. Each line records who added it and when; deleting leaves a trace.
+- **line** → one row on the page, with one **kind**: Plain (including a **list item**), Heading, Tick, Waiting on or Date. People just type; plain code works out the kind from what's typed, shows it in a label before saving, and stores it ([ADR 0005](adr/0005-meaning-inferred-at-entry.md), as amended 16 Dec). "- " at the start makes a list item, "-- " a Tick, and ":" at the end a heading; a line with none is like the line above it. Enter on an empty box adds a blank line. Each line records who added it and when; a Drop leaves a trace.
 - **Next step** → at most one open Tick pinned as the next step, by a tap. A page doesn't have to have one. Projects have **no due dates**; **Dates** are real-world dates (appointments, deadlines) typed into a line.
 - **Step** → a Tick. Anyone can do it by default; "@Jo" or "Jo to …" makes it Jo's to do. Ticking it is one tap and records who and when.
 - **Notes** → what's been said and done on a Project, newest first. One entry is a **note** (words or a photo), including whatever is written under "What happened?".
 - **Info** → on a page, information is just Plain lines (a reg, a phone number). The **Next step** card shows a phone number only when it's typed in that line; nothing is guessed from elsewhere on the page. How page lines feed long-term memory (Things) is decided with the Memory stage.
 - **Thing** → something the Circle has a lasting relationship with. Holds **Info**. Can be **retired** (old garage) so it stops being suggested.
 - **Suggestion** → anything the AI proposes (new lines, Info, Dates, research). It's marked **not checked yet**, and becomes accepted only when a Member taps **Looks right**.
-- **Private** → an Idea is private to its author, in every state; its words reach others only when it's made into a Project or added to one. "Who can see this?" on a Project or Thing offers **Just me**, **Everyone** (the default for a new Project) or chosen Members (**Only for**, e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added. **Add to [Project]** on an Idea says who will see it when that's more than you.
+- **Private** → an Idea is private to its author, in every state; its words reach others only when it's made into a Project. "Who can see this?" on a Project or Thing offers **Just me**, **Everyone** (the default for a new Project) or chosen Members (**Only for**, e.g. Jo's present, Only for Sam, Theo and Ellie). Nobody else sees it, including anyone who joins later, unless they're added.
 - **Who did what** → every note and accepted piece of info shows who added it and when. There are no other history screens.
 
 ## 5. Phone (lean)
 **Three tabs: Ideas | Projects | Ask.** The app opens on Projects. (Scott chose tabs after round 3, in place of a home screen of "Your jobs" and context chips.)
 
-1. **Ideas**: capture an Idea (type or dictate one sentence) and see your own Ideas, which only you can see until they're sorted. Sort one into a Project, add it to one, put it off with Later, or delete it.
+1. **Ideas**: capture an Idea (type or dictate one sentence) and see your own Ideas, which only you can see until they're sorted. Make one a Project, put it off with Later, or archive it.
 2. **Projects**: the list of the Circle's Projects, each showing its next step. A Project with open Ticks that are yours carries a **"for you"** count ("2 for you"; Dates never count). Open one to see its **project page**, top to bottom:
    - **the next step**, if one is pinned, with **Done** and **Not yet**. Either opens **"What happened?"**. Whatever is written is always saved to Notes. Then the Drawer offers tick-to-accept suggestions from it, such as a Date or a new line; nothing is added unless ticked. For no answer (the call rang out) there's **back tomorrow**;
-   - **the page**: its lines and sections, with **+ Add a line**. The empty box hints *"Start with - for a list, end with : for a heading"* until the page has one;
+   - **the page**: its lines and sections, with **+ Add a line**. The empty box hints *"Start with - for a list, -- for a tick, end with : for a heading"* until the page has one;
    - **Add a note** (words or a photo);
    - **Notes**, newest first. Notes also record what the page can no longer show (P21).
 3. **Ask**: ask the Drawer a question ("what's the reg?"). It answers from what you can see, says where the answer came from, and says **"We don't have that"** rather than guess.

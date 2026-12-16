@@ -8,13 +8,17 @@
   --spruce: #2d5c50;
   --open: #e1ebe5;
   --tap: 48px;
+  /* An action on a row, and a link's name: still a full tap, on a row that doesn't grow. */
+  --row-tap: 44px;
   font: 17px/1.5 "Seravek", "Avenir Next", "Noto Sans", system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
 }
 * { box-sizing: border-box; }
+/* A pull down reads the list or page again (src/projects/refresh.ts), rather than the browser reloading the app. */
+html { overscroll-behavior-y: contain; }
 body { margin: 0; }
-main { max-width: 480px; margin: 0 auto; padding: 0 16px 96px; }
+main { max-width: 480px; margin: 0 auto; padding: 0 16px 80px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #9fb8ae; outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -26,6 +30,12 @@ h1 { font-size: 22px; margin: 8px 0; }
 
 .btn { min-height: var(--tap); padding: 10px 18px; border-radius: 12px; border: 1.5px solid var(--line); font-weight: 600; background: var(--card); }
 .btn-primary { background: var(--spruce); border-color: var(--spruce); color: #fff; }
+/* Anything that changes something is a button; getting out stays a word (.link) (Scott, 16 Dec). The edge is 3.4:1
+   against the card, so it shows on a bright phone (ui check 6). */
+.btn-secondary { border-color: #828c84; }
+/* On a row: its words on one line, narrow, 8 px from the words before it. */
+.btn-compact { min-height: var(--row-tap); padding: 0 8px; font-size: 15px; white-space: nowrap; flex: 0 0 auto; margin-left: 8px; }
+.add-a-line { display: block; width: 100%; margin: 12px 0; }
 .link { background: none; border: 0; min-height: var(--tap); padding: 0 8px; color: var(--spruce); font-weight: 600; }
 .field-row { display: flex; gap: 8px; margin-bottom: 8px; }
 input { flex: 1; min-width: 0; min-height: var(--tap); padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); }
@@ -42,9 +52,11 @@ input:focus { border-color: var(--spruce); outline: none; }
 .fold::after { content: " ▸"; }
 .fold[aria-expanded="true"]::after { content: " ▾"; }
 .side-heading { font-size: 15px; color: var(--muted); margin: 12px 4px 4px; }
-.side-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 6px 4px 18px; color: var(--muted); }
+.side-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px 4px 18px; color: var(--muted); }
 
-.toast { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+.toast { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+/* Under the sticky tabs, clear of an open form or the line just tapped low on the screen. */
+.toast.toast-top { top: 60px; bottom: auto; }
 .toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
 
 .sign-in form { display: grid; gap: 10px; }
@@ -55,3 +67,45 @@ input:focus { border-color: var(--spruce); outline: none; }
 .invite p { margin: 0; }
 .invited { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .invited li { display: grid; gap: 10px; padding: 4px 16px 16px; border-radius: 16px; background: var(--card); }
+
+/* At the top, under the header, and still there while scrolling (as in the round-10 prototype). */
+.tabs { position: sticky; top: 0; z-index: 5; display: flex; background: var(--paper); margin: -16px -16px 12px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; min-height: 48px; background: none; border: 0; border-bottom: 3px solid transparent; font-size: 17px; color: var(--muted); }
+.tabs [aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--spruce); }
+.back { padding-left: 0; }
+
+/* A Project's page: quiet lines, a tick box big enough to tap, and who did what in small print. */
+.page { list-style: none; margin: 0 0 16px; padding: 8px 4px; background: var(--card); border-radius: 16px; }
+.line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 4px 8px; }
+.line > p { flex-basis: 100%; margin: 0 0 6px; }
+.problem { color: var(--ink); font-weight: 600; }
+.line .words { flex: 1; min-height: 44px; padding: 10px 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.line h3 { flex: 1; display: flex; }
+/* A blank line: a gap about a third of a line, all of it the tap target. Below the 44 px tap target by Scott's choice (Q15). */
+.line.blank { padding: 0 8px; }
+.line.blank .words { min-height: 18px; padding: 0; }
+.line-editor { flex: 1; display: grid; gap: 4px; padding: 8px 0; }
+.line h3 { font-size: 18px; margin: 8px 0 0; }
+.line h3 .words { font-weight: 700; }
+/* A link on a line: its name, one tap target tall (Scott, 16 Dec). */
+/* A link line is as tall as any other: its words and Change fill the row, with no padding round them (ui check 6). */
+.line .words.linked { padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
+/* Its note under the name, as on other lines, not run on from it (household check 7). */
+.line .words.linked .meta { flex-basis: 100%; }
+.link-name { display: inline-flex; align-items: center; min-height: var(--row-tap); color: var(--spruce); overflow-wrap: anywhere; }
+.address { overflow-wrap: anywhere; }
+.meta { display: block; font-size: 13px; color: var(--muted); }
+.line.dropped { color: var(--muted); }
+.tick-box { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--spruce); background: var(--card); color: #fff; font-weight: 700; }
+.tick-box[aria-pressed="true"] { background: var(--spruce); }
+.tick-box[aria-pressed="true"] + .words { color: var(--muted); }
+.add-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0; }
+.add-inline { list-style: none; padding: 0 8px; }
+.adding { padding-bottom: 60vh; }
+/* The add box keeps itself put (AddBox); Chrome's own scroll anchoring would fight it, and Safari has none. */
+html:has(.adding) { overflow-anchor: none; }
+.add-box select { flex: 1; min-width: 0; }
+.pasted { margin: 0; padding: 0 0 0 4px; list-style: none; }
+.kind-label { justify-self: start; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-align: left; }
+.add-box label { align-self: center; color: var(--muted); }
+select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font: inherit; padding: 0 8px; }

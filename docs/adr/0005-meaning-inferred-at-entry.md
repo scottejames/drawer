@@ -3,6 +3,7 @@
 **Status:** **Accepted** by Scott, 15 Dec 2026, after round 10, with cue 0 (list items) added the same day.
 **Date:** 2026-12-14 (proposed), accepted 2026-12-15
 **Amended by:** [ADR 0006](0006-reconcile-0003-with-lines.md) D6 and D10 (accepted 15 Dec): whose "today", the verb list's home, names, and what "never re-read" covers.
+**Amended by:** Scott, 16 Dec 2026 ([`rounds/slice-2-line-rules-and-links.md`](../rounds/slice-2-line-rules-and-links.md)): typed markers replace the guesses. See "The cues from 16 Dec" below; the original cues are kept for the record.
 **Builds on:** [ADR 0004](0004-project-page-is-lines.md) and principle 19. The reviews are in [`rounds/inference-only-proposal.md`](../rounds/inference-only-proposal.md) and [`rounds/triggers-proposal.md`](../rounds/triggers-proposal.md).
 
 **Decision.** People add a line by typing. There is no kind picker. As they type, plain code infers the kind from two things only:
@@ -27,6 +28,17 @@ A label under the box says what will be saved. Tapping the label offers Plain or
    - Ties, empty sections and the top of the page give no opinion.
    - The label names the section when it decides, but never when the words hold a date-like word the reader couldn't read.
 6. **Verb list:** a short, fixed list. It applies only when the section gives no opinion.
+
+**The cues from 16 Dec** (Scott; they replace cues 0, 4, 5 and 6 above, and the held escape):
+- **Heading:** any line ending in ":", with no word limit; the ":" is removed. Not with "@Name" in it (cue 3, slice 3). A tap made on another label never blocks it; a tap on the Heading label keeps the line Plain (Scott, 16 Dec, Q14). In the editor, Save does what the label shows.
+- **List item:** "- " at the start (only "- "; "* " and "•" are no longer markers).
+- **Tick:** "-- " or a long dash "—" at the start (phones turn "--" into "—").
+- **No marker:** follows the line directly above where it lands: a Tick after a Tick, a list item after a list item, otherwise Plain. The label says so ("Tick (like the line above)"). A marker always wins.
+- **Blank line:** Enter on an empty box stores a blank line, which resets the next line to Plain.
+- **The verb list and the section rule are removed.** The box no longer starts the next line with "- ".
+- **A label tap** changes only the line being typed; it's never held.
+- **The editor** shows the line's marker in its words and reads them again under these rules on Save.
+- **A one-way door, again:** saved lines are never read again; only lines typed after 16 Dec follow these rules.
 
 **In the line editor,** only a cue in the words (a date, Waiting on, @Name or "Name to", "Heading:") can change a saved kind. The section rule and the verb list never change it, so fixing a typo can't turn a Tick into Plain. If a change would untick a done line, the label says so before Save.
 

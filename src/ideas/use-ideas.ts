@@ -1,42 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
-import {
-  newId,
-  withinClockWindow,
-  type ActivityId,
-  type CircleId,
-  type Command,
-  type IdeaId,
-  type Reason,
-} from "../domain";
+import type { ActivityId, CircleId, Command, IdeaId } from "../domain";
+import { freshId } from "../fresh-id";
+import { whyRefused } from "../refusals";
 import { saveWatcher } from "./save-watcher";
 
 /** The list once loaded; until then, why it isn't. */
 export type IdeasList = readonly IdeaShown[] | "loading" | "failed" | "notMember";
 
-const refusals: Record<Reason, string> = {
-  invalid: "That didn't save. Check your phone's date and time are right, then try again.",
-  changedSince: "This has changed since, so nothing was changed.",
-  notFound: "That isn't in the Drawer any more.",
-};
-/** The server refuses a command made more than 10 minutes ago, such as one that waited for Try again. */
-const waitedTooLong = "That waited too long to save, so it didn't. Try it again.";
-
 function listFrom(answer: Awaited<ReturnType<DrawerApi["ideas"]>>): IdeasList {
   if (answer.outcome === "refused") return "notMember";
-  // Unsorted Ideas, and deleted ones for the Deleted row; Later has no row in slice 1.
-  return answer.outcome === "found" ? answer.ideas.filter((idea) => idea.state === "unsorted" || idea.state === "deleted") : "failed";
+  // Unsorted Ideas, and archived ones for the Archived row; Later has no row in slice 1.
+  return answer.outcome === "found" ? answer.ideas.filter((idea) => idea.state === "unsorted" || idea.state === "archived") : "failed";
 }
 
-function withoutDelete(shown: IdeaShown): IdeaShown {
+function withoutArchive(shown: IdeaShown): IdeaShown {
   const idea = { ...shown };
-  delete idea.deletedIn;
+  delete idea.archivedIn;
   return idea;
-}
-
-/** Made on this device (ADR 0003 §8). The server refuses an id whose time is more than 10 minutes from its own. */
-function freshId<I extends ActivityId | IdeaId>(): I {
-  return newId<I>(Date.now(), crypto.getRandomValues(new Uint8Array(10)));
 }
 
 /**
@@ -55,6 +36,8 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   );
   /** Counts changes made on screen, so a reload that crossed one can tell. */
   const edits = useRef(0);
+  /** What every send waits for first: an Archive waits for the Projects tab, whose Undo of a Make changes its Idea. */
+  const first = useRef<Promise<unknown>>(undefined);
 
   useEffect(() => {
     void api.ideas(circleId).then((answer) => setList(listFrom(answer)));
@@ -67,13 +50,16 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   }, [watcher]);
 
   /** The list as the server has it, once nothing queued is left to show on top of it. */
-  async function reload() {
-    await watcher.idle();
-    const before = edits.current;
-    const answer = await api.ideas(circleId);
-    if (edits.current !== before) return reload();
+  const reload = useCallback(async () => {
+    let before, answer;
+    // Read again while a change on screen crossed the read.
+    do {
+      await watcher.idle();
+      before = edits.current;
+      answer = await api.ideas(circleId);
+    } while (edits.current !== before);
     setList(listFrom(answer));
-  }
+  }, [api, circleId, watcher]);
 
   const change = (update: (ideas: readonly IdeaShown[]) => readonly IdeaShown[]) => {
     edits.current++;
@@ -81,25 +67,33 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   };
 
   /** False as soon as the server refuses the command; the list then reloads as the server has it. */
-  async function save(command: Command): Promise<boolean> {
+  async function save(command: Command, after?: Promise<unknown>): Promise<boolean> {
     setProblem(undefined);
+    // Each waits for the same or a later promise than the send before it, so they stay in order.
+    const wait = after ? (first.current = Promise.all([first.current, after])) : first.current;
+    if (wait) await wait;
     const saved = await watcher.save(command);
     // `unchanged` comes only from a tick or untick on a page, never from an Idea command.
     if (saved.outcome !== "refused") return true;
-    const stale = saved.reason === "invalid" && !withinClockWindow(command.id, Date.now());
-    setProblem(stale ? waitedTooLong : refusals[saved.reason]);
+    setProblem(whyRefused(command.id, saved.reason));
     if (command.type === "captureIdea") change((ideas) => ideas.filter((idea) => idea.id !== command.ideaId));
-    // A Delete that didn't happen has nothing for the Deleted row to take back.
-    if (command.type === "deleteIdea") change((ideas) => ideas.map((idea) => (idea.deletedIn === command.id ? withoutDelete(idea) : idea)));
+    // An Archive that didn't happen has nothing for the Archived row to take back.
+    if (command.type === "archiveIdea") change((ideas) => ideas.map((idea) => (idea.archivedIn === command.id ? withoutArchive(idea) : idea)));
     void reload();
     return false;
   }
 
   return {
     list,
+    reload,
     failing,
     problem,
     tryAgain: watcher.tryAgain,
+    /** Settles once every change made here has its answer: a Make waits for its Idea's capture (review A1). */
+    async idle() {
+      await first.current;
+      await watcher.idle();
+    },
     retryLoad: () => {
       setList("loading");
       void api.ideas(circleId).then((answer) => setList(listFrom(answer)));
@@ -110,16 +104,16 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
       change((ideas) => [{ id: ideaId, text, state: "unsorted" }, ...ideas]);
       return save({ type: "captureIdea", id: freshId(), circleId, ideaId, text });
     },
-    /** Moves the Idea to the Deleted row. Returns the Delete's id, which Undo names, and whether the server took it. */
-    deleteIdea(ideaId: IdeaId): { deleteId: ActivityId; saved: Promise<boolean> } {
-      const deleteId = freshId<ActivityId>();
-      change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "deleted", deletedIn: deleteId } : idea)));
-      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId }) };
+    /** Moves the Idea to the Archived row. Returns the Archive's id, which Undo names, and whether the server took it. */
+    archiveIdea(ideaId: IdeaId, after: Promise<unknown>): { archiveId: ActivityId; saved: Promise<boolean> } {
+      const archiveId = freshId<ActivityId>();
+      change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "archived", archivedIn: archiveId } : idea)));
+      return { archiveId, saved: save({ type: "archiveIdea", id: archiveId, circleId, ideaId }, after) };
     },
-    /** Takes back the Delete `deleteId`, under a new command id; slice 1 only deletes unsorted Ideas. */
-    undo(ideaId: IdeaId, deleteId: ActivityId) {
+    /** Takes back the Archive `archiveId`, under a new command id; slice 1 only archives unsorted Ideas. */
+    undo(ideaId: IdeaId, archiveId: ActivityId) {
       change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "unsorted" } : idea)));
-      void save({ type: "takeBack", id: freshId(), circleId, activityId: deleteId });
+      void save({ type: "takeBack", id: freshId(), circleId, activityId: archiveId });
     },
   };
 }

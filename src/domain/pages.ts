@@ -1,25 +1,18 @@
 // Commands on a Project's page (ADR 0004): one command changes one line or the Project itself, never the
 // whole page, and each can be taken back under ADR 0006 D2's one condition.
-import type { Accepted, Change, Decision, Reworded } from "./decide";
+import { urlWorks } from "./links";
+import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
 import type { ActivityId, CircleId, IdeaId, LineId, ProjectId } from "./ids";
-import { keepsWords } from "./inference/infer";
 import { positionFrom, type Position } from "./position";
 import { fieldNames, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type LineKind, type Mark, type PageActivity, type Project, type ProjectFields } from "./records";
 import { ideaSeenBy, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
-import { checkIdeaWords } from "./words";
+import { checkIdeaWords, utf8Bytes } from "./words";
 
-export type PageCommand = CreateProject | RenameProject | AddLine | ChangeLine | MarkLine | MakeProject | AddIdeaToProject;
+export type PageCommand = RenameProject | AddLine | ChangeLine | MarkLine | MakeProject | ArchiveProject;
 
 interface Sent {
   id: ActivityId;
   circleId: CircleId;
-}
-
-export interface CreateProject extends Sent {
-  type: "createProject";
-  /** Made by the client, as for an Idea. */
-  projectId: ProjectId;
-  title: string;
 }
 
 /** Words and kind as the label showed them: the server never infers again (ADR 0006 D10). */
@@ -34,6 +27,8 @@ export interface AddLine extends Sent, Shown {
   projectId: ProjectId;
   lineId: LineId;
   position: Position;
+  /** The first web address typed, taken out of the words, which are its name (Scott, 16 Dec). */
+  url?: string;
 }
 
 /**
@@ -42,6 +37,8 @@ export interface AddLine extends Sent, Shown {
  */
 export interface ChangeLine extends Sent, Shown {
   type: "changeLine";
+  /** The line's page: a line is stored, and found, under its Project. */
+  projectId: ProjectId;
   lineId: LineId;
   lastChange?: ActivityId;
   /** The label said "no longer ticked": needed to make a done Tick into another kind. */
@@ -58,6 +55,7 @@ export interface RenameProject extends Sent {
 /** One tap on a line, which sets or clears one mark. */
 export interface MarkLine extends Sent {
   type: "tickLine" | "untickLine" | "dropLine" | "bringBackLine";
+  projectId: ProjectId;
   lineId: LineId;
 }
 
@@ -68,13 +66,10 @@ export interface MakeProject extends Sent {
   projectId: ProjectId;
 }
 
-/** Add to a Project: the Idea's words become a line, as the label showed it. */
-export interface AddIdeaToProject extends Sent, Shown {
-  type: "addIdeaToProject";
-  ideaId: IdeaId;
+/** Archive or Bring back a whole Project (Scott, 16 Dec): anyone who can edit it may. */
+export interface ArchiveProject extends Sent {
+  type: "archiveProject" | "bringBackProject";
   projectId: ProjectId;
-  lineId: LineId;
-  position: Position;
 }
 
 type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
@@ -82,21 +77,15 @@ type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
 /** Called by `decide` once membership, a retry and the clock have been checked. */
 export function decidePage(command: PageCommand, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   switch (command.type) {
-    case "createProject":
-      return createProject(command.projectId, command.title, undefined, recorded, snapshot);
-    case "makeProject": {
-      const sorted = sorting(command.ideaId, "promoted", recorded, snapshot);
-      return typeof sorted === "string" ? refused(sorted) : createProject(command.projectId, sorted.idea.text, sorted, recorded, snapshot);
-    }
+    case "makeProject":
+      return makeProject(command, recorded, snapshot);
     case "renameProject":
       return renameProject(command, recorded, snapshot);
     case "addLine":
-      return addLine(command, undefined, recorded, snapshot);
-    case "addIdeaToProject": {
-      const sorted = sorting(command.ideaId, "added", recorded, snapshot);
-      if (typeof sorted === "string") return refused(sorted);
-      return keepsWords(sorted.idea.text, command.words) ? addLine(command, sorted, recorded, snapshot) : refused("invalid");
-    }
+      return addLine(command, recorded, snapshot);
+    case "archiveProject":
+    case "bringBackProject":
+      return archiveProject(command, recorded, snapshot);
     case "changeLine":
       return changeLine(command, recorded, snapshot);
     default:
@@ -109,49 +98,56 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
   return checkIdeaWords(words) === "ok" && !/[\r\n]/.test(words) && (listItem === undefined || kind === "plain");
 }
 
-/** A new line's words, and a key that later adds can make keys beside. */
-function newLineWorks(command: AddLine | AddIdeaToProject): boolean {
-  return shapeWorks(command) && positionFrom(command.position) !== undefined;
+/**
+ * A new line's words, its link if any, and a key that later adds can make keys beside. A blank line (Enter on an empty
+ * box: Scott, 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or
+ * field; a bare link has no words either, and shows its page's title or site name.
+ */
+function newLineWorks(command: AddLine): boolean {
+  const blank = command.words === "" && (command.url !== undefined || (command.kind === "plain" && command.listItem === undefined));
+  const link = command.url === undefined || urlWorks(command.url);
+  return (blank || shapeWorks(command)) && link && positionFrom(command.position) !== undefined;
 }
 
-/** The Idea being made into a Project or added to one: the actor's own, still unsorted. */
+/** The Idea being made into a Project: the actor's own, still unsorted. */
 interface Sorting {
   idea: { text: string };
   change: Change;
   named: NonNullable<PageActivity["idea"]>;
 }
 
-function sorting(ideaId: IdeaId, state: "promoted" | "added", recorded: Recorded, snapshot: CircleSnapshot): Sorting | "notFound" | "changedSince" {
+function sorting(ideaId: IdeaId, recorded: Recorded, snapshot: CircleSnapshot): Sorting | "notFound" | "changedSince" {
   const idea = ideaSeenBy(recorded.by, ideaId, snapshot);
   if (idea === undefined) return "notFound";
   if (idea.state !== "unsorted") return "changedSince";
   const before: IdeaFields = { state: idea.state };
-  const after: IdeaFields = { state };
+  const after: IdeaFields = { state: "promoted" };
   return { idea, change: { kind: "updateIdea", ideaId, before, after }, named: { id: ideaId, before, after } };
 }
 
-function createProject(projectId: ProjectId, title: string, sorted: Sorting | undefined, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+/** Every Project comes from an Idea (Scott, 16 Dec): its words, already checked at capture, become the title. */
+function makeProject({ projectId, ideaId }: MakeProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const sorted = sorting(ideaId, recorded, snapshot);
+  if (typeof sorted === "string") return refused(sorted);
   // Taken is notFound, not invalid, as for an Idea's id.
   if (snapshot.projects.some((project) => project.id === projectId)) return refused("notFound");
-  if (checkIdeaWords(title) !== "ok") return refused("invalid");
-  const project: Project = { id: projectId, circleId: recorded.circleId, createdBy: recorded.by, createdAt: recorded.at, title, earlier: [], lastActivity: recorded.id, lastActivityAt: recorded.at };
-  return accepted(
-    [{ kind: "createProject", project }, ...(sorted ? [sorted.change] : [])],
-    { ...recorded, verb: "project.created", projectId, after: {}, ...(sorted && { idea: sorted.named }) },
-  );
+  const project: Project = { id: projectId, circleId: recorded.circleId, createdBy: recorded.by, createdAt: recorded.at, title: sorted.idea.text, earlier: [], lastActivity: recorded.id, lastActivityAt: recorded.at };
+  return accepted([{ kind: "createProject", project }, sorted.change], { ...recorded, verb: "project.created", projectId, after: {}, idea: sorted.named });
 }
 
 function renameProject(command: RenameProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const project = projectSeenBy(recorded.by, command.projectId, snapshot);
   if (project === undefined) return refused("notFound");
-  if (project.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
+  if (project.archived !== undefined || project.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
   if (checkIdeaWords(command.title) !== "ok" || command.title === project.title) return refused("invalid");
+  if (!fitsInStorage(project, command.title)) return refused("tooManyChanges");
   return accepted([touched(project, {}, {}, rewording(project, command.title, project.title, recorded.id))], { ...recorded, verb: "project.renamed", projectId: project.id, before: {}, after: {}, reworded: true });
 }
 
-function addLine(command: AddLine | AddIdeaToProject, sorted: Sorting | undefined, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const project = projectSeenBy(recorded.by, command.projectId, snapshot);
   if (project === undefined || snapshot.lines.some((line) => line.id === command.lineId)) return refused("notFound");
+  if (project.archived !== undefined) return refused("changedSince");
   if (!newLineWorks(command)) return refused("invalid");
   const after = command.listItem ? { kind: command.kind, listItem: true as const } : { kind: command.kind };
   const line: Line = {
@@ -162,28 +158,29 @@ function addLine(command: AddLine | AddIdeaToProject, sorted: Sorting | undefine
     createdAt: recorded.at,
     ...after,
     words: command.words,
+    ...(command.url !== undefined && { link: { url: command.url } }),
     position: command.position,
     earlier: [],
   };
-  return accepted(
-    [{ kind: "createLine", line }, ...(sorted ? [sorted.change] : []), touched(project)],
-    { ...recorded, verb: "line.added", projectId: project.id, lineId: line.id, after, ...(sorted && { idea: sorted.named }) },
-  );
+  return accepted([{ kind: "createLine", line }, touched(project)], { ...recorded, verb: "line.added", projectId: project.id, lineId: line.id, after });
 }
 
 function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const found = lineSeenBy(recorded.by, command.lineId, snapshot);
-  if (found === undefined) return refused("notFound");
+  if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
   const { line, project } = found;
-  if (line.dropped !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
-  if (!shapeWorks(command)) return refused("invalid");
+  if (project.archived !== undefined || line.dropped !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
+  // A link line may have no words of its own: its title or site name shows instead (review 7).
+  const bareLink = command.words === "" && line.link !== undefined && (command.listItem === undefined || command.kind === "plain");
+  if (!bareLink && !shapeWorks(command)) return refused("invalid");
   const next: LineFields = { kind: command.kind, listItem: command.listItem, done: command.kind === "tick" ? line.done : undefined };
   // A done Tick made into another kind loses its tick: only if the label said so.
   if (line.done !== undefined && next.done === undefined && !command.untick) return refused("changedSince");
   const { before, after } = differences(line, next);
   if (command.words === line.words && fieldNames(before, after).length === 0) return refused("invalid");
+  if (!fitsInStorage(line, command.words)) return refused("tooManyChanges");
   return accepted(
-    [{ kind: "updateLine", lineId: line.id, before, after, reworded: rewording(line, command.words, line.words, recorded.id) }, touched(project)],
+    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, command.words, line.words, recorded.id) }, touched(project)],
     { ...recorded, verb: "line.changed", projectId: project.id, lineId: line.id, before, after, reworded: true },
   );
 }
@@ -197,8 +194,9 @@ const marks = {
 
 function markLine(command: MarkLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const found = lineSeenBy(recorded.by, command.lineId, snapshot);
-  if (found === undefined) return refused("notFound");
+  if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
   const { line, project } = found;
+  if (project.archived !== undefined) return refused("changedSince");
   const { field, sets } = marks[command.type];
   // The line changed since the person saw it: it's dropped, or no longer a Tick.
   if (field === "done" && (line.kind !== "tick" || line.dropped !== undefined)) return refused("changedSince");
@@ -209,9 +207,20 @@ function markLine(command: MarkLine, recorded: Recorded, snapshot: CircleSnapsho
   const before: LineFields = sets ? {} : { [field]: line[field] };
   const after: LineFields = sets ? { [field]: mark } : {};
   return accepted(
-    [{ kind: "updateLine", lineId: line.id, before, after }, touched(project)],
+    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after }, touched(project)],
     { ...recorded, verb: verbOf[command.type], projectId: project.id, lineId: line.id, before, after },
   );
+}
+
+/** Archive sets `archived`, Bring back clears it. One already as asked is changedSince: someone got there first. */
+function archiveProject(command: ArchiveProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const project = projectSeenBy(recorded.by, command.projectId, snapshot);
+  if (project === undefined) return refused("notFound");
+  const archiving = command.type === "archiveProject";
+  if ((project.archived === undefined) !== archiving) return refused("changedSince");
+  const before: ProjectFields = archiving ? {} : { archived: project.archived };
+  const after: ProjectFields = archiving ? { archived: { by: recorded.by, at: recorded.at } } : {};
+  return accepted([touched(project, before, after)], { ...recorded, verb: verbOf[command.type], projectId: project.id, before, after });
 }
 
 /**
@@ -228,6 +237,8 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   // A line's action needs its page there; the Project's own can bring it back.
   const pageGone = earlier.lineId !== undefined && (line === undefined || project?.removedAt !== undefined);
   if (project === undefined || pageGone || (earlier.idea !== undefined && idea === undefined)) return refused("notFound");
+  // An archived page is read-only: only what archived it can be taken back.
+  if (project.archived !== undefined && !("archived" in earlier.after)) return refused("changedSince");
 
   const record: Project | Line = line || project;
   const stillThere =
@@ -242,10 +253,11 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   const marksDropped = line?.dropped !== undefined && (earlier.reworded || "done" in before || "done" in after);
   if (line && (marksDropped || leavesDoneOnNonTick(line, before, after))) return refused("changedSince");
   const restored = earlier.reworded ? record.earlier.at(-1) : undefined;
+  if (restored && !fitsInStorage(record, restored.words)) return refused("tooManyChanges");
   const reworded = restored && rewording(record, restored.words, "words" in record ? record.words : record.title, recorded.id);
   const sorted = earlier.idea && { id: earlier.idea.id, before: earlier.idea.after, after: earlier.idea.before };
   const changes: Change[] = line
-    ? [{ kind: "updateLine", lineId: line.id, before, after, ...(reworded && { reworded }) }, touched(project)]
+    ? [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, ...(reworded && { reworded }) }, touched(project)]
     : [touched(project, before, after, reworded)];
   if (sorted) changes.push({ kind: "updateIdea", ideaId: sorted.id, before: sorted.before, after: sorted.after });
   return accepted(changes, {
@@ -296,20 +308,33 @@ function rewording(record: Project | Line, words: string, replaced: string, acti
   return { words, replaced: { words: replaced, activityId }, earlierLength: record.earlier.length, ...(lastChange && { lastChange }) };
 }
 
+/**
+ * Storage holds 400 KB an item (DynamoDB's limit), and a record's `earlier` only grows, so words that wouldn't
+ * fit are refused before the write: an honest answer, where a failed write would only say "try again".
+ * Each entry counts its words in UTF-8 bytes plus 64 for its activity id and field names, and the record's
+ * words now and its new words count as entries. The rest of the 400 KB is far more than a record's other fields.
+ */
+const storedWordsBudget = 300_000;
+
+function fitsInStorage(record: Project | Line, words: string): boolean {
+  const kept = [...record.earlier.map((entry) => entry.words), "words" in record ? record.words : record.title, words];
+  return kept.reduce((total, entry) => total + utf8Bytes(entry) + 64, 0) <= storedWordsBudget;
+}
+
 function accepted(changes: Change[], activity: PageActivity): Accepted {
   return { outcome: "accepted", changes, activity };
 }
 
-function refused(reason: "notFound" | "changedSince" | "invalid"): Decision {
+function refused(reason: Reason): Decision {
   return { outcome: "refused", reason };
 }
 
 const verbOf = {
-  createProject: "project.created",
   makeProject: "project.created",
   renameProject: "project.renamed",
   addLine: "line.added",
-  addIdeaToProject: "line.added",
+  archiveProject: "project.archived",
+  bringBackProject: "project.broughtBack",
   changeLine: "line.changed",
   tickLine: "line.ticked",
   untickLine: "line.unticked",

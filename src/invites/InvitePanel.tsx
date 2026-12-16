@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { DrawerApi } from "../backend";
-import { emailFrom, newId, withinClockWindow, type ActivityId, type CircleId, type Command, type Reason } from "../domain";
+import { emailFrom, withinClockWindow, type ActivityId, type CircleId, type Command, type Reason } from "../domain";
+import { freshId } from "../fresh-id";
 import { inviteHashOf, inviteLink, newInviteToken } from "./invite-link";
 
 type Made = { email: string; link: string };
@@ -9,6 +10,7 @@ const refusals: Record<Reason, string> = {
   invalid: "That didn't work. Check your phone's date and time are right, then try again.",
   notFound: "Couldn't make the invite. You may not be a Member here any more.",
   changedSince: "Couldn't make the invite. Try again.",
+  tooManyChanges: "Couldn't make the invite. Try again.",
 };
 
 /**
@@ -37,7 +39,7 @@ export function InvitePanel({ api, circleId, onClose }: { api: DrawerApi; circle
     setProblem(undefined);
     if (unsent.current?.email !== invited || !withinClockWindow(unsent.current.command.id, Date.now())) {
       const token = newInviteToken();
-      const id = newId<ActivityId>(Date.now(), crypto.getRandomValues(new Uint8Array(10)));
+      const id = freshId<ActivityId>();
       const command: Command = { type: "invite", id, circleId, email: invited, tokenHash: await inviteHashOf(token) };
       unsent.current = { email: invited, command, link: inviteLink(token) };
     }

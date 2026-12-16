@@ -309,6 +309,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 ### 4.3 How A is built
 - **Auth:** Cognito user-pool auth only. Sign-in is Cognito's native passwordless email one-time code, sent through SES (set up for sending first; P18). No API key, no IAM and no identity-pool access to the API, table or bucket.
 - **Schema:** only `a.customType` views, custom `a.query` operations and two mutations, `act` for every command and `joinCircle` for redeeming an invite ("Joining a Circle", below), all `allow.authenticated()` and handled by one `drawer-api` Lambda (one warm container, one domain bundle).
+- **One exception to "every write is an `act` command": `linkTitle`** (Scott, 16 Dec). It writes one field the server owns, a bare link's fetched title (`link.title`). That's not an action, so it has no activity and no Undo. It's one transaction with ConditionChecks: the caller is still a Member, the page is live (not archived or hidden), and the line is unchanged (same address, no words, no title).
 - **Table:** defined with CDK **in the function's stack** (`Stack.of(backend.drawerApi.resources.lambda)`), which avoids a circular dependency between the data and function stacks.
 - **Identity:** the Lambda reads `identity.sub` and looks up `COGNITO#{sub}` for the `personId`. Every query and command names its Circle; the Lambda **first checks that the person is a Member of that Circle: a Member item exists and has no `leftAt`**. If not, it returns the same "not found" as a missing item. Then it loads the Circle's Members. No Cognito groups.
 - **Joining a Circle** (Scott, 15 Dec):
@@ -464,7 +465,7 @@ Lookups under their own partition keys:
 
 *The since-lines row was removed (ADR 0006 D8): "new" is worked out from the activity the Project page already reads.*
 
-Reading activity for the Project page and the growing Notes for the Projects tab are the first candidates for an index if they get slow.
+Reading activity for the Project page and the growing Notes for the Projects tab are the first candidates for an index if they get slow. *In code (slice 2 PR 2):* the Projects list's `begins_with PROJECT#` also returns every line, which the handler drops; the page's activity is every `ACT#` item in the Circle, filtered to the page. Both are fine at family scale and are where an index goes first: **the trigger is a `project` read over 1 s with 5,000 activity items in the Circle** (a GSI on `projectId`, sorted by `at`). A line is read by its full key, so every line command names its Project. Every line write also writes its Project's newest action, so a page's writes take turns; if that contends in use, a line's write is conditioned on the line alone (src/domain/README.md, decision 45).
 
 ### Table settings
 On-demand capacity; point-in-time recovery **on**; deletion protection **on**; TTL attribute `expiresAt`; AWS-owned encryption at rest (question 11, decided; a customer-managed key can be switched in place later); region `eu-west-2`; no LSIs (so no 10 GB item-collection limit). *In code (slice 1 PR 3):* the table is kept if its stack is deleted, except in an Amplify sandbox, where Amplify makes everything delete with the stack and deletion protection is what keeps the data. The region comes from the deploy command, not the template.

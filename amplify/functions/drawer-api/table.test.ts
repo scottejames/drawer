@@ -1,8 +1,8 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, decideJoin, type Accepted, type Command, type Decision, type Joining } from "../../../src/domain";
-import { commandId, deleteOf, home, homeWith, ideaBy, ideaId, inviteFor, kit, now, nowMs, nowSeconds, personId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
+import { decide, decideJoin, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
+import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
 const table = "DrawerTable";
@@ -12,7 +12,7 @@ const capture: Command = { type: "captureIdea", id: commandId(1), circleId: home
 /** The Idea `capture` creates. */
 const captured = { ...ideaBy(sam, 1), createdAt: now, text: "Fix the gate" };
 const idea = ideaBy(sam, 1, "later");
-const deletion: Command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+const archiveIt: Command = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
 
 function accepted(decision: Decision): Accepted {
   if (decision.outcome !== "accepted") throw new Error("expected the command to be accepted");
@@ -50,7 +50,7 @@ describe("the transaction for an accepted command", () => {
   });
 
   test("every transaction holds only while its actor is still a Member", () => {
-    const decision = accepted(decide(deletion, sam.personId, homeWith({ ideas: [idea] }), now));
+    const decision = accepted(decide(archiveIt, sam.personId, homeWith({ ideas: [idea] }), now));
     expect(transactionFor(table, decision).TransactItems?.at(-1)).toEqual({
       ConditionCheck: {
         TableName: table,
@@ -60,33 +60,33 @@ describe("the transaction for an accepted command", () => {
     });
   });
 
-  test("a Delete sets the state and its own id only if the state is unchanged and no Delete id is there", () => {
-    const decision = accepted(decide(deletion, sam.personId, homeWith({ ideas: [idea] }), now));
+  test("an Archive sets the state and its own id only if the state is unchanged and no Archive id is there", () => {
+    const decision = accepted(decide(archiveIt, sam.personId, homeWith({ ideas: [idea] }), now));
     expect(transactionFor(table, decision).TransactItems?.[0]).toEqual({
       Update: {
         TableName: table,
         Key: { PK: pk, SK: `IDEA#${idea.id}` },
         UpdateExpression: "SET #f0 = :after0, #f1 = :after1",
         ConditionExpression: "attribute_exists(PK) AND #f0 = :before0 AND attribute_not_exists(#f1)",
-        ExpressionAttributeNames: { "#f0": "state", "#f1": "deletedIn" },
-        ExpressionAttributeValues: { ":after0": "deleted", ":after1": deletion.id, ":before0": "later" },
+        ExpressionAttributeNames: { "#f0": "state", "#f1": "archivedIn" },
+        ExpressionAttributeValues: { ":after0": "archived", ":after1": archiveIt.id, ":before0": "later" },
       },
     });
   });
 
-  test("taking the Delete back restores the state and removes the Delete's id, only if both are still as it left them", () => {
-    const deleted = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
-    const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
-    const undo: Command = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deleting.id };
-    const decision = accepted(decide(undo, sam.personId, homeWith({ ideas: [deleted], activity: [deleting] }), now));
+  test("taking the Archive back restores the state and removes the Archive's id, only if both are still as it left them", () => {
+    const archived = { ...idea, state: "archived" as const, archivedIn: archiveIt.id };
+    const archive = { ...archiveOf(idea, "later", 2), after: { state: "archived" as const, archivedIn: archiveIt.id } };
+    const undo: Command = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: archive.id };
+    const decision = accepted(decide(undo, sam.personId, homeWith({ ideas: [archived], activity: [archive] }), now));
     expect(transactionFor(table, decision).TransactItems?.[0]).toEqual({
       Update: {
         TableName: table,
         Key: { PK: pk, SK: `IDEA#${idea.id}` },
         UpdateExpression: "SET #f0 = :after0 REMOVE #f1",
         ConditionExpression: "attribute_exists(PK) AND #f0 = :before0 AND #f1 = :before1",
-        ExpressionAttributeNames: { "#f0": "state", "#f1": "deletedIn" },
-        ExpressionAttributeValues: { ":after0": "later", ":before0": "deleted", ":before1": deletion.id },
+        ExpressionAttributeNames: { "#f0": "state", "#f1": "archivedIn" },
+        ExpressionAttributeValues: { ":after0": "later", ":before0": "archived", ":before1": archiveIt.id },
       },
     });
   });
@@ -148,30 +148,30 @@ describe("reading the table", () => {
     expect(await repository.activity(home.id, [capture.id, commandId(99)])).toEqual([capturing.activity]);
   });
 
-  test("a deleted Idea and its Delete's activity read back with the Delete's id; an Idea that isn't deleted reads without one", async () => {
-    const deletedIdea = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
-    const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
+  test("an archived Idea and its Archive's activity read back with the Archive's id; an Idea that isn't archived reads without one", async () => {
+    const archivedIdea = { ...idea, state: "archived" as const, archivedIn: archiveIt.id };
+    const archive = { ...archiveOf(idea, "later", 2), after: { state: "archived" as const, archivedIn: archiveIt.id } };
     const older = ideaBy(sam, 2);
     const stored: Record<string, object> = {
-      [`IDEA#${idea.id}`]: deletedIdea,
+      [`IDEA#${idea.id}`]: archivedIdea,
       [`IDEA#${older.id}`]: older,
-      [`ACT#${deleting.id}`]: deleting,
+      [`ACT#${archive.id}`]: archive,
     };
     const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
     const repository = tableRepository(client, table);
 
-    expect(await repository.ideas(home.id, [idea.id, older.id])).toEqual([deletedIdea, older]);
-    expect(await repository.activity(home.id, [deleting.id])).toEqual([deleting]);
+    expect(await repository.ideas(home.id, [idea.id, older.id])).toEqual([archivedIdea, older]);
+    expect(await repository.activity(home.id, [archive.id])).toEqual([archive]);
   });
 
   test("a take-back's activity reads back with its before and undoes", async () => {
-    const undo = { ...deleteOf(idea, "unsorted", 3), verb: "takenBack" as const, undoes: commandId(2) };
+    const undo = { ...archiveOf(idea, "unsorted", 3), verb: "takenBack" as const, undoes: commandId(2) };
     const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: `ACT#${undo.id}`, ...undo } }));
     expect(await tableRepository(client, table).activity(home.id, [undo.id])).toEqual([undo]);
   });
 
   test.each([
-    ["an Idea with a state the core doesn't know", { ...idea, state: "archived" }],
+    ["an Idea with a state the core doesn't know", { ...idea, state: "binned" }],
     ["an Idea whose author isn't an id", { ...idea, createdBy: "Sam" }],
     ["an Idea with no words", { ...idea, text: undefined }],
   ])("refuses %s rather than trusting it", async (_what, stored) => {
@@ -406,5 +406,268 @@ describe("invites and joining in the table", () => {
       throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "ConditionalCheckFailed" }] });
     });
     expect(await tableRepository(client, table).join(joiningAs(undefined), "sub-jo")).toBe("conflict");
+  });
+});
+
+describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
+  const project = projectBy(sam, 1, "Winter tyres");
+  const projectSK = `PROJECT#${project.id}`;
+  const lineSK = (n: number) => `${projectSK}#LINE#${lineId(n)}`;
+  const tick = (n: number, fields: Partial<Line> = {}) => lineOn(project, n, { kind: "tick", words: `Tick ${n}`, ...fields });
+  const page = (lines: Line[], more: Partial<CircleSnapshot> = {}) => homeWith({ projects: [project], lines, ...more });
+  const marked = { by: jo.personId, at: serverTime(nowMs - 5 * minutes) };
+  const on = { circleId: home.id, projectId: project.id };
+  /** The update every page command makes to its Project: it becomes the newest action, only if no other got there first. */
+  const touch = (id: ActivityId, extra: { set?: string; condition?: string; names?: object; values?: object } = {}) => ({
+    Update: {
+      TableName: table,
+      Key: { PK: pk, SK: projectSK },
+      UpdateExpression: `SET ${extra.set ?? ""}#lastActivity = :activity, #lastActivityAt = :at`,
+      ConditionExpression: `attribute_exists(PK)${extra.condition ?? ""} AND #lastActivity = :was`,
+      ExpressionAttributeNames: { ...extra.names, "#lastActivity": "lastActivity", "#lastActivityAt": "lastActivityAt" },
+      ExpressionAttributeValues: { ...extra.values, ":activity": id, ":at": now, ":was": project.lastActivity },
+    },
+  });
+  const items = (decision: Decision) => transactionFor(table, accepted(decision)).TransactItems ?? [];
+
+  test("making a Project creates its header under PROJECT#, only if nothing has that key", () => {
+    const samsIdea = ideaBy(sam, 1);
+    const command: Command = { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id };
+    const decision = accepted(decide(command, sam.personId, homeWith({ ideas: [samsIdea] }), now));
+    expect(items(decision)[0]).toEqual({
+      Put: { TableName: table, Item: { PK: pk, SK: `PROJECT#${projectId(5)}`, ...(decision.changes[0] as { project: object }).project }, ConditionExpression: "attribute_not_exists(PK)" },
+    });
+  });
+
+  test("adding a line creates it under its Project, only if new, and moves the Project's newest action", () => {
+    const command: Command = { type: "addLine", id: commandId(1), ...on, lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] as Position };
+    const [line, update, activity] = items(decide(command, sam.personId, page([]), now));
+    expect(line).toEqual({
+      Put: {
+        TableName: table,
+        Item: { PK: pk, SK: lineSK(1), id: lineId(1), projectId: project.id, circleId: home.id, createdBy: sam.personId, createdAt: now, kind: "plain", listItem: true, words: "Spares", position: positions[0], earlier: [] },
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    });
+    expect(update).toEqual(touch(commandId(1)));
+    expect(activity?.Put?.Item).toMatchObject({ SK: `ACT#${commandId(1)}`, projectId: project.id, lineId: lineId(1) });
+  });
+
+  test.each([
+    ["a tick sets the mark only if the line has none", "tickLine", tick(1), "SET #f0 = :after0", "attribute_exists(PK) AND attribute_not_exists(#f0)", { ":after0": { by: sam.personId, at: now } }],
+    ["an untick removes it, with nothing to set, only if it's still the same mark", "untickLine", tick(1, { done: marked }), "REMOVE #f0", "attribute_exists(PK) AND #f0 = :before0", { ":before0": marked }],
+  ] as const)("%s, and moves the Project's newest action only if no other got there first", (_what, type, line, update, condition, values) => {
+    const command: Command = { type, id: commandId(1), ...on, lineId: lineId(1) };
+    expect(items(decide(command, sam.personId, page([line]), now)).slice(0, 2)).toEqual([
+      { Update: { TableName: table, Key: { PK: pk, SK: lineSK(1) }, UpdateExpression: update, ConditionExpression: condition, ExpressionAttributeNames: { "#f0": "done" }, ExpressionAttributeValues: values } },
+      touch(commandId(1)),
+    ]);
+  });
+
+  test.each([
+    [
+      "a later change needs `earlier` as the editor saw it: its length and its newest entry",
+      tick(1, { words: "Fit chains", earlier: [{ words: "Tick 1", activityId: commandId(7) }] }),
+      { lastChange: commandId(7), words: "Fit snow chains", kind: "tick" as const },
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "attribute_exists(PK) AND size(#earlier) = :earlierLength AND #earlier[0].#activityId = :lastChange",
+      { "#words": "words", "#earlier": "earlier", "#activityId": "activityId" },
+      { ":words": "Fit snow chains", ":replaced": [{ words: "Fit chains", activityId: commandId(1) }], ":earlierLength": 1, ":lastChange": commandId(7) },
+    ],
+    [
+      "the first change needs `earlier` still empty, and a kind change conditions the kind too",
+      tick(1),
+      { words: "Tyres", kind: "heading" as const },
+      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
+      { "#f0": "kind", "#words": "words", "#earlier": "earlier" },
+      { ":after0": "heading", ":before0": "tick", ":words": "Tyres", ":replaced": [{ words: "Tick 1", activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+  ])("a change of words adds the old ones to `earlier` (ADR 0006 D2): %s", (_what, line, sent, update, condition, names, values) => {
+    const command: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), ...sent };
+    expect(items(decide(command, sam.personId, page([line]), now))[0]?.Update).toEqual({
+      TableName: table,
+      Key: { PK: pk, SK: lineSK(1) },
+      UpdateExpression: update,
+      ConditionExpression: condition,
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values,
+    });
+  });
+
+  test("a rename sets the title on the Project in the same update that moves its newest action", () => {
+    const command: Command = { type: "renameProject", id: commandId(1), ...on, title: "Snow tyres" };
+    expect(items(decide(command, sam.personId, page([]), now))[0]).toEqual(
+      touch(commandId(1), {
+        set: "#title = :words, #earlier = list_append(#earlier, :replaced), ",
+        condition: " AND size(#earlier) = :earlierLength",
+        names: { "#title": "title", "#earlier": "earlier" },
+        values: { ":words": "Snow tyres", ":replaced": [{ words: "Winter tyres", activityId: commandId(1) }], ":earlierLength": 0 },
+      }),
+    );
+  });
+
+  test("taking back making a Project hides it, only if it's still the newest action there", () => {
+    const made = { ...project, lastActivity: commandId(7), lastActivityAt: now };
+    const making = { id: commandId(7), circleId: home.id, by: sam.personId, at: now, verb: "project.created" as const, projectId: project.id, after: {} };
+    const command: Command = { type: "takeBack", id: commandId(8), circleId: home.id, activityId: making.id };
+    expect(items(decide(command, sam.personId, homeWith({ projects: [made], activity: [making] }), now))[0]?.Update).toMatchObject({
+      UpdateExpression: "SET #f0 = :after0, #lastActivity = :activity, #lastActivityAt = :at",
+      ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(#f0) AND #lastActivity = :was",
+      ExpressionAttributeValues: { ":after0": now, ":was": commandId(7) },
+    });
+  });
+
+  test("archiving sets who and when on the Project, only if nobody archived it meanwhile and it's still the newest action there", () => {
+    const command: Command = { type: "archiveProject", id: commandId(8), circleId: home.id, projectId: project.id };
+    expect(items(decide(command, jo.personId, homeWith({ projects: [project] }), now))[0]?.Update).toMatchObject({
+      UpdateExpression: "SET #f0 = :after0, #lastActivity = :activity, #lastActivityAt = :at",
+      ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(#f0) AND #lastActivity = :was",
+      ExpressionAttributeNames: { "#f0": "archived" },
+      ExpressionAttributeValues: { ":after0": { by: jo.personId, at: now } },
+    });
+  });
+
+  test("no item written holds an undefined value, which the document client would refuse", () => {
+    const samsIdea = ideaBy(sam, 1);
+    const commands: Command[] = [
+      { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id },
+      { type: "addLine", id: commandId(1), ...on, lineId: lineId(2), words: "Milk", kind: "plain", position: positions[2] as Position },
+      { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Milk", kind: "plain", untick: true },
+      { type: "dropLine", id: commandId(1), ...on, lineId: lineId(1) },
+    ];
+    for (const command of commands) {
+      const written = JSON.stringify(items(decide(command, sam.personId, page([tick(1, { done: marked })], { ideas: [samsIdea] }), now)), (_key, value: unknown) => (value === undefined ? "UNDEFINED" : value));
+      expect(written).not.toContain("UNDEFINED");
+    }
+  });
+
+  test("what a page's transactions write reads back as the same Project, lines and activity", async () => {
+    const stored = new Map<string, Record<string, unknown>>();
+    const samsIdea = ideaBy(sam, 1);
+    const sent: Command[] = [
+      { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id },
+      { type: "addLine", id: commandId(2), circleId: home.id, projectId: projectId(5), lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] as Position },
+      { type: "addLine", id: commandId(3), circleId: home.id, projectId: projectId(5), lineId: lineId(2), words: "Fit chains", kind: "tick", position: positions[1] as Position },
+      { type: "tickLine", id: commandId(4), circleId: home.id, projectId: projectId(5), lineId: lineId(2) },
+    ];
+    let snapshot = homeWith({ ideas: [samsIdea] });
+    const decisions = sent.map((command) => {
+      const decision = accepted(decide(command, sam.personId, snapshot, now));
+      for (const item of transactionFor(table, decision).TransactItems ?? []) if (item.Put?.Item) stored.set(`${item.Put.Item["SK"]}`, item.Put.Item);
+      snapshot = applied(snapshot, decision);
+      return decision;
+    });
+    const { client } = clientAnswering((command) => {
+      if (command instanceof QueryCommand) {
+        const { ":prefix": prefix } = command.input.ExpressionAttributeValues ?? {};
+        return { Items: [...stored.values()].filter((item) => `${item["SK"]}`.startsWith(`${prefix}`)) };
+      }
+      return { Item: stored.get(`${(command as GetCommand).input.Key?.["SK"]}`) };
+    });
+    const repository = tableRepository(client, table);
+    // Only the creates are kept here (an update isn't applied), so each record reads back as it was created.
+    const created = decisions.flatMap((decision) => decision.changes);
+
+    expect(await repository.projects(home.id, "all")).toEqual(created.flatMap((change) => (change.kind === "createProject" ? [change.project] : [])));
+    expect(await repository.lines(home.id, projectId(5), "all")).toEqual(created.flatMap((change) => (change.kind === "createLine" ? [change.line] : [])));
+    expect(await repository.activityOn(home.id, projectId(5))).toEqual(decisions.map((decision) => decision.activity));
+  });
+
+  test("reads a Project, a line and the page's activity by key, and nothing for ids that aren't there", async () => {
+    const line = tick(1, { done: marked, earlier: [{ words: "Tyres", activityId: commandId(7) }], link: { url: "https://pitchup.com/x", title: "Pitchup" } });
+    const ticking: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.ticked", projectId: project.id, lineId: line.id, before: {}, after: { done: marked } };
+    const archiving: PageActivity = { id: commandId(10), circleId: home.id, by: jo.personId, at: now, verb: "project.archived", projectId: project.id, before: {}, after: { archived: marked } };
+    const archived = { ...project, archived: marked };
+    const capturing = captureOf(ideaBy(sam, 1), 9);
+    const stored: Record<string, object> = { [projectSK]: archived, [lineSK(1)]: line, [`ACT#${ticking.id}`]: ticking, [`ACT#${archiving.id}`]: archiving, [`ACT#${capturing.id}`]: capturing };
+    const { client, send } = clientAnswering((command) =>
+      command instanceof QueryCommand
+        ? { Items: Object.entries(stored).filter(([sk]) => sk.startsWith(`${command.input.ExpressionAttributeValues?.[":prefix"]}`)).map(([SK, item]) => ({ PK: pk, SK, ...item })) }
+        : { Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] },
+    );
+    const repository = tableRepository(client, table);
+
+    expect(await repository.projects(home.id, [project.id, projectId(9)])).toEqual([archived]);
+    expect(await repository.lines(home.id, project.id, [line.id, lineId(9)])).toEqual([line]);
+    expect(await repository.activityOn(home.id, project.id)).toEqual([ticking, archiving]);
+    expect(send.mock.calls.every(([command]) => (command as GetCommand | QueryCommand).input.ConsistentRead === true)).toBe(true);
+  });
+
+  test.each([
+    ["a line of a kind slice 2 doesn't have", { kind: "date" }],
+    ["a line whose position isn't a key", { position: "A" }],
+    ["a line whose link has no address", { link: { title: "Pitchup" } }],
+    ["a line whose tick has no time", { done: { by: jo.personId } }],
+    ["a line whose earlier words have no activity", { earlier: [{ words: "Tyres" }] }],
+  ])("refuses %s rather than trusting it", async (_what, fields) => {
+    const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: lineSK(1), ...tick(1), ...fields } }));
+    await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
+  });
+});
+
+/** The snapshot after a decision, as tests elsewhere land one: only what this file's read-back test needs. */
+function applied(snapshot: CircleSnapshot, { changes, activity }: Accepted): CircleSnapshot {
+  let { projects, lines, ideas } = snapshot;
+  for (const change of changes) {
+    if (change.kind === "createProject") projects = [...projects, change.project];
+    if (change.kind === "createLine") lines = [...lines, change.line];
+    if (change.kind === "updateIdea") ideas = ideas.map((one) => (one.id === change.ideaId ? { ...one, ...change.after } : one));
+    if (change.kind === "updateProject") projects = projects.map((one) => (one.id === change.projectId ? { ...one, lastActivity: activity.id, lastActivityAt: activity.at } : one));
+    if (change.kind === "updateLine") lines = lines.map((line) => (line.id === change.lineId ? { ...line, ...change.after } : line));
+  }
+  return { ...snapshot, projects, lines, ideas, activity: [...snapshot.activity, activity] };
+}
+
+
+describe("a bare link's title in the table (Scott, 16 Dec)", () => {
+  const key = keys.line(home.id, projectId(5), lineId(1));
+
+  const line = { circleId: home.id, projectId: projectId(5), id: lineId(1), link: { url: "https://eastwickfarm.example.com" } };
+
+  // Review 5, finding 9: the same conditions as any write.
+  test("is set only on a live page, by a current Member, while the line has the same address, no words and no title", async () => {
+    const { client, send } = clientAnswering(() => ({}));
+    await tableRepository(client, table).nameLink(sam.personId, line, { title: "Eastwick Farm" });
+    const items = (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
+    expect(items?.[0]?.Update).toMatchObject({
+      Key: key,
+      UpdateExpression: "SET #link.#title = :title",
+      ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
+      ExpressionAttributeValues: { ":title": "Eastwick Farm", ":url": "https://eastwickfarm.example.com", ":none": "" },
+    });
+    expect(items?.[1]?.ConditionCheck).toMatchObject({ Key: keys.project(home.id, projectId(5)), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(archived) AND attribute_not_exists(removedAt)" });
+    expect(items?.[2]?.ConditionCheck).toMatchObject({ Key: keys.member(home.id, sam.personId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" });
+  });
+
+  // Each of the three writes exactly, so no name or value goes unused or missing (review 7, #7); DynamoDB refuses both.
+  const fixed = { "#link": "link", "#url": "url", "#title": "title", "#words": "words" };
+  const where = { ":url": "https://eastwickfarm.example.com", ":none": "" };
+  test.each([
+    [{ title: "Eastwick Farm" }, "SET #link.#title = :title", fixed, { ":title": "Eastwick Farm" }],
+    [{ tries: 2 }, "SET #link.#tries = :tries", { ...fixed, "#tries": "tries" }, { ":tries": 2 }],
+    [{ title: "", tries: 3 }, "SET #link.#title = :title, #link.#tries = :tries", { ...fixed, "#tries": "tries" }, { ":title": "", ":tries": 3 }],
+  ])("%j is written as it is, under the same conditions (review 6)", async (change, UpdateExpression, ExpressionAttributeNames, values) => {
+    const { client, send } = clientAnswering(() => ({}));
+    await tableRepository(client, table).nameLink(sam.personId, line, change);
+    const items = (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
+    const update = items?.[0]?.Update;
+    expect(update?.UpdateExpression).toStrictEqual(UpdateExpression);
+    expect(update?.ExpressionAttributeNames).toStrictEqual(ExpressionAttributeNames);
+    expect(update?.ExpressionAttributeValues).toStrictEqual({ ...values, ...where });
+    expect(items).toHaveLength(3);
+  });
+
+  test("a link's tries are read back", async () => {
+    const stored = { ...keys.line(home.id, projectId(5), lineId(1)), id: lineId(1), circleId: home.id, projectId: projectId(5), kind: "plain", words: "", position: positions[0], earlier: [], createdBy: sam.personId, createdAt: now, link: { url: "https://eastwickfarm.example.com", tries: 2 } };
+    const { client } = clientAnswering(() => ({ Items: [stored] }));
+    expect((await tableRepository(client, table).lines(home.id, projectId(5), "all"))[0]?.link).toStrictEqual({ url: "https://eastwickfarm.example.com", tries: 2 });
+  });
+
+  test("a failed condition leaves the line as it is, and isn't an error", async () => {
+    const { client } = clientAnswering(() => {
+      throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "None" }, { Code: "ConditionalCheckFailed" }] });
+    });
+    await expect(tableRepository(client, table).nameLink(sam.personId, line, { title: "Eastwick Farm" })).resolves.toBeUndefined();
   });
 });

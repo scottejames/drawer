@@ -37,11 +37,11 @@ _Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 ## Work
 
 **Idea**:
-A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project or adding it to one copies its words there, so sorting it is when the author chooses who sees them. In code: `Idea`.
+A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project copies its words there as the title, so that is when the author chooses who sees them. Tapping one offers **Make it a project** and **Archive** (Scott, 16 Dec; Later comes with slice 3). In code: `Idea`.
 _Avoid_: Note (the plain word used briefly after UX review 1), Task, todo
 
 **Ideas**:
-The tab and list where Ideas land when captured, until they're made into a Project, added to one, put off with Later, or deleted. Each Member sees only their own.
+The tab and list where Ideas land when captured: a private inbox that you empty, by making each into a Project or archiving it (and from slice 3, putting it off with Later). Each Member sees only their own.
 _Avoid_: To sort (UX review 1's word), Inbox (the original word)
 
 **Later**:
@@ -49,8 +49,18 @@ Putting an Idea out of the way until a chosen day: a week or a month on the phon
 _Avoid_: Snooze (the old word), postpone
 
 **Project**:
-An Idea that has been made into something to work on. It's a light, structured record of what needs doing, what has been done and the context needed to do it. Most Projects have no due date. A Project with nothing left to do falls quiet and drops out of lists; there is no finish action. In code: `Project` (`projectId`, `PROJECT#` keys, `project.combined` and so on).
+An Idea that has been made into something to work on. It's a light, structured record of what needs doing, what has been done and the context needed to do it. Most Projects have no due date. A Project with nothing left to do falls quiet and drops out of lists; there is no finish action. Every Project starts as an Idea (Scott, 16 Dec): there's no other way to make one. The whole Circle sees it, and its page says nothing of the Idea it came from. In code: `Project` (`projectId`, `PROJECT#` keys, `project.combined` and so on).
 _Avoid_: Topic (UX review 1's word), Task, ticket
+
+**Archive**:
+Putting an Idea or a whole Project away, with Undo (Scott, 16 Dec: one word for both). It leaves its list for a quiet **Archived (n)** row at the bottom, where **Bring back** returns it. Nothing is lost.
+- **An Idea:** archived by tapping it, then **Archive**. Only its author sees it, and only its author can archive it. In code: `archiveIdea`, the state `archived`, `Idea.archivedIn` (the Archive that Bring back takes back).
+- **A Project:** archived from its page by anyone who can change it. The row says who archived it; the Project keeps everything and is read-only until brought back. In code: `archiveProject`, `bringBackProject`, `Project.archived`.
+_Avoid_: Delete (for Ideas and Projects: nothing is lost; Scott, 16 Dec), Close, Finish, Put back (as an Idea: dropped for good)
+
+**Bring back**:
+Undoing an Archive or a Drop from where the thing now sits: the Archived row, an archived Project's page, a dropped line. The toast says "Brought back …".
+_Avoid_: Restore, Undelete, Undo (in the Archived row)
 
 **Step**:
 The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's optional and never chosen automatically.
@@ -96,11 +106,11 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Delete**:
-Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost. On a project page, deleting a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Only its author can delete an Idea.
+Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Removing something for good is in [`docs/LATER.md`](docs/LATER.md).
 _Avoid_: Dismiss (the old word)
 
 **Taking back** *(internal)*:
-Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo**, or **Bring back** for a dropped line. Taking back is itself an action, so it can be taken back. If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
+Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo**, or **Bring back** for a dropped line. Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
 _Avoid_: revert, rollback
 
 **Activity** *(internal)*:
@@ -114,7 +124,7 @@ One row on a Project's page. Each line has one **kind**, its words, and fields s
 _Avoid_: item, row (in product language), block
 
 **kind**:
-What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from the line's own words and the section it goes under, shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label; the choice lasts for the following lines until Where changes. The line editor works the same way (words, label, escape), and changes a saved kind only for a cue in the new words, shown before Save. The kind never changes by itself.
+What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label, for that line only. The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
 _Avoid_: type, format
 
 **Plain**:
@@ -122,11 +132,11 @@ A line that is just words. The default, and what every line of a multi-line past
 _Avoid_: text line, note (a note is in Notes)
 
 **List item**:
-A Plain line shown with a bullet. Typed by starting the line with "- " (or "* " or "• "), which always makes a list item, whatever else the words say. After one, the add box starts the next line with "- "; an empty "- " ends the list. Tap the label for **Tick** to make a checklist instead.
+A Plain line shown with a bullet. Typed by starting the line with "- ", which always makes a list item. A line typed straight after one, with no marker, is a list item too ("like the line above"); a blank line ends the list (Scott, 16 Dec).
 _Avoid_: bullet (in product language), point
 
 **Tick**:
-A line with a box to tick when done. Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.
+A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—"; a line typed straight after a Tick, with no marker, is a Tick too (Scott, 16 Dec). Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
@@ -134,8 +144,16 @@ A line for something someone else has to do, shown "Waiting on: Dan", with since
 _Avoid_: blocked, pending, waiting for (on screen)
 
 **Heading**:
-A line that starts a section of the page. Typed as one to four words ending in ":" ("Garages:"). A new line added "Under" a heading goes at the end of that section.
+A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). A new line added "Under" a heading goes at the end of that section.
 _Avoid_: section title, header
+
+**blank line**:
+A small gap on a page (about a third of a line), added by pressing Enter on an empty add box. It's stored, so the line typed after it starts Plain again.
+_Avoid_: spacer, divider
+
+**Link**:
+A web address on a line, shown as a name you can tap. The name is the line's other words, or the page's title (fetched by the server, up to 3 tries), or the site name. Any kind of line can have one; only the first address on a line is the link. In code: `Line.link` (`url`, `title`, `tries`).
+_Avoid_: URL (on screen), bookmark
 
 **Date to agree**:
 A Date line someone else has to agree to. Set with a tap on a saved, future Date line (**Ask someone to agree**, then the person), never typed. That person sees **Fine by me**, which they can **Take back**; others see "Jo hasn't said yet". Moving the date to another future day asks again; moving it into the past clears the ask. Taking Jo off the page clears it too, with a note.
@@ -148,6 +166,9 @@ _Avoid_: for Jo (the round-7 words), assigned to Jo
 **Position** *(internal)*:
 Where a line sits on its page: a short string that sorts between its neighbours', so adding a line changes only that line. Two lines with the same position are ordered by which was made first.
 _Avoid_: order, index, rank
+
+**Sorted Idea** *(internal)*:
+The Idea an action on a page sorted (Make it a project): its id and its state before and after (`SortedIdea` in the API). Only that Idea's author is told which Idea it was.
 
 **new**:
 A quiet mark on a Project, line, note or reply that someone else added since you last opened that Project. It clears once you've looked. Never a count. For a run of lines one person added together, it shows once, with "added by Sam, today (3 lines)"; a line someone else changed shows "changed by Jo".

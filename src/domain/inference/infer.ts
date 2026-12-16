@@ -1,18 +1,13 @@
-// What a line will be saved as, from its own words and the section it goes into (ADR 0005). Plain code,
-// run once as the person types, shown in the label, then stored. Nothing calls it on a saved line (P19).
-import type { LineId } from "../ids";
+// What a line will be saved as, from what's typed (ADR 0005, as amended by Scott on 16 Dec). Plain code, run once
+// as the person types, shown in the label, then stored. Nothing calls it on a saved line (P19).
+import { linkName } from "../links";
 import type { Line, LineKind } from "../records";
-import { verbList } from "./verbs";
 
-/** The lines between a heading and the next one, which cue 5 reads. */
-export interface Section {
-  /** The heading's words, or "the page" when the page has no headings. */
-  name: string;
-  lines: readonly Pick<Line, "kind" | "done" | "dropped" | "listItem">[];
-}
-
-/** The label's two escapes (ADR 0005): the person's tap, held for the following lines. */
-export type Escape = "plain" | "tick";
+/**
+ * The label's escapes (ADR 0005): the person's tap, for the line being typed only. `keepPlain` is a tap on the
+ * Heading label (Scott, Q14); a tap on another label never blocks a heading typed after it.
+ */
+export type Escape = "plain" | "tick" | "keepPlain";
 
 /** What the label shows, and what the app sends as the line's kind and words. */
 export interface Inferred {
@@ -20,98 +15,88 @@ export interface Inferred {
   listItem?: true;
   words: string;
   label: string;
+  /** A heading the label's tap keeps Plain: the label offers the Heading back. */
+  keptPlain?: true;
 }
 
-/** "- ", "* " or "• " at the start. A bare marker is an empty list item, which ends the list. */
-const listMarker = /^[-*•](?:\s+|$)/u;
-/** One to four words ending in ":". Not with "@Name" anywhere, which is someone's to do (cue 3, slice 3), as in the prototype. */
-const heading = /^([^\s:@][^:]*?)\s*:$/u;
+/** "-- " or a long dash at the start: phones turn "--" into "—". Alone, it's a blank line. */
+const tickMarker = /^(?:--(?:\s+|$)|—\s*)/u;
+/** "- " at the start, and only that. */
+const listMarker = /^-(?:\s+|$)/u;
+/**
+ * Any line ending in ":", colons before it and all ("Day 1: Saturday:", an address). Not with "@Name" anywhere,
+ * which is someone's to do (slice 3), as in the prototype.
+ */
+const heading = /^([^\s:@].*?)\s*:$/u;
 const atName = /(?:^|\s)@\p{L}/u;
-const startsWithVerb = new RegExp(`^(?:${verbList.map((verb) => verb.replace(" ", "\\s+")).join("|")})\\s+[\\p{L}£@]`, "iu");
-/**
- * Words that look like a date. No date is read in slice 2, so the label never names the section for these:
- * from slice 3 some will make a Date, and the label mustn't blame the section for a guess about a date.
- */
-const dateLike =
-  /\b(?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thur?s?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|today|tonight|tomorrow|next (?:week|month)|\d{1,2}(?:st|nd|rd|th)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:st|nd|rd|th)?)\b/i;
 
 /**
- * The cues in ADR 0005's order. `typed` is the box's words; `section` is where the line goes (undefined at the
- * top of the page); `escape` is the person's tap on the label, if any.
+ * The rules, in order: a Tick or list marker, a heading, then, with no marker, the line directly above where this one
+ * lands (`above`, none at the top): a Tick after a Tick, a list item after a list item, otherwise Plain. An empty box,
+ * or a marker alone, is a blank line.
  */
-export function infer(typed: string, section: Section | undefined, escape?: Escape): Inferred {
+export function infer(typed: string, above: Pick<Line, "kind" | "listItem" | "words"> | undefined, escape?: Escape): Inferred {
   const words = typed.trim();
-
-  // 0. A list item, whatever else the words say. The marker becomes the flag.
-  const marker = listMarker.exec(words);
-  if (marker !== null) {
-    const rest = words.slice(marker[0].length);
-    return escape === "tick" ? shown("tick", rest) : shown("plain", rest, { listItem: true });
-  }
-  if (escape !== undefined) return shown(escape, words);
-
-  // Cues 1 to 3 (Waiting on, a date, someone's to do) arrive in slice 3, here: each comes before the heading.
-
-  // 4. A heading.
-  const headed = heading.exec(words);
-  if (headed?.[1] !== undefined && headed[1].split(/\s+/u).length <= 4 && !atName.test(words)) return shown("heading", headed[1]);
-
-  // 5. The section, then 6. the verb list, only when the section has no opinion.
-  const verb = startsWithVerb.test(words);
-  const opinion = section && sectionOpinion(section);
-  const named = section !== undefined && !dateLike.test(words) ? { because: section.name } : {};
-  if (opinion === "tick") return shown("tick", words, named);
-  // The section is named only when it overruled the verb.
-  if (opinion === "plain") return shown("plain", words, verb ? named : {});
-  return shown(verb ? "tick" : "plain", words);
+  const ticked = tickMarker.exec(words);
+  const listed = ticked ? null : listMarker.exec(words);
+  const rest = words.slice((ticked ?? listed)?.[0].length ?? 0);
+  if (rest === "") return { kind: "plain", words: "", label: "Blank line" };
+  // A marker at the start wins over the ':'.
+  const headed = ticked || listed ? null : heading.exec(words);
+  if (headed?.[1] !== undefined && !atName.test(words)) return escape === "keepPlain" ? { ...shown("plain", words), keptPlain: true } : shown("heading", headed[1]);
+  if (escape !== undefined) return shown(escape === "tick" ? "tick" : "plain", rest);
+  if (ticked) return shown("tick", rest);
+  if (listed) return shown("plain", rest, { listItem: true });
+  if (above?.kind === "tick") return shown("tick", words, { likeAbove: true });
+  if (above?.listItem) return shown("plain", words, { listItem: true, likeAbove: true });
+  return shown("plain", words);
 }
 
-/** At least 3 open Tick or Plain lines, with a strict majority one way. Done and dropped lines don't count. */
-function sectionOpinion({ lines }: Section): "tick" | "plain" | undefined {
-  const counted = lines.filter((line) => line.dropped === undefined && line.done === undefined);
-  const ticks = counted.filter((line) => line.kind === "tick").length;
-  const plains = counted.filter((line) => line.kind === "plain").length;
-  if (ticks + plains < 3 || ticks === plains) return undefined;
-  return ticks > plains ? "tick" : "plain";
+/**
+ * A paste of several lines, each read exactly as typing would (ui test 4; Scott's Q1, "any line"): the first like the
+ * line where it lands, each next like the one before it, and an empty line a blank line. Empty lines at either end go.
+ */
+export function inferPasted(text: string, above: Pick<Line, "kind" | "listItem" | "words"> | undefined): Inferred[] {
+  const lines = text.split(/\r?\n|\r/u);
+  const first = lines.findIndex((line) => line.trim() !== "");
+  const last = lines.findLastIndex((line) => line.trim() !== "");
+  const read: Inferred[] = [];
+  for (const line of first === -1 ? [] : lines.slice(first, last + 1)) read.push(infer(line, read.at(-1) ?? above));
+  return read;
 }
 
 const labels: Record<LineKind, string> = { plain: "Plain", heading: "Heading", tick: "Tick" };
 
-function shown(kind: LineKind, words: string, { listItem, because }: { listItem?: true; because?: string } = {}): Inferred {
-  const label = `${listItem ? "List item" : labels[kind]}${because === undefined ? "" : ` (like the rest of ${because})`}`;
+function shown(kind: LineKind, words: string, { listItem, likeAbove }: { listItem?: true; likeAbove?: true } = {}): Inferred {
+  const label = `${listItem ? "List item" : labels[kind]}${likeAbove ? " (like the line above)" : ""}`;
   return listItem ? { kind, listItem, words, label } : { kind, words, label };
 }
 
-/**
- * The section a line added at `where` goes into: under a heading, or at the end (the last heading's section,
- * or the whole page if it has none). The top of the page, or a line that isn't a heading, is no section.
- * A dropped heading starts no section, as in the prototype: its lines, and a line added under it, belong to the
- * heading above.
- * `page` is the page's lines in order.
- */
-export function sectionOf(page: readonly Line[], where: "top" | "end" | LineId): Section | undefined {
-  if (where === "top") return undefined;
-  const at = page.findIndex((line) => line.id === where);
-  const underDropped = page[at]?.kind === "heading" && !startsSection(page[at]);
-  // The end, or a dropped heading, is in the section of the nearest heading above it.
-  const start = where === "end" || underDropped ? page.slice(0, where === "end" ? undefined : at).findLastIndex(startsSection) : at;
-  const top = page[start];
-  if (where === "end" && top === undefined) return { name: "the page", lines: page };
-  if (top === undefined || !startsSection(top)) return undefined;
-  const next = page.findIndex((line, i) => i > start && startsSection(line));
-  return { name: top.words, lines: page.slice(start + 1, next === -1 ? undefined : next) };
+/** The words a line opens with in the editor: with its marker back, so Save reads it as the same kind. */
+export function wordsToEdit(line: Pick<Line, "kind" | "listItem" | "words">): string {
+  if (line.listItem) return `- ${line.words}`;
+  if (line.kind === "tick") return `-- ${line.words}`;
+  return line.kind === "heading" ? `${line.words}:` : line.words;
 }
 
-function startsSection(line: Line): boolean {
-  return line.kind === "heading" && line.dropped === undefined;
+type Editing = Pick<Line, "kind" | "listItem" | "words" | "link">;
+
+/** What a line's edit box opens with: its name as the page shows it (a bare link's title or site), with its markers. */
+export function linkToEdit(line: Editing): string {
+  return wordsToEdit({ ...line, words: linkName(line) });
 }
 
 /**
- * Whether `words` are `typed` as `infer` could save them: trimmed, and perhaps without the list marker or
- * a heading's ":". The server checks an Idea's words added to a Project with this, without inferring again
- * (ADR 0006 D10).
+ * An edited line read as it will be saved. A link's kind is judged with its address back in, as typing it did, so
+ * "Read this: https://…" stays Plain (ui test 4); the address then comes out at exactly the spot it went in, so an
+ * address typed in the box stays as words (review 7). A bare link's box as it opened keeps its words "", so its title
+ * still names it whatever the kind becomes.
  */
-export function keepsWords(typed: string, words: string): boolean {
-  const trimmed = typed.trim();
-  return [trimmed, trimmed.replace(listMarker, ""), trimmed.replace(/\s*:$/u, "")].includes(words);
+export function inferEdited(text: string, line: Editing, escape: Escape | undefined): Inferred {
+  if (line.link === undefined) return infer(text, undefined, escape);
+  const { url } = line.link;
+  const read = infer(line.kind === "heading" && /:\s*$/u.test(text) ? text.replace(/\s*:\s*$/u, ` ${url}:`) : `${text} ${url}`, undefined, escape);
+  if (line.words === "" && text === linkToEdit(line)) return { ...read, words: "" };
+  const at = read.words.lastIndexOf(url);
+  return { ...read, words: read.words.slice(0, at).replace(/ $/u, "") + read.words.slice(at + url.length) };
 }

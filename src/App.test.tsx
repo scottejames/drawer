@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CircleId } from "./domain";
 import { fakeBackend, fakeCode, fakeHome } from "./fake-backend";
+import { pageBy } from "./projects/test-support";
 
 afterEach(cleanup);
 
@@ -13,21 +14,111 @@ async function signInAs(email: string) {
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
 
-test("someone not signed in signs in, then lands on their Ideas", async () => {
+/** The Ideas tab: the app opens on Projects. */
+async function openIdeas() {
+  fireEvent.click(await screen.findByRole("tab", { name: "Ideas" }));
+}
+
+test("someone not signed in signs in, then lands on Projects", async () => {
   render(<App backend={fakeBackend()} />);
 
   await signInAs("sam@example.com");
 
-  expect(await screen.findByRole("heading", { name: "Ideas" })).toBeDefined();
-  expect(await screen.findByText("No ideas yet.")).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "Projects" })).toBeDefined();
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
 });
 
-test("someone already signed in goes straight to their Ideas, with only what slice 1 has", async () => {
+test("someone already signed in opens on Projects, with two tabs, Ideas and Projects", async () => {
   render(<App backend={fakeBackend({ signedInAs: "sam@example.com" })} />);
 
-  expect(await screen.findByText("No ideas yet.")).toBeDefined();
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
   expect(screen.queryByLabelText("Your email")).toBeNull();
-  expect(screen.queryByRole("tab")).toBeNull();
+  expect(screen.getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
+    ["Ideas", "false"],
+    ["Projects", "true"],
+  ]);
+  await openIdeas();
+  expect(await screen.findByText("No ideas yet.")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Ideas" })).toBeDefined();
+});
+
+/** Whether leaving now would ask first: something isn't saved yet. */
+const leaving = () => {
+  const event = new Event("beforeunload", { cancelable: true });
+  dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+describe("before a reload or closing the tab would lose changes not yet saved, the browser asks", () => {
+
+  test("an Idea not saved yet", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    await openIdeas();
+    await screen.findByText("No ideas yet.");
+    expect(leaving()).toBe(false);
+    backend.failNext(1);
+    fireEvent.change(screen.getByLabelText("New idea"), { target: { value: "repeat prescription" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await screen.findByText(/Not saved yet/);
+
+    expect(leaving()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
+    await vi.waitFor(() => expect(leaving()).toBe(false));
+  });
+
+  test("a Project not saved yet, while the Ideas tab is open", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    await pageBy(backend, "Winter tyres", [["Ring the garage", "tick"]]);
+    render(<App backend={backend} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+    const tick = await screen.findByRole("button", { name: "Tick Ring the garage" });
+    backend.failNext(1);
+    fireEvent.click(tick);
+    await screen.findByText(/Not saved yet/);
+    await openIdeas();
+
+    expect(leaving()).toBe(true);
+  });
+
+  test("words typed in the add box and not yet added (Scott: there should be a warning)", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    await pageBy(backend, "Winter tyres", []);
+    render(<App backend={backend} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add a line" }));
+    const box = screen.getByLabelText("Add a line");
+    expect(leaving()).toBe(false);
+
+    fireEvent.change(box, { target: { value: "Ring Smiths Garage" } });
+    expect(leaving()).toBe(true);
+    fireEvent.change(box, { target: { value: "- " } });
+    expect(leaving()).toBe(false);
+    fireEvent.change(box, { target: { value: "Ring Smiths Garage" } });
+    // Close never asks: the words are kept on this phone for next time (Scott, 16 Dec), so a reload loses nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(leaving()).toBe(false);
+    // Back to the list: the box has gone, its words kept.
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    fireEvent.change(screen.getByLabelText("Add a line"), { target: { value: "Ring Smiths Garage" } });
+    fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
+    expect(leaving()).toBe(false);
+  });
+
+  test("new words typed in a line's editor and not yet saved", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    await pageBy(backend, "Winter tyres", [["Ring the garage", "tick"]]);
+    render(<App backend={backend} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ring the garage" }));
+    expect(leaving()).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Ring Smiths Garage" } });
+    expect(leaving()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(leaving()).toBe(false);
+  });
 });
 
 test("someone signed in with no Circle is asked to get an invite, and can sign out", async () => {
@@ -58,15 +149,61 @@ test("if the Drawer can't be reached, says so plainly, and Try again carries on"
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Couldn't reach the Drawer. Check your connection.Try again");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-  expect(await screen.findByText("No ideas yet.")).toBeDefined();
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
+});
+
+test("the start-up error is tried once more by itself after 30 s, and only once (ui re-check 5, #4)", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  // A second to answer, as a real network takes: "Loading…" shows in between, so the error is shown anew.
+  const answer = backend.api.circles;
+  const circles = vi.spyOn(backend.api, "circles").mockImplementation(() => new Promise((wait) => setTimeout(wait, 1000)).then(answer));
+  backend.failNext(3);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    render(<App backend={backend} />);
+    await act(async () => {});
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
+    expect(circles).toHaveBeenCalledTimes(1);
+    await act(async () => void vi.advanceTimersByTime(30_000));
+    expect(circles).toHaveBeenCalledTimes(2);
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
+    await act(async () => void vi.advanceTimersByTime(120_000));
+    expect(circles).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    circles.mockRestore();
+  }
+});
+
+test("a Try again by hand is that one more try: none follows by itself (slop 4, #1)", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  const circles = vi.spyOn(backend.api, "circles");
+  backend.failNext(2);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    render(<App backend={backend} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => {});
+    expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
+    await act(async () => void vi.advanceTimersByTime(120_000));
+    expect(circles).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    circles.mockRestore();
+  }
 });
 
 test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam's", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   render(<App backend={backend} />);
+  await openIdeas();
   fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: "earrings to go with Jo's bracelet" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
   await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
+  await vi.waitFor(() => expect(leaving()).toBe(false));
 
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await signInAs("kit@example.com");
@@ -78,6 +215,7 @@ test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam'
 test("Sign out with a change not yet saved asks first, and staying keeps it", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   render(<App backend={backend} />);
+  await openIdeas();
   await screen.findByText("No ideas yet.");
   backend.failNext(1);
   fireEvent.change(screen.getByLabelText("New idea"), { target: { value: "repeat prescription" } });
@@ -107,6 +245,7 @@ test("once signed out, changes still queued are never sent", async () => {
     },
   };
   render(<App backend={{ ...backend, api }} />);
+  await openIdeas();
   for (const words of ["repeat prescription", "call the council"]) {
     fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: words } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -132,6 +271,7 @@ test("a save that lands after Sam signs out doesn't make Kit's Sign out warn abo
     },
   };
   render(<App backend={{ ...backend, api }} />);
+  await openIdeas();
   for (const words of ["repeat prescription", "call the council"]) {
     fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: words } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -168,6 +308,7 @@ describe("inviting and joining", () => {
   test("Sam invites Jo; Jo opens the link, signs in, picks a name and lands on her own empty Ideas", async () => {
     const backend = fakeBackend({ signedInAs: "sam@example.com" });
     render(<App backend={backend} />);
+    await openIdeas();
     fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: "Jo's present: the blue scarf" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     const link = await samInvites("jo@example.com");
@@ -186,8 +327,9 @@ describe("inviting and joining", () => {
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Jo" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
+    expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
+    await openIdeas();
     expect(await screen.findByText("No ideas yet.")).toBeDefined();
-    expect(screen.getByRole("heading", { name: "Ideas" })).toBeDefined();
     expect(document.body.textContent).not.toContain("blue scarf");
     expect(location.hash).toBe("");
   });
@@ -212,6 +354,7 @@ describe("inviting and joining", () => {
   test("a link opened with an Idea not yet saved keeps it: Not now goes back to it, still waiting to save", async () => {
     const backend = fakeBackend({ signedInAs: "sam@example.com" });
     render(<App backend={backend} />);
+    await openIdeas();
     await screen.findByText("No ideas yet.");
     backend.failNext(1);
     fireEvent.change(screen.getByLabelText("New idea"), { target: { value: "repeat prescription" } });
@@ -277,9 +420,23 @@ describe("inviting and joining", () => {
       fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
       fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
-      expect(await screen.findByText("No ideas yet.")).toBeDefined();
+      expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
       expect(backend.stored().members.map((m) => m.name)).toEqual(["Sam", "Jo"]);
       expect(backend.stored().invites).toEqual([]);
+    });
+
+    test("Jo joins on her phone while her laptop shows the invite: the laptop moves on when she comes back to it (household check, 16 Dec)", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+      await screen.findByText("You're invited to Home.");
+      // Her phone: the same account, on the same server.
+      expect(await backend.api.joinCircle({ circleId: fakeHome.id }, "Jo")).toEqual({ outcome: "accepted" });
+
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+      expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
+      expect(screen.queryByText("You're invited to Home.")).toBeNull();
     });
 
     test("Not now goes back to the invite, still there to join", async () => {

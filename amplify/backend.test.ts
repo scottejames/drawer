@@ -135,7 +135,7 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 
   test("every operation is for signed-in people only, and there are no a.model() tables", () => {
-    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "joinCircle("]) {
+    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "projects(", "project(", "joinCircle(", "linkTitle("]) {
       expect(schemaText).toMatch(new RegExp(`${operation.replace("(", "\\(")}[^\\n]*@auth\\(rules: \\[\\{allow: private\\}\\]\\)`));
     }
     expect(schemaText).not.toContain("@model");
@@ -143,8 +143,26 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 });
 
-test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {
-  expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\bdeletedIn: ID\n/);
+test("an action on a page in the API carries ids and fields, never words", () => {
+  const pageActivity = /type PageActivity\b[^{]*\{([^}]*)\}/.exec(schemaText)?.[1] ?? "";
+  expect(pageActivity).toContain("after: LineFields!");
+  expect(pageActivity).not.toMatch(/\b(words|title|text)\b/);
+});
+
+test("the Projects list and a page name their reader and every Member, for who added or did what", () => {
+  for (const view of ["ProjectsView", "PageView"]) {
+    expect(schemaText).toMatch(new RegExp(`type ${view}\\b[^{]*\\{[^}]*\\breader: ID\\n[^}]*\\bnames: \\[MemberName!\\]\\n`));
+  }
+  expect(schemaText).toMatch(/type MemberName\b[^{]*\{\s*personId: ID!\n\s*name: String!\n/);
+});
+
+test("an Idea in the API carries the id of the Archive that archived it, for Undo from the Archived row", () => {
+  expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\barchivedIn: ID\n/);
+});
+
+test("a line in the API carries its link, an address and the title fetched once (Scott, 16 Dec)", () => {
+  expect(schemaText).toMatch(/type Line\b[^{]*\{[^}]*\blink: Link\n/);
+  expect(schemaText).toMatch(/type Link\b[^{]*\{\s*url: String!\n\s*title: String\n/);
 });
 
 describe("the table (ADR 0003 §7)", () => {

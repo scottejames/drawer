@@ -1,3 +1,4 @@
+import type { Link } from "./links";
 import type { ActivityId, CircleId, IdeaId, InviteHash, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import type { Position } from "./position";
 
@@ -17,7 +18,7 @@ export interface Member {
 }
 
 /** `promoted`: made into a Project. `added`: added to one as a line. Later arrives in St2. */
-export const ideaStates = ["unsorted", "later", "deleted", "promoted", "added"] as const;
+export const ideaStates = ["unsorted", "later", "archived", "promoted", "added"] as const;
 export type IdeaState = (typeof ideaStates)[number];
 
 /** One sentence, visible only to its author in every state. */
@@ -29,14 +30,14 @@ export interface Idea {
   /** Exactly as the person typed it. */
   text: string;
   state: IdeaState;
-  /** The Delete that deleted it, so Undo from the Deleted row can name it. Absent otherwise. */
-  deletedIn?: ActivityId;
+  /** The Archive that archived it, so Undo from the Archived row can name it. Absent otherwise. */
+  archivedIn?: ActivityId;
 }
 
 /** The fields an action can change on an Idea: states, dates and ids, never words. An absent field is "none". */
 export interface IdeaFields {
   state: IdeaState;
-  deletedIn?: ActivityId;
+  archivedIn?: ActivityId;
 }
 
 /** Words a change replaced, kept so Undo can put them back while the activity record holds no words (ADR 0006 D2). */
@@ -65,10 +66,12 @@ export interface Project {
   lastActivityAt: ServerTime;
   /** Set by taking back its creation (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
+  /** Who archived it, and when: it leaves the list for the Archived row, and is read-only until brought back. */
+  archived?: Mark;
 }
 
-/** The one field an action can change on a Project, apart from its title. */
-export type ProjectFields = Pick<Project, "removedAt">;
+/** The fields an action can change on a Project, apart from its title. */
+export type ProjectFields = Pick<Project, "removedAt" | "archived">;
 
 export const lineKinds = ["plain", "heading", "tick"] as const;
 /** Slice 2's kinds. Waiting on and Date arrive in slice 3. */
@@ -87,11 +90,14 @@ export interface LineFields {
   listItem?: true;
   /** Tick only. A done Tick can also be dropped. */
   done?: Mark;
-  /** A person's Delete: the line stays as a struck-through trace, with Bring back (ADR 0006 D4). */
+  /** A person's Drop: the line stays as a struck-through trace, with Bring back (ADR 0006 D4). */
   dropped?: Mark;
   /** Set by taking back its add (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
 }
+
+/** The fields an action on a page can change: a line's, or a Project's. */
+export type PageFields = LineFields & ProjectFields;
 
 /** One row on a Project's page. Its kind was inferred once, as it was typed, and is never worked out again (ADR 0005). */
 export interface Line extends LineFields {
@@ -106,12 +112,16 @@ export interface Line extends LineFields {
   position: Position;
   /** Words a change replaced, oldest first. Only ever added to. */
   earlier: readonly EarlierWords[];
+  /** A web address typed on the line, apart from its kind; its words are the name (Scott, 16 Dec). */
+  link?: Link;
 }
 
-export const verbs = ["idea.captured", "idea.deleted", "takenBack", "member.invited", "member.joined"] as const;
+export const verbs = ["idea.captured", "idea.archived", "takenBack", "member.invited", "member.joined"] as const;
 export const pageVerbs = [
   "project.created",
   "project.renamed",
+  "project.archived",
+  "project.broughtBack",
   "line.added",
   "line.changed",
   "line.ticked",
@@ -134,7 +144,7 @@ interface Recorded {
 export type Activity = IdeaActivity | MemberActivity | PageActivity;
 
 export interface IdeaActivity extends Recorded {
-  verb: "idea.captured" | "idea.deleted" | "takenBack";
+  verb: "idea.captured" | "idea.archived" | "takenBack";
   ideaId: IdeaId;
   /** Absent for a create: there was nothing before. */
   before?: IdeaFields;
@@ -151,18 +161,18 @@ export interface MemberActivity extends Recorded {
 
 /**
  * An action on a Project's page: on the Project itself (no `lineId`) or on one line. A Project's fields
- * are only `removedAt`. Words are never here: a change keeps the words it replaced in the record's `earlier`.
+ * are only `removedAt` and `archived`. Words are never here: a change keeps the words it replaced in the record's `earlier`.
  */
 export interface PageActivity extends Recorded {
   verb: (typeof pageVerbs)[number] | "takenBack";
   projectId: ProjectId;
   lineId?: LineId;
   /** Absent for a create: there was nothing before. Holds only the fields it changed. */
-  before?: LineFields;
-  after: LineFields;
+  before?: PageFields;
+  after: PageFields;
   /** It replaced the words (or the title), which are now the newest entry in `earlier`, under this activity's id. */
   reworded?: true;
-  /** The Idea it sorted: made into this Project, or added to it as this line. */
+  /** The Idea it sorted: made into this Project. */
   idea?: { id: IdeaId; before: IdeaFields; after: IdeaFields };
   /** Set on a take-back: the activity it took back. */
   undoes?: ActivityId;

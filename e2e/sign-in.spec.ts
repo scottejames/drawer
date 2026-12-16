@@ -11,12 +11,12 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test("Sam signs in, lands on Ideas, and signs out", async ({ page }) => {
+test("Sam signs in, lands on Projects, and signs out", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await signIn(page, "sam@example.com");
 
-  await expect(page.getByRole("heading", { name: "Ideas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
   await expect(page.getByText("Loading…")).toHaveCount(0);
   await expect(page.getByText("Ask someone for an invite.")).toHaveCount(0);
 

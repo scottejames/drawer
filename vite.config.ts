@@ -11,6 +11,7 @@ export default defineConfig({
           include: ["src/**/*.test.{ts,tsx}"],
           exclude: ["src/domain/**"],
           environment: "jsdom",
+          setupFiles: ["src/test-setup.ts"],
         },
       },
       { test: { name: "backend", include: ["amplify/**/*.test.ts"], environment: "node" } },

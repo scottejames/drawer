@@ -5,6 +5,93 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: line rules you type, blank lines and links (16 Dec 2026)
+Scott's decisions of 16 Dec ([`docs/rounds/slice-2-line-rules-and-links.md`](docs/rounds/slice-2-line-rules-and-links.md)), after a second heading wouldn't save as one.
+- Decisions recorded; ADR 0005's cues amended.
+- **The line rules:** "-- " or "—" makes a Tick, only "- " a list item, and any line ending in ":" a heading (no word limit, colons before it allowed; a tap made on another label never blocks it, and a tap on the Heading label keeps it Plain). "- Things to pack:" is a list item: the marker wins. In the editor, Save does what the label shows, so an old Plain line ending ":" becomes a heading unless the label is tapped (Q14); kept Plain, the label offers "make it a Heading" back. A line with no marker is like the line above where it lands ("Tick (like the line above)"). The verb list, the section rule, the held tap and the "- " the box started with are gone. The editor opens a Tick as "-- …", so its kind stays; changed words are read again.
+- **Blank lines:** Enter on an empty box, or on a marker alone ("-", "--", "—"), adds one, stored as a Plain line with no words; the next line starts Plain. It shows as a small gap, about a third of a line, that opens like any line when tapped (Q15: below the 44 px tap target, Scott's choice).
+- **Links** (round 10's L1): the first web address on a line is its link, stored as `Line.link` (a schema change), apart from its kind; the other words are its name, or with none, the site name ("pitchup.com"). It opens in a new tab, one tap target tall; **Change** opens the editor, which shows the name and the address apart, so a new name keeps the address.
+- **A bare link's title**, fetched once by the server and stored (`linkTitle`, a new mutation; plain code, no AI). The phone asks once the line's add is answered, or when a page loads with one still missing, apart from its save queue, and shows the site name until then. Public http and https only: never a private, loopback or link-local address, typed, looked up or redirected to (the address is checked, then connected to, so the name can't be looked up again elsewhere); at most 3 s (the lookup included), 3 redirects and the first 64 KB; every HTML entity read, in the page's own character set. It's stored only while the line has no name, its page is live and the asker is still a Member, and stored as "" when the site answers with none, so it's never fetched again; a site that can't be reached is asked again later, up to 3 tries, then given up (the tries are stored on the link). `linkTitle` is recorded as the one write outside `act` (ADR 0003 §4.3, ENGINEERING §5). New dev dependency: `entities` (already in the tree under jsdom) to read HTML entities.
+- **Two fixes from the live check** (`.sim-output/live/slice-2-phone-3`): a list or page that couldn't load reads again by itself on coming back online or back to the app (`LoadFailed`); and Redo of Make it a project opens the page again, unless Sam has moved on meanwhile, when the toast offers Open, as for a slow Make.
+- **Anything that changes something is a button** (Scott, 16 Dec): Bring back, Archive, Change, Undo that change, Add again, Try again and "+ Add a line" are outlined buttons, compact on rows; getting out (‹ Projects, Invite, Sign out, Not now, Close) stays a word. The rule is in ENGINEERING §4. After the visual check: a darker edge (3.4:1), narrower row buttons with room round them, link lines no taller than others, and a gap under "+ Add a line".
+- **Fixes from household live check 4 and its ui test** (`.sim-output/live/slice-2-phone-4`): the start-up "Couldn't reach the Drawer" reads again by itself, like the other load errors, and once more after 30 s. Every load error is also tried again when the window gets the focus. A link line opens in the editor with its name in a "Link name" box (the title or site for a bare link, never a blank line), judged with its address back in, as typing did, so Save with no edit changes nothing. A refused Save is said above the editor's buttons. A link's name keeps the words as typed (spaces tidied; empty brackets and quotes, and the address's full stop, gone; "[Docs](https://…)" is "Docs"), and a second address stays plain after the link. The Add button never adds a blank line (it's off while the box would add one), so fast taps add a line once; only Enter on an empty box adds a gap, and not within 300 ms of an add, so Enter pressed again in a hurry adds nothing. On a project page, the Projects tab goes back to the list, as "‹ Projects" does. Close with typed words asks first, as Archive does. A paste is read exactly as typing would: headings, the line above, and an empty line as a blank line. Bring back on an Idea now has a toast with Undo (archive it again), and archived Projects have Bring back on their row, with Undo.
+- **One word, Archive** (Scott, 16 Dec): an Idea's choices are Make it a project and **Archive**; the Deleted row is **Archived (n)**, with **Bring back**. Toasts say "Archived …" and "Brought back …". In code and the API the Idea state is `archived` (`archiveIdea`, `idea.archived`, `archivedIn`: a schema change). The lead migrates the sandbox's items stored as `deleted` when deploying.
+
+## Slice 2: Ideas become Projects; Archive (16 Dec 2026)
+Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2-proposal.md), "Scott's decisions, 16 Dec"). Tested with the in-memory fake; nothing has touched AWS. **The GraphQL schema changed (`archived` on a Project and in an action's fields): the sandbox needs a redeploy.**
+- **Every Project starts as an Idea.** Tap an Idea: **Make it a project** or **Delete**. Making one takes the Idea's words as the title, takes it off the Ideas list, and opens the new, empty page with the add box ready. The toast's Undo puts the Idea back and returns to Ideas. The Projects tab has no box to make one from a title; when it's empty it says how, with **Go to Ideas**. "Undo making this project" has gone.
+- **Archive** on a Project's page, with Undo: it leaves the list for a quiet **Archived (n)** row at the bottom, which says who archived it. An archived page keeps every line and who did what, read-only, with one button, **Bring back**. If Jo archives a page Sam has open, Sam's next change says "Jo archived this project, so nothing was changed." and the page turns read-only.
+- **The server refuses a Project made from a title** (`createProject` is no longer a command), so every Project comes from an Idea there too, not only in the app.
+- **Add to a Project** is gone, until it comes back with AI ([`docs/LATER.md`](docs/LATER.md)).
+- **The Ideas | Projects tabs sit at the top,** under the header, and stay there as a long page scrolls, as in the round-10 prototype (they were at the bottom).
+- **Switching tabs reads the tab again,** as coming back to the app does.
+- **Adding lines** (fixes from the ui check and the household check on the test site):
+  - "+ Add a line" opens right under the first heading, as in round 10, and the box sits where the line will go, so the new line appears next to it, in sight. **Where** always shows its choice ("Under Izzy"), on a page with no headings too ("Top of the page"). At the end only when you pick it (Scott, 16 Dec).
+  - A line added after others on a page with no headings is labelled by the whole page, as at the end (it was shown as a Tick after 60 Plain lines).
+  - The box stays where your finger is as lines are added above it, so quick taps on Add keep landing on Add, and its Add button fits its card.
+  - A paste of several lines shows them with their labels first; **Add N lines** or **Cancel**.
+  - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading: Sam."). A heading goes where the box is, like any line, not to the end of the page.
+  - The toast moves to the top when the add box, an editor or the line you just tapped is in the lower half of the screen, so it never covers them (as in the round-10 prototype).
+- **Make it a project waits for the server** (review, 16 Dec): it's sent once the Idea itself is saved, and the page opens once the Project is made; until then Ideas says "Making … a project…". If you've typed, or moved to another tab or page, by the time it's made, you stay where you are and the toast offers **Open** (review 4). A refused Make leaves you on Ideas, told why once. Undo of a Make goes back to Ideas once the server has taken it back; refused, you stay on the page. A Delete straight after an Undo waits for the Undo. **Not saved yet** shows on either tab.
+- **Coming back to the app, or a pull down, on Ideas reads Ideas** (it read the Projects list).
+- **"You're invited" reads again when you come back to the app,** so a laptop moves on once you've joined on your phone (household check).
+- **Offline, nothing is lost** (household check, 16 Dec): a save with no signal, one that fails in any way, or one with no answer in 10 seconds now says **Not saved yet** with Try again. Before, an Idea captured offline showed as saved, the queue stuck, and it and every later Idea were lost on reload.
+- **From the ui test on the test site** (16 Dec): Redo after Undo of a Make shows on Ideas and sorts the Idea again; picking **At the end** in Where keeps the box under your finger, focused; tapping the label leaves the typing in the box, so Enter adds; closing a line's editor puts the focus back on the line; the Add button holds still for the first line; an empty page has no empty card.
+- **Archive asks first** when words are typed in the add box or an editor and not added, as leaving the app does.
+- **Saying what happened:**
+  - After an Undo the toast says "Undone." with **Redo**; after a Redo, "Redone." with Undo.
+  - A refusal ("Jo has changed this since…") is said by the line it's about, or under the title, not at the foot of a long page.
+  - Ticking a line Jo had already ticked says quietly "Already done by Jo." by the line.
+  - A line's editor opens ready to type.
+- **Getting around:** the browser's Back on a page goes back to the list (a plain History API step, no router), and the list keeps its scroll position when you come back to it.
+- **Docs and process:** Scott's decisions of 16 Dec are in the slice 2 proposal, and the glossary (Idea, Ideas, Project, Archive), the spec and [`docs/LATER.md`](docs/LATER.md) follow them. The reviewer now traces every scope item to a PR and compares the layout with the round-10 prototype; the builder checks its "not in this PR" list against the proposal.
+- Decisions 34 (revised), 49, 51 and 55 in [`src/domain/README.md`](src/domain/README.md).
+
+## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)
+Slice 2 PR 3e. Tested with the in-memory fake (component tests, and Playwright on the phone at 390x844: the main journey, 30 lines and a paste of 10, offline then Try again, and Sam and Jo on one page from two phones); nothing has touched AWS.
+- **Tap a line's words to change them:** the same live label, a warning when a ticked line would stop being a Tick ("no longer ticked (was done by Jo)"), **Drop**, and "Changed by Jo, Tue · Undo that change". A line pasted as "Book a van:" stays Plain when saved again.
+- **Two people at once:** if Jo changed or dropped the line while Sam had it open, Sam's Save says so and keeps his words; Save again uses them. Jo's tick during Sam's change keeps both.
+- **Leaving or reloading** with new words in the editor not yet saved asks first.
+- Decision 53 in [`src/domain/README.md`](src/domain/README.md).
+
+## Slice 2: Project pages, on the phone: adding lines (16 Dec 2026)
+Slice 2 PR 3d. Tested with the in-memory fake; nothing has touched AWS.
+- **+ Add a line** opens one box under the line you last touched, with a live label from what you type ("Tick", "Heading", "List item", "Tick (like the rest of Tyres)"). Tap the label to switch Plain and Tick; the choice holds until you change Where or close the box. After a list item the box starts with "- "; an empty "- " ends the list. The box follows what you add.
+- **A paste of several lines** adds each one as plain text, in order, with one Undo for all of them. Each says "Not saved yet" until its own save is answered.
+- **Leaving or reloading** with words typed in the box and not yet added asks first.
+- Decisions 51 and 52 in [`src/domain/README.md`](src/domain/README.md).
+
+## Slice 2: Project pages, on the phone: the page (16 Dec 2026)
+Slice 2 PR 3c. Tested with the in-memory fake; nothing has touched AWS.
+- **The project page:** its lines in order, with "added by Jo, Tue" once for a run of lines one person added together, and "done by Jo, today" on a ticked line. Tick and untick in one tap, with Undo. A dropped line stays struck through, with **Bring back**. Each line not yet saved says "Not saved yet" until its own save is answered.
+- **A new Project opens its page** straight away; while it's empty, "Undo making this project" stays as a way back.
+- A page is read again on opening, on coming back to the app, and on a pull down. One opened while a change waits for Try again says so instead of "Loading…".
+- Decision 50 in [`src/domain/README.md`](src/domain/README.md).
+
+## Slice 2: Project pages, on the phone: the Projects tab (15 Dec 2026)
+Slice 2 PR 3b. Tested with the in-memory fake (component tests, and Playwright on the phone); nothing has touched AWS.
+- **Two tabs, Ideas | Projects,** at the bottom, opening on Projects. Projects are listed with the newest action first. A new one is made from a title, with "Made Winter tyres." and Undo. Every "Undone." offers Undo again, to put it back.
+- **Not live:** the list is read again on coming back to the app, and on a pull down at the top.
+- **Saving:** a change shows at once and is saved one at a time; with no signal, "Not saved yet. Check your connection." and **Try again**. Leaving or reloading the page with something not saved asks first, on the Ideas tab too.
+- **A refused change** says why, naming who changed it since. If the list can't be read to show what's there now, it goes back to how it was.
+- Decisions 48 and 49 in [`src/domain/README.md`](src/domain/README.md).
+
+## Slice 2: Project pages, on the phone: reading them (15 Dec 2026)
+Slice 2 PR 3a, the groundwork for the Projects tab; nothing new on screen yet. **The GraphQL schema changed (`reader` and `names` on the projects and project reads): the sandbox needs a redeploy.**
+- The app can read the Projects list and a page, with every Member's name, so a page can say who did what.
+- The in-memory fake now acts as one server for two phones (two pages of one browser in the Playwright build), through the real rules.
+- One id maker, one set of refusal messages, one toast and one "Try again" message for the whole app (the Ideas tab uses them too; it looks the same).
+- Decision 47 in [`src/domain/README.md`](src/domain/README.md).
+
+## Slice 2: Project pages, the server (15 Dec 2026)
+Slice 2 PR 2: drawer-api accepts and stores the page commands, and answers two new queries. Tested against fakes; nothing has touched AWS. **The GraphQL schema changed (new `projects` and `project` queries and their types): the sandbox needs a redeploy.** The table and the Lambda's permissions are unchanged.
+- **Stored** under the Circle as `PROJECT#{pid}` and `PROJECT#{pid}#LINE#{id}` (ADR 0003 §7, ADR 0006 D9). Every write to a page is conditioned on the Project's newest action, so two people at once are taken one at a time and both kept when they don't clash (two adds, a tick during a change); a lost race is decided again, never overwritten.
+- **`projects`** lists the Circle's Projects, newest action first; **`project`** gives a page: its lines in order and the actions on it, naming a sorted Idea only to its author.
+- **Line commands name their Project**, so a line is found only on its own page (decision 42).
+- **`tooManyChanges`**, a new answer: a line or title whose kept words would no longer fit in storage can't be changed again (decision 43).
+- **`unchanged`** reaches the app as its own answer (a tick someone else had just made), so it offers no Undo.
+- **Several writes to one page at once** (a run of ticks, a paste): each lost race waits a moment and tries again, up to 5 times, so all are kept; a device sends a page's writes one at a time.
+- **Live checks owed** on the sandbox before anyone tries it: see the PR description.
 
 ## Slice 2: Project pages, the rules (15 Dec 2026)
 The domain core for Projects with a page of lines (slice 2 PR 1). Pure rules and tests: no server, screen or AWS change yet, and the server still accepts only slice 1's commands.
