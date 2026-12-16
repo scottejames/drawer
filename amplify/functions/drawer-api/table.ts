@@ -1,8 +1,10 @@
-import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
+import { ConditionalCheckFailedException, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import {
   GetCommand,
   QueryCommand,
   TransactWriteCommand,
+  UpdateCommand,
+  type UpdateCommandInput,
   type DynamoDBDocumentClient,
   type TransactWriteCommandInput,
 } from "@aws-sdk/lib-dynamodb";
@@ -133,6 +135,14 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
     activityOn: async (circleId, projectId) =>
       (await query(`C#${circleId}`, "ACT#")).filter((item) => item["projectId"] === projectId).map(activityFrom),
     write: (accepted) => transact(transactionFor(table, accepted)),
+    nameLink: async (circleId, projectId, lineId, title) => {
+      try {
+        await client.send(new UpdateCommand(linkNamed(table, keys.line(circleId, projectId, lineId), title)));
+      } catch (error) {
+        // A name typed meanwhile, or a title already there: it stays.
+        if (!(error instanceof ConditionalCheckFailedException)) throw error;
+      }
+    },
     invite: async (tokenHash) => {
       const item = await get(keys.invite(tokenHash));
       return item && inviteFrom(item);
@@ -432,6 +442,18 @@ function lineFrom(item: Item): Line {
     earlier: field(item, "earlier", earlierWords),
     ...present({ link: optional(item, "link", linkFrom) }),
     ...lineFields(item),
+  };
+}
+
+/** A bare link's title, set only while its line has no words and its link no title (`nameLink`). */
+function linkNamed(table: string, key: Record<string, string>, title: string): UpdateCommandInput {
+  return {
+    TableName: table,
+    Key: key,
+    UpdateExpression: "SET #link.#title = :title",
+    ConditionExpression: "attribute_exists(#link.#url) AND #words = :none AND attribute_not_exists(#link.#title)",
+    ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
+    ExpressionAttributeValues: { ":title": title, ":none": "" },
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { linkIn, linkName, siteName, urlWorks } from "./links";
+import { linkIn, linkName, needsTitle, siteName, urlWorks } from "./links";
 
 // Scott, 16 Dec (Q9 to Q13): a web address on a line is its link; the rest of the words are its name.
 describe("the link on a line", () => {
@@ -44,5 +44,16 @@ describe("the name a link shows", () => {
     ["http://shop.example.com:8080/x", "shop.example.com"],
   ])("the site name of %s is %s", (address, name) => {
     expect(siteName(address)).toBe(name);
+  });
+});
+
+describe("whether the server fetches a link's title", () => {
+  const url = "https://pitchup.com/x";
+  test("only for a bare link, once: never over a name someone typed, and never again", () => {
+    expect(needsTitle({ words: "", link: { url } })).toBe(true);
+    expect(needsTitle({ words: "Campsite", link: { url } })).toBe(false);
+    expect(needsTitle({ words: "", link: { url, title: "Pitchup" } })).toBe(false);
+    expect(needsTitle({ words: "", link: { url, title: "" } })).toBe(false);
+    expect(needsTitle({ words: "" })).toBe(false);
   });
 });

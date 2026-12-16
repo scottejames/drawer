@@ -122,6 +122,16 @@ export const schema = a.schema({
     .returns(a.ref("Answer"))
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
+  /**
+   * A bare link's title, fetched once by the server and stored (Scott, 16 Dec). The phone asks after the line's add
+   * is answered, apart from its save queue. The title, or null.
+   */
+  linkTitle: a
+    .mutation()
+    .arguments({ circleId: a.id().required(), projectId: a.id().required(), lineId: a.id().required() })
+    .returns(a.string())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(drawerApi)),
   /** By the link's token, or by a Circle from invitedTo: exactly one of the two. */
   joinCircle: a
     .mutation()

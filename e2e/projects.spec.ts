@@ -563,6 +563,38 @@ test("a checklist typed with '--' once, then plain lines, then a blank line and 
   await tapTargetsAndWidth(page);
 });
 
+test("links: one with words, a bare one that gets its title, and a rename; each opens in a new tab and is big enough to tap", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Camping");
+  const box = page.getByLabel("Add a line");
+  await box.fill("-- Book the campsite https://pitchup.com/sites/123");
+  await box.press("Enter");
+  await box.press("Enter");
+  await box.fill("https://www.eastwickfarm.example.com/camping");
+  await box.press("Enter");
+
+  const named = page.getByRole("link", { name: "Book the campsite" });
+  await expect(named).toHaveAttribute("href", "https://pitchup.com/sites/123");
+  await expect(named).toHaveAttribute("target", "_blank");
+  await expect(named).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(page.getByRole("button", { name: "Tick Book the campsite" })).toBeVisible();
+  // The fake server's title is made up (a guess): the real one fetches the page once.
+  const bare = page.getByRole("link", { name: "Title of eastwickfarm.example.com" });
+  await expect(bare).toHaveAttribute("href", "https://www.eastwickfarm.example.com/camping");
+  expect((await bare.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await tapTargetsAndWidth(page);
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Change Title of eastwickfarm.example.com" }).click();
+  await expect(page.getByText("https://www.eastwickfarm.example.com/camping", { exact: true })).toBeVisible();
+  await page.getByLabel("Words").fill("Eastwick Farm");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("link", { name: "Eastwick Farm" })).toHaveAttribute("href", "https://www.eastwickfarm.example.com/camping");
+  expect(errors).toEqual([]);
+});
+
 test("a tap on the label keeps the typing in the box: Enter then adds the line (ui test 2, N3)", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "sam@example.com");

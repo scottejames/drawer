@@ -299,18 +299,20 @@ test("a link: the other words are its name, a bare link shows its site, and eith
   add();
   type("https://www.eastwickfarm.example.com/camping");
   add();
+  // The site name at once; then the page's title, which the server fetches once (the fake makes one up: a guess).
+  expect(screen.getByRole("link", { name: "eastwickfarm.example.com" }).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
 
   const named = await screen.findByRole("link", { name: "Book the campsite and https://example.com/b" });
   expect(named.getAttribute("href")).toBe("https://pitchup.com/sites/123");
   expect(named.getAttribute("target")).toBe("_blank");
   expect(named.getAttribute("rel")).toBe("noopener noreferrer");
   expect(screen.getByRole("button", { name: "Tick Book the campsite and https://example.com/b" })).toBeDefined();
-  expect(screen.getByRole("link", { name: "eastwickfarm.example.com" }).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
+  expect((await screen.findByRole("link", { name: "Title of eastwickfarm.example.com" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
   await vi.waitFor(() =>
     expect(sam.stored().lines.map(({ kind, words, link }) => [kind, words, link])).toEqual([
       ["tick", "Book the campsite and https://example.com/b", { url: "https://pitchup.com/sites/123" }],
       // Like the line above: a Tick.
-      ["tick", "", { url: "https://www.eastwickfarm.example.com/camping" }],
+      ["tick", "", { url: "https://www.eastwickfarm.example.com/camping", title: "Title of eastwickfarm.example.com" }],
     ]),
   );
 });
@@ -324,7 +326,7 @@ test("renaming a link: the editor shows the name and the address apart, and a ne
   add();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
-  fireEvent.click(await screen.findByRole("button", { name: "Change eastwickfarm.example.com" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
   expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("");
   expect(screen.getByText("https://www.eastwickfarm.example.com/camping")).toBeDefined();
   fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Eastwick Farm campsite" } });

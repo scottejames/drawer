@@ -8,6 +8,7 @@ import {
   type CircleId,
   type CircleSnapshot,
   type Command,
+  type Line,
   type LineId,
   type MemberName,
   type PersonId,
@@ -162,6 +163,15 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     return { text: `Already done by ${done.by === held.reader ? "you, on another device" : nameOf(done.by)}.`, quiet: true, ...at };
   }
 
+  /** A bare link's title, asked for once its add is answered, apart from the save queue (Scott, 16 Dec). */
+  async function titleFor(command: Command) {
+    if (command.type !== "addLine" || command.url === undefined || command.words !== "") return;
+    const title = await api.linkTitle(circleId, command.projectId, command.lineId);
+    if (title === undefined) return;
+    const named = (line: Line) => (line.id === command.lineId && line.link ? { ...line, link: { ...line.link, title } } : line);
+    change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, lines: snapshot.lines.map(named) } }));
+  }
+
   /**
    * Shows the command at once and saves it. Anything but `accepted` reads the page (or list) again, so the
    * screen ends up as the server has it; a refusal then says why. If that read fails, the screen goes back to
@@ -180,6 +190,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     waiting(1);
     const saved = await watcher.save(command);
     waiting(-1);
+    if (saved.outcome === "accepted") void titleFor(command);
     // The server and this phone agree, so the screen is right. (The phone may not hold what the server does, such
     // as a hidden Project an Undo brings back.)
     if (saved.outcome === "accepted" && shown?.outcome === "accepted") return saved;

@@ -103,6 +103,11 @@ export function fakeRepository(
         ids,
         (store.get(circleId)?.lines ?? []).filter((line) => line.projectId === projectId && (ids === "all" || ids.includes(line.id))),
       ),
+    // As the table's condition: only while the line has no words and no title.
+    nameLink: async (circleId, projectId, lineId, title) => {
+      const line = storedIn(circleId).lines.find((each) => each.id === lineId && each.projectId === projectId);
+      if (line?.link !== undefined && line.words === "" && line.link.title === undefined) line.link.title = title;
+    },
     activityOn: async (circleId, projectId) =>
       contentRead("activityOn", "all", (store.get(circleId)?.activity ?? []).filter((action) => "projectId" in action && action.projectId === projectId)),
     write: async (accepted) => {

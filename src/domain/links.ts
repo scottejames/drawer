@@ -45,3 +45,8 @@ export function siteName(url: string): string {
 export function linkName(line: Pick<Line, "words"> & { link: Link }): string {
   return line.words || line.link.title || siteName(line.link.url);
 }
+
+/** Whether the server should fetch this line's title: a bare link (no name typed) whose title was never fetched. */
+export function needsTitle(line: Pick<Line, "words" | "link">): boolean {
+  return line.link !== undefined && line.words === "" && line.link.title === undefined;
+}

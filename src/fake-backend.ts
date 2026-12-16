@@ -9,7 +9,9 @@ import {
   workingInviteTo,
   inviteWorks,
   nameKey,
+  needsTitle,
   projectPage,
+  siteName,
   serverTime,
   visibleIdeas,
   visibleProjects,
@@ -173,6 +175,18 @@ export function fakeBackend(
           canSignIn: [...server.canSignIn, ...made.map((invite) => invite.email)],
         });
         return { outcome: "accepted" };
+      },
+      // drawer-api fetches the page; the fake can't, so it makes a title up from the site name. What a real page's
+      // title looks like, and how long it takes, is a guess: a live check owed.
+      linkTitle: async (circleId, projectId, lineId) => {
+        const server = now();
+        const line = server.home.lines.find((one) => one.id === lineId && one.projectId === projectId);
+        if (dropped() || person() === undefined || circleId !== fakeHome.id || line?.link === undefined) return undefined;
+        if (!needsTitle(line)) return (line.words === "" && line.link.title) || undefined;
+        const title = `Title of ${siteName(line.link.url)}`;
+        const named = server.home.lines.map((one) => (one === line ? { ...one, link: { url: line.link?.url ?? "", title } } : one));
+        keep({ ...server, home: { ...server.home, lines: named } });
+        return title;
       },
       // As drawer-api's joinCircle does, in one step: the fake has no races to reload after.
       joinCircle: async (by, name) => {

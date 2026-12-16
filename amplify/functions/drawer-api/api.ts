@@ -9,6 +9,7 @@ import {
   inviteWorks,
   isCurrentMember,
   newId,
+  needsTitle,
   projectPage,
   visibleIdeas,
   visibleProjects,
@@ -38,6 +39,7 @@ import {
   type ServerTime,
 } from "../../../src/domain";
 import { commandFrom } from "./command";
+import { fetchTitle } from "./link-title";
 
 /** What a transaction did: `conflict` when any of its conditions failed, so nothing was written. */
 export type Written = "written" | "conflict";
@@ -60,6 +62,8 @@ export interface Repository {
   lines(circleId: CircleId, projectId: ProjectId, ids: readonly LineId[] | "all"): Promise<Line[]>;
   /** Every action on this Project and its lines. */
   activityOn(circleId: CircleId, projectId: ProjectId): Promise<Activity[]>;
+  /** Stores a bare link's title, only while its line still has no words and its link no title: never over a name. */
+  nameLink(circleId: CircleId, projectId: ProjectId, lineId: LineId, title: string): Promise<void>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
   invite(tokenHash: InviteHash): Promise<Invite | undefined>;
@@ -103,9 +107,9 @@ const joinAttempts = 3;
  * and the caller's `identity`. Only a user-pool caller has a `sub`; anyone else is nobody.
  * Any failure reaches the caller as one plain message; the detail goes to the log.
  */
-export async function answer(request: unknown, repository: Repository, now: ServerTime, userPool: UserPool): Promise<unknown> {
+export async function answer(request: unknown, repository: Repository, now: ServerTime, userPool: UserPool, titleOf = fetchTitle): Promise<unknown> {
   try {
-    return await answerOrThrow(request, repository, now, userPool);
+    return await answerOrThrow(request, repository, now, userPool, titleOf);
   } catch (error) {
     console.error(error);
     // No `cause`: the detail stays in the log and must not travel with the error to the caller.
@@ -114,7 +118,7 @@ export async function answer(request: unknown, repository: Repository, now: Serv
   }
 }
 
-async function answerOrThrow(request: unknown, repository: Repository, now: ServerTime, userPool: UserPool): Promise<unknown> {
+async function answerOrThrow(request: unknown, repository: Repository, now: ServerTime, userPool: UserPool, titleOf: typeof fetchTitle): Promise<unknown> {
   const { fieldName, arguments: args, identity } = request as {
     fieldName?: unknown;
     arguments?: Record<string, unknown>;
@@ -133,6 +137,8 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
       return person === undefined ? [] : circles(repository, person);
     case "act":
       return act(repository, userPool, person, args?.["command"], now);
+    case "linkTitle":
+      return linkTitle(repository, person, args, titleOf);
     case "invitedTo":
       return typeof sub === "string" && typeof identity?.username === "string" ? invitedTo(repository, userPool, identity.username, person, now) : [];
     case "joinCircle":
@@ -171,6 +177,28 @@ async function project(repository: Repository, person: PersonId | undefined, sen
   const lines = await repository.lines(circleId, projectId, "all");
   const activity = await repository.activityOn(circleId, projectId);
   return projectPage(person, projectId, { ...found, ideas: [], projects: named, lines, activity });
+}
+
+/**
+ * A bare link's title (Scott, 16 Dec): fetched once, after the line's add was answered, so it never holds up a save.
+ * Only for a line the caller can see. The title, or null: none found, or a name was typed.
+ */
+async function linkTitle(repository: Repository, person: PersonId | undefined, args: Record<string, unknown> | undefined, titleOf: typeof fetchTitle): Promise<string | null> {
+  const circleId = idFrom<CircleId>(args?.["circleId"]);
+  const projectId = idFrom<ProjectId>(args?.["projectId"]);
+  const lineId = idFrom<LineId>(args?.["lineId"]);
+  const found = circleId && projectId && lineId && (await membershipOf(repository, person, circleId));
+  if (person === undefined || circleId === undefined || projectId === undefined || lineId === undefined || !found) return null;
+  const named = await repository.projects(circleId, [projectId]);
+  const lines = await repository.lines(circleId, projectId, [lineId]);
+  const page = projectPage(person, projectId, { ...found, ideas: [], projects: named, lines, activity: [] });
+  const line = page.outcome === "found" ? page.lines.find((each) => each.id === lineId) : undefined;
+  if (line?.link === undefined) return null;
+  if (!needsTitle(line)) return line.words === "" ? line.link.title || null : null;
+  // "" when none was found, so it isn't fetched again.
+  const title = (await titleOf(line.link.url)) ?? "";
+  await repository.nameLink(circleId, projectId, lineId, title);
+  return title || null;
 }
 
 /**

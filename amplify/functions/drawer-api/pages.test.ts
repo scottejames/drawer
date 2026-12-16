@@ -276,3 +276,54 @@ describe("the same reads for missing and not-yours", () => {
     expect(hidden.reads).toEqual(missing.reads);
   });
 });
+
+describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
+  const url = "https://www.eastwickfarm.example.com/camping";
+  const bare = (fields: Partial<Line> = {}) => lineOn(samsProject, 1, { words: "", link: { url }, ...fields });
+  const titleOf = vi.fn(async (_url: string): Promise<string | undefined> => "Eastwick Farm Camping");
+  const name = (repository: FakeRepository, sub: string, args: Record<string, unknown> = { ...on, lineId: lineId(1) }) =>
+    answer({ typeName: "Mutation", fieldName: "linkTitle", arguments: args, identity: { sub } }, repository, now, userPool, titleOf);
+
+  test("is fetched for a bare link and stored on its line, then never fetched again", async () => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    expect(await name(repository, "sub-jo")).toBe("Eastwick Farm Camping");
+    expect(linesOf(repository)[0]?.link).toEqual({ url, title: "Eastwick Farm Camping" });
+    titleOf.mockClear();
+    expect(await name(repository, "sub-sam")).toBe("Eastwick Farm Camping");
+    expect(titleOf).not.toHaveBeenCalled();
+  });
+
+  test("a page with no title is stored as none found, so it isn't fetched again either", async () => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    titleOf.mockResolvedValueOnce(undefined);
+    expect(await name(repository, "sub-sam")).toBeNull();
+    expect(linesOf(repository)[0]?.link).toEqual({ url, title: "" });
+  });
+
+  test("never for a link with a name someone typed or renamed, nor fetched over one given meanwhile", async () => {
+    const repository = fakeRepository(people, [page([bare({ words: "Campsite" })])]);
+    titleOf.mockClear();
+    expect(await name(repository, "sub-sam")).toBeNull();
+    expect(titleOf).not.toHaveBeenCalled();
+
+    const renamed = fakeRepository(people, [page([bare()])]);
+    titleOf.mockImplementationOnce(async () => {
+      renamed.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "Our campsite", kind: "plain" }, jo.personId, renamed.stored(home.id), now)));
+      return "Eastwick Farm Camping";
+    });
+    await name(renamed, "sub-sam");
+    expect(linesOf(renamed)[0]).toMatchObject({ words: "Our campsite" });
+    expect(linesOf(renamed)[0]?.link?.title).toBeUndefined();
+  });
+
+  test.each([
+    ["Kit, who never joined", "sub-kit", { ...on, lineId: lineId(1) }],
+    ["a line on another page", "sub-sam", { ...on, projectId: projectId(9), lineId: lineId(1) }],
+    ["a line that isn't there", "sub-sam", { ...on, lineId: lineId(9) }],
+  ])("%s: nothing is fetched", async (_what, sub, args) => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    titleOf.mockClear();
+    expect(await name(repository, sub, args)).toBeNull();
+    expect(titleOf).not.toHaveBeenCalled();
+  });
+});

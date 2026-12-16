@@ -1,5 +1,5 @@
-import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
 import { decide, decideJoin, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
 import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
@@ -635,3 +635,27 @@ function applied(snapshot: CircleSnapshot, { changes, activity }: Accepted): Cir
   return { ...snapshot, projects, lines, ideas, activity: [...snapshot.activity, activity] };
 }
 
+
+describe("a bare link's title in the table (Scott, 16 Dec)", () => {
+  const key = keys.line(home.id, projectId(5), lineId(1));
+
+  test("is set only while the line has no words and its link no title, so a name typed meanwhile stays", async () => {
+    const { client, send } = clientAnswering(() => ({}));
+    await tableRepository(client, table).nameLink(home.id, projectId(5), lineId(1), "Eastwick Farm");
+    expect((send.mock.calls[0]?.[0] as UpdateCommand | undefined)?.input).toEqual({
+      TableName: table,
+      Key: key,
+      UpdateExpression: "SET #link.#title = :title",
+      ConditionExpression: "attribute_exists(#link.#url) AND #words = :none AND attribute_not_exists(#link.#title)",
+      ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
+      ExpressionAttributeValues: { ":title": "Eastwick Farm", ":none": "" },
+    });
+  });
+
+  test("a failed condition leaves the line as it is, and isn't an error", async () => {
+    const { client } = clientAnswering(() => {
+      throw new ConditionalCheckFailedException({ message: "The conditional request failed", $metadata: {} });
+    });
+    await expect(tableRepository(client, table).nameLink(home.id, projectId(5), lineId(1), "Eastwick Farm")).resolves.toBeUndefined();
+  });
+});

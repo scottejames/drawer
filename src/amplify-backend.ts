@@ -135,6 +135,7 @@ const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID
   }
 }`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
+const linkTitleMutation = /* GraphQL */ `mutation LinkTitle($circleId: ID!, $projectId: ID!, $lineId: ID!) { linkTitle(circleId: $circleId, projectId: $projectId, lineId: $lineId) }`;
 const joinMutation = /* GraphQL */ `mutation Join($token: String, $circleId: ID, $name: String!) {
   joinCircle(token: $token, circleId: $circleId, name: $name) { outcome reason }
 }`;
@@ -215,6 +216,10 @@ function appSyncApi(): DrawerApi {
       const { outcome, reason } = data.act;
       if (outcome === "accepted" || outcome === "unchanged") return { outcome };
       return isReason(reason) ? { outcome: "refused", reason } : failed;
+    },
+    linkTitle: async (circleId, projectId, lineId) => {
+      const data = await call<{ linkTitle: string | null }>(linkTitleMutation, { circleId, projectId, lineId });
+      return data?.linkTitle ?? undefined;
     },
     joinCircle: async (invite, name): Promise<JoinAnswer> => {
       const data = await call<{ joinCircle: { outcome: string; reason: string | null } }>(joinMutation, { ...invite, name });

@@ -155,6 +155,17 @@ describe("drawer-api through AppSync", () => {
     ideaId: "01900000-0000-7000-8000-0000000000b1" as IdeaId,
   };
 
+  test("linkTitle names the line, and reads the title, or none for null or a failure", async () => {
+    const ids = ["01900000-0000-7000-8000-0000000000c1", "01900000-0000-7000-8000-0000000000d1"] as const as [never, never];
+    graphql.mockResolvedValueOnce({ data: { linkTitle: "Eastwick Farm" } });
+    expect(await api.linkTitle(circleId, ids[0], ids[1])).toBe("Eastwick Farm");
+    expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, projectId: ids[0], lineId: ids[1] });
+    graphql.mockResolvedValueOnce({ data: { linkTitle: null } });
+    expect(await api.linkTitle(circleId, ids[0], ids[1])).toBeUndefined();
+    graphql.mockRejectedValueOnce(new Error("Network error"));
+    expect(await api.linkTitle(circleId, ids[0], ids[1])).toBeUndefined();
+  });
+
   test("act sends the command as JSON text, and reads accepted and refused answers", async () => {
     graphql.mockResolvedValueOnce({ data: { act: { outcome: "accepted", reason: null } } });
     expect(await api.act(command)).toEqual({ outcome: "accepted" });

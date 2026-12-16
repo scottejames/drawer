@@ -135,7 +135,7 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 
   test("every operation is for signed-in people only, and there are no a.model() tables", () => {
-    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "projects(", "project(", "joinCircle("]) {
+    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "projects(", "project(", "joinCircle(", "linkTitle("]) {
       expect(schemaText).toMatch(new RegExp(`${operation.replace("(", "\\(")}[^\\n]*@auth\\(rules: \\[\\{allow: private\\}\\]\\)`));
     }
     expect(schemaText).not.toContain("@model");

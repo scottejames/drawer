@@ -1,7 +1,7 @@
 // The app's one seam to AWS: screens talk to these two shapes, never to Amplify (ENGINEERING §2).
 // amplify-backend.ts is the real one; fake-backend.ts stands in for tests and the end-to-end run.
 // Nothing here throws: a network or server failure comes back as `failed`, for the screen to say so plainly.
-import type { Circle, Command, Idea, JoinRefusal, PageView, ProjectId, ProjectsView, Reason } from "./domain";
+import type { Circle, Command, Idea, JoinRefusal, LineId, PageView, ProjectId, ProjectsView, Reason } from "./domain";
 
 export interface Backend {
   signIn: SignIn;
@@ -40,6 +40,8 @@ export interface DrawerApi {
   /** The Circles your verified email has a working invite to, by name only. */
   invitedTo(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   act(command: Command): Promise<ActAnswer>;
+  /** A bare link's title, fetched once by the server, or none (none found, a name typed, or a failure). */
+  linkTitle(circleId: Circle["id"], projectId: ProjectId, lineId: LineId): Promise<string | undefined>;
   /** Joins the Circle the invite is for, under this name. Accepted too if you're already in it. */
   joinCircle(invite: JoinBy, name: string): Promise<JoinAnswer>;
 }
