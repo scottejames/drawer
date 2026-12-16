@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { goesAfter, lastActionOn, linkedPart, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { goesAfter, lastActionOn, linkedPart, linkName, projectPage, whereAfter, type Inferred, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
@@ -34,6 +34,7 @@ export function ProjectPage({
   const [touched, setTouched] = useState<LineId>();
   const [editing, setEditing] = useState<LineId>();
   const [restored, setRestored] = useState(false);
+  const [takenPaste, setTakenPaste] = useState<readonly Inferred[]>();
   /** The line whose editor just closed: the focus goes back to it, not to the page (ui test 2, N3). */
   const closedEditor = useRef<LineId>(undefined);
   useEffect(() => {
@@ -56,13 +57,13 @@ export function ProjectPage({
   }, [circleId, projectId, addText, typing]);
 
   function mark(line: Line, type: "tickLine" | "untickLine" | "bringBackLine", text: string) {
-    perform(text, [{ type, id: freshId(), circleId, projectId, lineId: line.id }]);
+    void perform(text, { type, id: freshId(), circleId, projectId, lineId: line.id });
   }
 
   /** Archive leaves the page, so words typed and not added are asked about, as leaving the app does (decision 52). */
   function archive() {
     if (projects.typing() && !window.confirm("The words you've typed aren't added yet, and archiving loses them. Archive anyway?")) return;
-    void perform(`Archived ${title}.`, [{ type: "archiveProject", id: freshId(), circleId, projectId }]);
+    void perform(`Archived ${title}.`, { type: "archiveProject", id: freshId(), circleId, projectId });
     onBack();
   }
 
@@ -88,6 +89,16 @@ export function ProjectPage({
     if (kept !== undefined) setAdding((open) => open ?? { ...whereAfter(lines, undefined), text: kept });
     else if (changing) setEditing(changing.id);
   }
+  // A refused paste is shown again to add (Scott, 16 Dec), here or on coming back, once no other paste is shown.
+  const refusedPaste = projects.refusedPastes[projectId];
+  if (refusedPaste !== undefined && refusedPaste !== takenPaste && editable && adding?.pasted === undefined) {
+    setTakenPaste(refusedPaste);
+    setAdding((open) => ({ ...(open ?? { ...whereAfter(lines, undefined), text: "" }), pasted: [...refusedPaste] }));
+  }
+  const { pasteShown } = projects;
+  useEffect(() => {
+    if (takenPaste !== undefined) pasteShown(projectId, takenPaste);
+  }, [pasteShown, projectId, takenPaste]);
   const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
   // The box sits where the next line goes, so it's added next to the box, in sight (Scott, 16 Dec).
   const anchor = adding && goesAfter(lines, adding.where, adding.after);
@@ -96,10 +107,12 @@ export function ProjectPage({
       page={lines}
       adding={adding}
       onChange={setAdding}
-      onAdd={(text, commands) => {
-        perform(text, commands);
-        const last = commands.at(-1);
-        if (last && "lineId" in last) setTouched(last.lineId);
+      onAdd={(text, command, added) => {
+        void perform(text, command).then((saved) => {
+          // Kept by the tab, not this page, which Sam may have left by the time the answer comes.
+          if (command.type === "addLines" && saved.outcome === "refused") projects.pasteRefused(projectId, added);
+        });
+        setTouched(command.type === "addLines" ? command.lines.at(-1)?.lineId : command.type === "addLine" ? command.lineId : undefined);
       }}
       onClose={() => setAdding(undefined)}
       ids={{ circleId, projectId }}
@@ -119,7 +132,7 @@ export function ProjectPage({
       {archived && (
         <p className="quiet">
           Archived by {who(archived.by)}, {dayWord(archived.at, now)}. Bring it back to change it.{" "}
-          <button type="button" className="btn btn-secondary btn-compact" onClick={() => perform(`Brought back ${title}.`, [{ type: "bringBackProject", id: freshId(), circleId, projectId }])}>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={() => void perform(`Brought back ${title}.`, { type: "bringBackProject", id: freshId(), circleId, projectId })}>
             Bring back
           </button>
         </p>
@@ -159,13 +172,13 @@ export function ProjectPage({
                 ) : editing === line.id ? (
                   <LineEditor
                     line={line}
-                    lastAction={lastActionOn(line.id, page.activity)}
+                    lastAction={lastActionOn([line.id], page.activity)}
                     ids={{ circleId, projectId }}
                     who={who}
                     when={(at) => dayWord(at, now)}
                     send={projects.act}
                     perform={perform}
-                    toast={(text, ids) => undoable.offer({ text, undo: ids })}
+                    toast={(text, id) => undoable.offer({ text, undo: id })}
                     typed={typed}
                     said={byLine && notice?.lineId === line.id ? said : undefined}
                     onClose={(saved) => {

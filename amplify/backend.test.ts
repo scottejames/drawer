@@ -149,6 +149,10 @@ test("an action on a page in the API carries ids and fields, never words", () =>
   expect(pageActivity).not.toMatch(/\b(words|title|text)\b/);
 });
 
+test("a paste's action in the API names every line it added, for its Undo and Redo (Scott, 16 Dec)", () => {
+  expect(schemaText).toMatch(/type PageActivity\b[^{]*\{[^}]*\blineIds: \[ID\]\n/);
+});
+
 test("the Projects list and a page name their reader and every Member, for who added or did what", () => {
   for (const view of ["ProjectsView", "PageView"]) {
     expect(schemaText).toMatch(new RegExp(`type ${view}\\b[^{]*\\{[^}]*\\breader: ID\\n[^}]*\\bnames: \\[MemberName!\\]\\n`));

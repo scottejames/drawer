@@ -94,7 +94,7 @@ Every line has `projectId`, `createdBy`, `createdAt`, `kind`, `words` (trimmed, 
 `target` (a Project, Thing or line); `kind`; `payload` (validated per kind at the boundary: AI output is untrusted); `source` (always shown, P6); `sourceProjectId?`; `state`: `open` | `accepted` | `declined`. The rest is designed in St3.
 
 ### Activity (S1)
-`ACT#{id}`, never edited: `by`, `at` (server time), `verb` (the list lives in `src/domain/records.ts`), the ids it names, `before` and `after` (only the fields the action changed, as **ids, states and dates, never text**), `undoes?`. Text lives in the content record (`earlier` on a line, title or Fact), so someone's words can be removed in one place.
+`ACT#{id}`, never edited: `by`, `at` (server time), `verb` (the list lives in `src/domain/records.ts`), the ids it names (one line as `lineId`, or a paste's lines, in order, as `lineIds`), `before` and `after` (only the fields the action changed, as **ids, states and dates, never text**), `undoes?`. Text lives in the content record (`earlier` on a line, title or Fact), so someone's words can be removed in one place.
 
 ## 4. Privacy ("Only for")
 
@@ -179,6 +179,7 @@ The old value moves to `earlier` with reason **`wrong`** (never true) or **`chan
 - **A failed condition is reloaded and decided again.** `act` tries 5 times, waiting a random 20 to 150 ms after each lost race; `joinCircle` tries 3 times. Then it's "Something went wrong", never `changedSince`, which comes only from the rules. Reads are strongly consistent.
 - **Writes to one page take turns** (every page write is conditioned on the Project's `lastActivity`). **Each device must send a page's writes one at a time, in order**; the app's save-watcher does (decision 45).
 - **Every line command names its Project** (`projectId`), because a line is stored under it; a line named on another page is `notFound` (decision 42).
+- **A paste is one command** (`addLines`, at most 50 lines): every line, the Project and one action in one transaction, so it's saved all or nothing, and its Undo and Redo take every line back or bring every line back in one step (decision 61).
 - **The words a record keeps must fit in storage:** a change that would take its words (with `earlier`) past 300,000 bytes is refused as `tooManyChanges` (decision 43).
 - **The app decides first** with the same `decide`, shows the result, then saves; when the server's answer differs, it reads again (decision 48).
 - One JSON command mutation; the client shares the TypeScript command types from `src/domain/`.

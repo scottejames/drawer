@@ -385,6 +385,7 @@ function activityFrom(item: Item): Activity {
 function pageActivityFrom(item: Item, recorded: Pick<PageActivity, "id" | "circleId" | "by" | "at">): PageActivity {
   const optionals = {
     lineId: optional(item, "lineId", idFrom<LineId>),
+    lineIds: optional(item, "lineIds", lineIdsFrom),
     before: optional(item, "before", pageFields),
     reworded: optional(item, "reworded", isTrue),
     idea: optional(item, "idea", sortedIdea),
@@ -464,6 +465,10 @@ const linkFrom = (value: unknown): Link | undefined => {
   return { url, ...present({ title, tries: typeof tries === "number" ? tries : undefined }) };
 };
 
+const lineIdsFrom = (value: unknown): LineId[] | undefined => {
+  const read = Array.isArray(value) ? value.map((each: unknown) => idFrom<LineId>(each)) : [];
+  return Array.isArray(value) && read.every((id) => id !== undefined) ? read : undefined;
+};
 const isTrue = (value: unknown) => (value === true ? (true as const) : undefined);
 const mark = (value: unknown): Mark | undefined => {
   const stored = value as Item | null | undefined;

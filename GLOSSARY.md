@@ -167,6 +167,10 @@ _Avoid_: They replied, Not any more
 A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). A new line added "Under" a heading goes at the end of that section.
 _Avoid_: section title, header
 
+**paste**:
+Several lines pasted into the add box at once. They're shown with their labels first, then **Add N lines** adds them as one action: all saved or none, with one Undo for the lot. Up to 50 lines at a time. In code: `addLines`, `PastedLine`, `pasteLimit`, the verb `lines.added`.
+_Avoid_: import, bulk add
+
 **blank line**:
 A small gap on a page (about a third of a line), added by pressing Enter on an empty add box. It's stored, so the line typed after it starts Plain again.
 _Avoid_: spacer, divider

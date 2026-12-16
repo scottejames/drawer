@@ -4,11 +4,11 @@ import { urlWorks } from "./links";
 import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
 import type { ActivityId, CircleId, IdeaId, LineId, ProjectId } from "./ids";
 import { positionFrom, type Position } from "./position";
-import { fieldNames, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type LineKind, type Mark, type PageActivity, type Project, type ProjectFields } from "./records";
+import { fieldNames, linesOf, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type LineKind, type Mark, type PageActivity, type Project, type ProjectFields } from "./records";
 import { ideaSeenBy, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
 import { checkIdeaWords, utf8Bytes } from "./words";
 
-export type PageCommand = RenameProject | AddLine | ChangeLine | MarkLine | MakeProject | ArchiveProject;
+export type PageCommand = RenameProject | AddLine | AddLines | ChangeLine | MarkLine | MakeProject | ArchiveProject;
 
 interface Sent {
   id: ActivityId;
@@ -30,6 +30,25 @@ export interface AddLine extends Sent, Shown {
   /** The first web address typed, taken out of the words, which are its name (Scott, 16 Dec). */
   url?: string;
 }
+
+/** One line of a paste, read as typing it would be (`inferPasted`), with its own id and place. */
+export type PastedLine = Pick<AddLine, "lineId" | "words" | "kind" | "listItem" | "position" | "url">;
+
+/**
+ * A paste of several lines, saved all or nothing in one write and taken back in one step (Scott, 16 Dec), so no
+ * device ever shows half of it.
+ */
+export interface AddLines extends Sent {
+  type: "addLines";
+  projectId: ProjectId;
+  lines: readonly PastedLine[];
+}
+
+/**
+ * The most lines one paste may add. A paste is one DynamoDB transaction, which holds at most 100 items: its lines,
+ * the Project, the action and the Member check. 50 leaves room for the checks later slices add (Only for).
+ */
+export const pasteLimit = 50;
 
 /**
  * The editor's Save. `lastChange` is the newest `earlier` entry's activity when the editor opened (absent if
@@ -83,6 +102,8 @@ export function decidePage(command: PageCommand, recorded: Recorded, snapshot: C
       return renameProject(command, recorded, snapshot);
     case "addLine":
       return addLine(command, recorded, snapshot);
+    case "addLines":
+      return addLines(command, recorded, snapshot);
     case "archiveProject":
     case "bringBackProject":
       return archiveProject(command, recorded, snapshot);
@@ -103,11 +124,19 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
  * box: Scott, 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or
  * field; a bare link has no words either, and shows its page's title or site name.
  */
-function newLineWorks(command: AddLine): boolean {
+function newLineWorks(command: PastedLine): boolean {
   const blank = command.words === "" && (command.url !== undefined || (command.kind === "plain" && command.listItem === undefined));
   const link = command.url === undefined || urlWorks(command.url);
-  return (blank || shapeWorks(command)) && link && positionFrom(command.position) !== undefined;
+  const fits = utf8Bytes(command.words) + utf8Bytes(command.url ?? "") <= lineBytes;
+  return (blank || shapeWorks(command)) && link && fits && positionFrom(command.position) !== undefined;
 }
+
+/**
+ * The most bytes a new line's words and address may take. 1,000 characters as a person counts them can be far more
+ * bytes (a letter can carry any number of accents), and a paste is one transaction, which DynamoDB caps at 4 MB:
+ * 50 lines of 16,000 bytes stay well inside it, and inside its 400 KB an item. Ordinary words never come near it.
+ */
+export const lineBytes = 16_000;
 
 /** The Idea being made into a Project: the actor's own, still unsorted. */
 interface Sorting {
@@ -144,25 +173,49 @@ function renameProject(command: RenameProject, recorded: Recorded, snapshot: Cir
   return accepted([touched(project, {}, {}, rewording(project, command.title, project.title, recorded.id))], { ...recorded, verb: "project.renamed", projectId: project.id, before: {}, after: {}, reworded: true });
 }
 
-function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
-  const project = projectSeenBy(recorded.by, command.projectId, snapshot);
-  if (project === undefined || snapshot.lines.some((line) => line.id === command.lineId)) return refused("notFound");
-  if (project.archived !== undefined) return refused("changedSince");
-  if (!newLineWorks(command)) return refused("invalid");
-  const after = command.listItem ? { kind: command.kind, listItem: true as const } : { kind: command.kind };
-  const line: Line = {
-    id: command.lineId,
+/** The page lines are added to, if none of their ids is taken and it isn't archived. */
+function addingTo(projectId: ProjectId, lineIds: readonly LineId[], recorded: Recorded, snapshot: CircleSnapshot): Project | "notFound" | "changedSince" {
+  const project = projectSeenBy(recorded.by, projectId, snapshot);
+  if (project === undefined || snapshot.lines.some((line) => lineIds.includes(line.id))) return "notFound";
+  return project.archived === undefined ? project : "changedSince";
+}
+
+function newLine(added: PastedLine, project: Project, recorded: Recorded): Line {
+  return {
+    id: added.lineId,
     projectId: project.id,
     circleId: recorded.circleId,
     createdBy: recorded.by,
     createdAt: recorded.at,
-    ...after,
-    words: command.words,
-    ...(command.url !== undefined && { link: { url: command.url } }),
-    position: command.position,
+    ...kindOf(added),
+    words: added.words,
+    ...(added.url !== undefined && { link: { url: added.url } }),
+    position: added.position,
     earlier: [],
   };
-  return accepted([{ kind: "createLine", line }, touched(project)], { ...recorded, verb: "line.added", projectId: project.id, lineId: line.id, after });
+}
+
+const kindOf = ({ kind, listItem }: PastedLine): Pick<Line, "kind" | "listItem"> => (listItem ? { kind, listItem } : { kind });
+
+function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const project = addingTo(command.projectId, [command.lineId], recorded, snapshot);
+  if (typeof project === "string") return refused(project);
+  if (!newLineWorks(command)) return refused("invalid");
+  return accepted([{ kind: "createLine", line: newLine(command, project, recorded) }, touched(project)], { ...recorded, verb: "line.added", projectId: project.id, lineId: command.lineId, after: kindOf(command) });
+}
+
+/**
+ * Every line, or none: one action names them all, in order. It keeps no kinds, as each line has its own and the
+ * Undo needs none: a line whose kind changed has changed words too (decision 29), so it's no longer as created.
+ */
+function addLines(command: AddLines, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const lineIds = command.lines.map((line) => line.lineId);
+  const project = addingTo(command.projectId, lineIds, recorded, snapshot);
+  if (typeof project === "string") return refused(project);
+  const fits = lineIds.length > 0 && lineIds.length <= pasteLimit && new Set(lineIds).size === lineIds.length;
+  if (!fits || !command.lines.every(newLineWorks)) return refused("invalid");
+  const created: Change[] = command.lines.map((line) => ({ kind: "createLine", line: newLine(line, project, recorded) }));
+  return accepted([...created, touched(project)], { ...recorded, verb: "lines.added", projectId: project.id, lineIds, after: {} });
 }
 
 function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
@@ -228,43 +281,48 @@ function archiveProject(command: ArchiveProject, recorded: Recorded, snapshot: C
  * `after`, and if it replaced words, the newest `earlier` entry is still its own. Taking back a create hides
  * the record (D4), and only while it's exactly as created: a Project with no lines, or a line not ticked,
  * changed or dropped since. Anyone who can see every record it names may take it back (decision 3).
+ * A paste's action names several lines: all of them are taken back, or none (Scott, 16 Dec).
  */
 export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   // Hidden records are found too: a take-back of a take-back brings them back.
   const project = projectOpenTo(recorded.by, earlier.projectId, snapshot);
-  const line = earlier.lineId && snapshot.lines.find((candidate) => candidate.id === earlier.lineId);
+  const named = linesOf(earlier);
+  const lines = named.flatMap((id) => snapshot.lines.filter((candidate) => candidate.id === id));
   const idea = earlier.idea && ideaSeenBy(recorded.by, earlier.idea.id, snapshot);
   // A line's action needs its page there; the Project's own can bring it back.
-  const pageGone = earlier.lineId !== undefined && (line === undefined || project?.removedAt !== undefined);
+  const pageGone = named.length > 0 && (lines.length < named.length || project?.removedAt !== undefined);
   if (project === undefined || pageGone || (earlier.idea !== undefined && idea === undefined)) return refused("notFound");
   // An archived page is read-only: only what archived it can be taken back.
   if (project.archived !== undefined && !("archived" in earlier.after)) return refused("changedSince");
 
-  const record: Project | Line = line || project;
+  const records: (Project | Line)[] = lines.length > 0 ? lines : [project];
   const stillThere =
-    (earlier.before === undefined ? asCreated(record, earlier.after, snapshot) : sameFields(record, earlier.before, earlier.after)) &&
-    (!earlier.reworded || record.earlier.at(-1)?.activityId === earlier.id) &&
+    records.every((record) => (earlier.before === undefined ? asCreated(record, earlier.after, snapshot) : sameFields(record, earlier.before, earlier.after))) &&
+    (!earlier.reworded || records[0]?.earlier.at(-1)?.activityId === earlier.id) &&
     (idea === undefined || earlier.idea === undefined || sameFields(idea, earlier.idea.before, earlier.idea.after));
   if (!stillThere) return refused("changedSince");
 
   const before: LineFields = earlier.before === undefined ? {} : earlier.after;
   const after: LineFields = earlier.before ?? { removedAt: recorded.at };
   // As for the commands: a dropped line's words and tick don't change, and only a Tick can be done.
-  const marksDropped = line?.dropped !== undefined && (earlier.reworded || "done" in before || "done" in after);
-  if (line && (marksDropped || leavesDoneOnNonTick(line, before, after))) return refused("changedSince");
+  const marksDropped = (line: Line) => line.dropped !== undefined && (earlier.reworded || "done" in before || "done" in after);
+  if (lines.some((line) => marksDropped(line) || leavesDoneOnNonTick(line, before, after))) return refused("changedSince");
+  // Only an action on one record replaces words.
+  const [record = project] = records;
   const restored = earlier.reworded ? record.earlier.at(-1) : undefined;
   if (restored && !fitsInStorage(record, restored.words)) return refused("tooManyChanges");
   const reworded = restored && rewording(record, restored.words, "words" in record ? record.words : record.title, recorded.id);
   const sorted = earlier.idea && { id: earlier.idea.id, before: earlier.idea.after, after: earlier.idea.before };
-  const changes: Change[] = line
-    ? [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, ...(reworded && { reworded }) }, touched(project)]
-    : [touched(project, before, after, reworded)];
+  const changes: Change[] =
+    lines.length > 0
+      ? [...lines.map((line): Change => ({ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, ...(reworded && { reworded }) })), touched(project)]
+      : [touched(project, before, after, reworded)];
   if (sorted) changes.push({ kind: "updateIdea", ideaId: sorted.id, before: sorted.before, after: sorted.after });
   return accepted(changes, {
     ...recorded,
     verb: "takenBack",
     projectId: project.id,
-    ...(line && { lineId: line.id }),
+    ...(earlier.lineIds ? { lineIds: earlier.lineIds } : earlier.lineId && { lineId: earlier.lineId }),
     before,
     after,
     ...(reworded && { reworded: true }),
@@ -333,6 +391,7 @@ const verbOf = {
   makeProject: "project.created",
   renameProject: "project.renamed",
   addLine: "line.added",
+  addLines: "lines.added",
   archiveProject: "project.archived",
   bringBackProject: "project.broughtBack",
   changeLine: "line.changed",
@@ -345,7 +404,7 @@ const verbOf = {
 /** Whether `done` is this page command already done: the same verb, on the same record, sorting the same Idea. */
 export function isPageRetry(command: PageCommand, done: Activity): boolean {
   if (!("projectId" in done) || done.verb !== verbOf[command.type]) return false;
-  const target = "lineId" in command ? command.lineId : command.projectId;
+  const lines = "lines" in command ? command.lines.map((line) => line.lineId) : "lineId" in command ? [command.lineId] : [];
   const idea = "ideaId" in command ? command.ideaId : undefined;
-  return (done.lineId ?? done.projectId) === target && done.idea?.id === idea;
+  return done.projectId === command.projectId && linesOf(done).join() === lines.join() && done.idea?.id === idea;
 }

@@ -29,10 +29,16 @@ async function makeProject(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
 
-/** A paste into the add box, as the phone's clipboard sends it, then Add on the lines it shows. */
+/**
+ * A paste into the add box, as the phone's clipboard sends it, then Add on the lines it shows. A long page is pasted
+ * in parts of 30, one after another, as a paste holds only so many.
+ */
 async function paste(page: Page, text: string) {
-  await pasteOnly(page, text);
-  await page.getByRole("button", { name: /^Add \d+ lines$/ }).click();
+  const lines = text.split("\n");
+  for (let start = 0; start < lines.length; start += 30) {
+    await pasteOnly(page, lines.slice(start, start + 30).join("\n"));
+    await page.getByRole("button", { name: /^Add \d+ lines$/ }).click();
+  }
 }
 
 async function pasteOnly(page: Page, text: string) {

@@ -20,6 +20,14 @@ The GraphQL schema gains a `checkInvite` query (already deployed on the sandbox 
 - **A link you've already used** just takes you into the app.
 - Decision 54 in [`src/domain/README.md`](src/domain/README.md).
 
+## Slice 2b: a paste is saved as one (16 Dec 2026)
+Scott's ask of 16 Dec. Tested with the in-memory fakes; nothing has touched AWS. **The GraphQL schema changed (`lineIds` on a page's action): the sandbox needs a redeploy.**
+- **Add N lines sends one command** (`addLines`) holding every pasted line, read exactly as before. The server writes them all in one transaction with one action (`lines.added`), so a paste is saved whole or not at all, and nobody's page ever shows half of one.
+- **One Undo for the lot:** the toast's Undo takes the whole paste back in one step, Redo puts it all back. If someone has ticked, changed or dropped one of its lines since, the Undo says so and nothing is taken back.
+- **When it doesn't save:** every line says "Not saved yet" until its one answer comes; with no signal, one "Not saved yet. Check your connection." and Try again sends it all. If the server refuses it, its lines leave the page, one message says why, and the pasted lines are shown again to add.
+- **Up to 50 lines a paste.** More, and the preview says "That's 63 lines: a paste can add up to 50 at a time.", with Add off; the server refuses more before reading anything. A new line may take at most 16,000 bytes, so an outsized paste is refused plainly rather than failing every Try again.
+- A refused paste comes back in the preview even if Sam had left the page, and never replaces a paste he's looking at. One line says "Add 1 line".
+
 ## Docs: one current model, and an index (16 Dec 2026)
 - **`docs/MODEL.md`** is the current data model, privacy and history rules, merged from ADRs 0003, 0004 and 0006 without the superseded parts (about 4,900 words in place of about 14,000). Those three ADRs are now history.
 - **`docs/INDEX.md`** says which doc to read for which change. The builder and reviewer read its core (glossary, ENGINEERING, MODEL, the slice proposal), then only the rows their change touches, instead of every ADR.
