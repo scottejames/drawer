@@ -37,11 +37,11 @@ _Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 ## Work
 
 **Idea**:
-A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project copies its words there as the title, so that is when the author chooses who sees them. Tapping one offers **Make it a project** and **Archive** (Scott, 16 Dec; Later comes with slice 3). In code: `Idea`.
+A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project copies its words there as the title, so that is when the author chooses who sees them. Tapping one offers **Make it a project** and **Archive** (Scott, 16 Dec; Later comes with slice 4). Its words can be edited, with Undo (slice 3b). In code: `Idea`.
 _Avoid_: Note (the plain word used briefly after UX review 1), Task, todo
 
 **Ideas**:
-The tab and list where Ideas land when captured: a private inbox that you empty, by making each into a Project or archiving it (and from slice 3, putting it off with Later). Each Member sees only their own.
+The tab and list where Ideas land when captured: a private inbox that you empty, by making each into a Project or archiving it (and from slice 4, putting it off with Later). Each Member sees only their own.
 _Avoid_: To sort (UX review 1's word), Inbox (the original word)
 
 **Later**:
@@ -59,38 +59,46 @@ Putting an Idea or a whole Project away, with Undo (Scott, 16 Dec: one word for 
 _Avoid_: Delete (for Ideas and Projects: nothing is lost; Scott, 16 Dec), Close, Finish, Put back (as an Idea: dropped for good)
 
 **Bring back**:
-Undoing an Archive or a Drop from where the thing now sits: the Archived row, an archived Project's page, a dropped line. The toast says "Brought back …".
+Undoing an Archive, a Drop or anything else struck through, from where the thing now sits: the Archived row, an archived Project's page, a dropped line, a Waiting on that's over ("No longer waiting on Dan"). The toast says "Brought back …".
 _Avoid_: Restore, Undelete, Undo (in the Archived row)
 
 **Step**:
-The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's optional and never chosen automatically.
+The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's light and optional (Scott, 16 Dec, slice 3b):
+- pinned from the line's menu, **Make this the next step**; nothing shows until someone pins one, and nothing is ever pinned automatically;
+- shown as a card with the line's words, **Done** (just ticks, no questions), **Couldn't do it** and, if it's yours, **Remind me tomorrow**; no section is shown on the card;
+- the line stays where it is on the page (P20);
+- if the pinned line is dropped while someone has the card open, their card says "That step was dropped", with nothing to tap, and there's no card next time.
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
 
 **For you**:
-A marker on a Project in the Projects list when something there is yours to do. It counts every open Tick that is "You to do" and not set aside with back tomorrow ("2 for you"); Date lines never count. It replaces the old "Your jobs" section.
-_Avoid_: Your jobs (UX review 1's section)
+A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you** and not set aside with **Remind me tomorrow**; Date lines never count. It replaces the old "Your jobs" section.
+_Avoid_: Your jobs (UX review 1's section), 2 jobs for you
 
 **Taking a step**:
-*Retired (ADR 0006).* Claiming a Tick is now done by making it yours in the words ("@Sam" or "Sam to …"; see **Jo to do**).
+*Retired (ADR 0006).* Claiming a Tick is now done by making it yours in the words ("@Sam" or "Sam to …"; see **For Jo**).
 _Avoid_: Taking a job, "Take it" (older words), assigning yourself, grabbing
 
 **Giving a step**:
-*Retired (ADR 0006).* Giving a Tick to someone is writing their name in it (see **Jo to do**). If they can't see the page, the label says so and the line isn't theirs; nobody is added to the page without a separate tap.
+*Retired (ADR 0006).* Giving a Tick to someone is writing their name in it (see **For Jo**). If they can't see the page, the label says so and the line isn't theirs; nobody is added to the page without a separate tap.
 _Avoid_: Giving a job (UX review 1's words), delegating, assigning (in product language)
 
 **Reopening a step**:
 Unticking a done Tick, at any time. The button says **Undo**, the same word as the toast straight after Done.
 _Avoid_: Reopening a job, "Not done after all" (older words)
 
-**Not yet**:
-Tried the next step, but it isn't done. Like Done, it opens "What happened?"; whatever is written goes into the Project's Notes, and the Drawer may offer tick-to-accept suggestions from it (a Date, a new line). For no answer there's **back tomorrow**, which sets the Tick aside for that Member until tomorrow, with no count and nobody told.
-_Avoid_: Failed, missed, Not today (the old put-off-until-tomorrow, now back tomorrow)
+**Couldn't do it**:
+Tried the next step, but it isn't done (slice 3b, on the next step card). It offers an optional one-line "What happened?"; whatever is written goes into the Project's Notes. Done, beside it, just ticks and asks nothing (Scott, 16 Dec).
+_Avoid_: Not yet (retired 16 Dec: unclear whether "not done" or "not ready"), Failed, missed
+
+**Remind me tomorrow**:
+Putting one of your own Ticks (For you) out of your count until tomorrow, in the Circle's time zone. Offered only on your own Ticks, in the line's menu and on the next step card. Nobody else sees it, and it changes nothing on the page. In code: an `ASIDE#` record.
+_Avoid_: Back tomorrow (retired 16 Dec), Not today, snooze
 
 **Briefing** *(internal)*:
 *Retired (ADR 0004).* What you need to do a Tick is now written on the page around it.
 
 **Notes**:
-What's been said and done on a Project, newest first: words and photos, including whatever is written under "What happened?". One entry is a **note**. The AI builds Suggestions from them. In code one entry is a `Note` (keys `NOTE#`); the captured sentence is an `Idea`, never a `Note`.
+What's been said and done on a Project, newest first, including whatever is written under "What happened?" (slice 3b). **Add a note** is a small link under the Notes heading. A note can't be edited: remove it and add it again. Notes about actions are grey, and in slice 3 only **Done** and **Couldn't do it** on the next step card write one (P21). No replies; photos come later (St4). One entry is a **note**. The AI builds Suggestions from them. In code one entry is a `Note` (keys `NOTE#`); the captured sentence is an `Idea`, never a `Note`.
 _Avoid_: Updates (UX review 1's word), Log (the original word), comments, history
 
 **Context chip** *(internal name)*:
@@ -98,20 +106,24 @@ A filter showing only the Ticks that fit the moment you're in, such as "📞 Cal
 _Avoid_: What fits now (the old section)
 
 **Date**:
-A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, shown with its weekday and year ("Fri 18 Dec 2026"). A Project's only dates come from its Dates and Ticks with a date. Everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is moved or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
+A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with a date and no marker ("Dentist 12 Jan"), labelled and shown with its weekday ("Date · Tue 12 Jan"; the year only for a date more than six months away). Tapping the label makes it a Tick with that date. A date with no year is the nearest one; a past date stays as words. A time ("3pm") stays in the words. "Today" is the Circle's own (Europe/London for Home). A Project's only dates come from its Dates and Ticks with a date. *Later:* everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is changed or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
 _Avoid_: Event (the old word), due date, reminder
 
 **Busy block**:
 A Date in one Circle shown in a person's other Circles only as "busy", with no details ("Sam busy Fri–Sun").
 _Avoid_: Shared event, calendar sync
 
+**Change date**:
+Changing a Date's or a dated Tick's date, from a tap on the line. The date text in the words changes too, in the same style. The line shows "was 12 Jan" until the end of the next day, from the activity record, never by reading the old words. It writes no note (P21: the line shows it).
+_Avoid_: Move date (retired 16 Dec), reschedule
+
 **Delete**:
 Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Removing something for good is in [`docs/LATER.md`](docs/LATER.md).
 _Avoid_: Dismiss (the old word)
 
 **Taking back** *(internal)*:
-Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo**, or **Bring back** for a dropped line. Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
-_Avoid_: revert, rollback
+Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo** for a live mark (a tick, I chased them, Fine by me, a changed date) and **Bring back** for something struck through (a dropped line, "No longer waiting on Dan"). Straight after an action the toast offers Undo. Later, Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu, and anyone may still take back anything (Scott, 16 Dec). Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
+_Avoid_: Take back (retired 16 Dec; it was Fine by me's and I chased them's undo), Cancel the ask, revert, rollback
 
 **Activity** *(internal)*:
 The stored record of one action: who, when, and what it changed, as ids, states and dates, never words. It's never edited. Undo, "new", notes about actions and who did what all come from it. In code: `ACT#{id}`, where the id is the command's id.
@@ -124,11 +136,11 @@ One row on a Project's page. Each line has one **kind**, its words, and fields s
 _Avoid_: item, row (in product language), block
 
 **kind**:
-What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label, for that line only. The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
+What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, a date ending "?" a request to agree, "waiting on Dan" a Waiting on, a date a Date, "@Jo" a Tick For Jo, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The order and every label are one table in ADR 0005 (slice 3). Tapping the label is the escape, for that line only: usually **Plain** or **Tick**; on a Date it makes a Tick with that date, and on a request to agree a plain Date. The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
 _Avoid_: type, format
 
 **Plain**:
-A line that is just words. The default, and what every line of a multi-line paste becomes (except pasted list items).
+A line that is just words. The default when nothing else applies. A paste is read exactly as typing would.
 _Avoid_: text line, note (a note is in Notes)
 
 **List item**:
@@ -136,12 +148,20 @@ A Plain line shown with a bullet. Typed by starting the line with "- ", which al
 _Avoid_: bullet (in product language), point
 
 **Tick**:
-A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—"; a line typed straight after a Tick, with no marker, is a Tick too (Scott, 16 Dec). Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.
+A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—"; a line typed straight after a Tick, with no marker, is a Tick too (Scott, 16 Dec). Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("-- Book a van for Sat 9 Jan", label "Tick · Sat 9 Jan") has a small date beside it, and **Change date** changes it. A past date in a "-- " line stays as words: "Tick (12 Dec is past, kept as words)".
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
-A line for something someone else has to do, shown "Waiting on: Dan", with since when and when last chased. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line; the name is stored as a field. When it's over (**They replied**, then **Not any more**), it stays as a trace: "No longer waiting on Dan".
-_Avoid_: blocked, pending, waiting for (on screen)
+A line for something someone else has to do, shown as one quiet row: "Waiting on Dan · since Tue", with when last chased once someone has. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line ("the plumber" counts as a name); the name is stored as a field, and any date stays in the words. A tap on the row offers **I chased them** and **Still waiting?**. When it's over it stays as a struck-through trace, "No longer waiting on Dan", with **Bring back**. Two lines waiting on the same person both show.
+_Avoid_: Chase, They replied, Not any more (all retired 16 Dec), blocked, pending, waiting for (on screen)
+
+**I chased them**:
+On a Waiting on row, after a tap: records that you chased them today. The row shows when last chased, and inline Undo for you. It writes no note (P21).
+_Avoid_: Chase (reads as an order to the app)
+
+**Still waiting?**:
+The question on a Waiting on row, after a tap, with one button, **No**. No ends it, leaving "No longer waiting on Dan".
+_Avoid_: They replied, Not any more
 
 **Heading**:
 A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). A new line added "Under" a heading goes at the end of that section.
@@ -156,12 +176,12 @@ A web address on a line, shown as a name you can tap. The name is the line's oth
 _Avoid_: URL (on screen), bookmark
 
 **Date to agree**:
-A Date line someone else has to agree to. Set with a tap on a saved, future Date line (**Ask someone to agree**, then the person), never typed. That person sees **Fine by me**, which they can **Take back**; others see "Jo hasn't said yet". Moving the date to another future day asks again; moving it into the past clears the ask. Taking Jo off the page clears it too, with a note.
-_Avoid_: proposal, invite, RSVP
+A Date line one other Member has to agree to (slice 3b). **Typed:** a line with a future date that ends in "?" ("Jo, is 12 Jan OK for the dentist?"). The label shows it before saving ("Ask Jo to agree · Tue 12 Jan"), and one tap makes it a plain Date instead. The person is the name in the line ("@Jo", or "Jo, …" at the start); with none, you pick who before Add ("Ask someone to agree · pick who"). One person per ask. That person sees **Fine by me**, with **Undo**; others see "Jo hasn't said yet". Changing the date to another future day asks again; changing it into the past clears the ask. Taking Jo off the page clears it too, with a note. In 3a such a line saves as a plain Date: "Asking to agree comes later" (Scott, 16 Dec).
+_Avoid_: Take back, proposal, invite, RSVP
 
-**Jo to do**:
-How a line shows that it's someone's to do; "You to do" when it's yours. Typed as "@Jo" anywhere or "Jo to …" at the start, for a Member who can see the page; both stay in the words as typed. Changed by editing the words. Taking Jo off the page clears it, with a note.
-_Avoid_: for Jo (the round-7 words), assigned to Jo
+**For Jo**:
+How a line shows that it's someone's to do; **For you** when it's yours (Scott, 16 Dec). Typed as "@Jo" anywhere or "Jo to …" at the start, for a Member who can see the page (whole names only: "@Jo" isn't Joe); both stay in the words as typed, and the line is a Tick ("Tick · For Jo"). Changed by editing the words. Taking Jo off the page clears it, with a note. In code: `todo`.
+_Avoid_: Jo to do, You to do (the slice 3 draft), Jo's job, jobs, assigned to Jo
 
 **Position** *(internal)*:
 Where a line sits on its page: a short string that sorts between its neighbours', so adding a line changes only that line. Two lines with the same position are ordered by which was made first.

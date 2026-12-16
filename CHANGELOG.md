@@ -2,6 +2,13 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Docs: slice 3 decided (16 Dec 2026)
+Scott's slice 3 decisions, after the paper review ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md)). Nothing is built yet; 3a starts after this.
+- **ADR 0005:** every cue in one table, in the order checked, with its label and what a tap on the label does. "-- " is a Tick whatever it says; a date makes a Date; "waiting on Dan" a Waiting on; "@Jo" a Tick For Jo; a date ending "?" a request to agree (3b). The old rejection of "?" is reversed.
+- **MODEL:** the Circle's time zone (Europe/London for Home), `Idea.earlier`, Waiting on's fields, no `was?` on a Date, Remind me tomorrow, "For you"; §10 trimmed to what's still open.
+- **GLOSSARY:** Undo and Bring back (Take back retired), For Jo / For you (Jo to do retired), Couldn't do it (Not yet retired), Remind me tomorrow (Back tomorrow retired), I chased them, Still waiting?, Change date (Move date retired), Date to agree typed with "?", and the next step's light rules.
+- **The order of work:** measure the Projects list, the domain line rules, two builders in parallel, a live check and Scott's try (3a); then asking to agree, the next step, Notes and the small ones (3b).
+
 ## Docs: one current model, and an index (16 Dec 2026)
 - **`docs/MODEL.md`** is the current data model, privacy and history rules, merged from ADRs 0003, 0004 and 0006 without the superseded parts (about 4,900 words in place of about 14,000). Those three ADRs are now history.
 - **`docs/INDEX.md`** says which doc to read for which change. The builder and reviewer read its core (glossary, ENGINEERING, MODEL, the slice proposal), then only the rows their change touches, instead of every ADR.
