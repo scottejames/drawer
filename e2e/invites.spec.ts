@@ -48,6 +48,7 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
   await page.goto(link);
   await expect(page.getByText("Sign in with the email your invite is for.")).toBeVisible();
   await signIn(page, "jo@example.com");
+  await expect(page.getByRole("heading", { name: "Join Home?" })).toBeVisible();
   await page.getByLabel("Your name").fill("sam");
   await page.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("alert")).toHaveText("That name's taken, pick another.");
@@ -95,13 +96,20 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
   const samsIdea = await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.stored().ideas);
   expect(samsIdea.map(({ text, state }) => ({ text, state }))).toEqual([{ text: "Jo's present: the blue scarf", state: "unsorted" }]);
 
-  // Kit, opening Jo's link, gets the one message every invite failure gives (that it's used up is tested in invites.test.ts).
+  // Jo opens the link again, already in: she just lands in the app.
+  await page.goto("/");
+  await page.goto(link);
+  await signIn(page, "jo@example.com");
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+
+  // Kit, opening Jo's link, gets the one message every invite failure gives, before any name (that it's used up is tested in invites.test.ts).
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.goto(link);
   await signIn(page, "kit@example.com");
-  await page.getByLabel("Your name").fill("Kit");
-  await page.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("alert")).toHaveText("This invite doesn't work. Ask for a new one.");
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("Home");
   expect(pageErrors).toEqual([]);
 });
 

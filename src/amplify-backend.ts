@@ -4,7 +4,7 @@
 import { Amplify } from "aws-amplify";
 import { generateClient, type GraphQLResult } from "aws-amplify/api";
 import { confirmSignIn, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
-import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, JoinAnswer, SignIn } from "./backend";
+import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, JoinAnswer, JoinCheck, SignIn } from "./backend";
 import { idFrom, type ActivityId, type Circle, type JoinRefusal, type PageView, type ProjectsView, type Reason } from "./domain";
 
 /** The Backend for the contents of amplify_outputs.json. */
@@ -134,6 +134,7 @@ const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID
     reader names { personId name }
   }
 }`;
+const checkInviteQuery = /* GraphQL */ `query CheckInvite($token: String!) { checkInvite(token: $token) { outcome circle { id name } } }`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
 const linkTitleMutation = /* GraphQL */ `mutation LinkTitle($circleId: ID!, $projectId: ID!, $lineId: ID!) { linkTitle(circleId: $circleId, projectId: $projectId, lineId: $lineId) }`;
 const joinMutation = /* GraphQL */ `mutation Join($token: String, $circleId: ID, $name: String!) {
@@ -208,6 +209,13 @@ function appSyncApi(): DrawerApi {
     project: async (circleId, projectId) => {
       const data = await call<{ project: unknown }>(projectQuery, { circleId, projectId });
       return data ? asSent<PageView>(data.project, circleId) : failed;
+    },
+    checkInvite: async (token): Promise<JoinCheck> => {
+      const data = await call<{ checkInvite: { outcome: string; circle: Circle | null } }>(checkInviteQuery, { token });
+      if (data === undefined) return failed;
+      const { outcome, circle } = data.checkInvite;
+      if (outcome === "doesntWork") return { outcome };
+      return (outcome === "works" || outcome === "alreadyMember") && circle ? { outcome, circle } : failed;
     },
     act: async (command): Promise<ActAnswer> => {
       // AWSJSON arguments travel as a string; drawer-api reads it with commandFrom.

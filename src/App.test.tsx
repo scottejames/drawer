@@ -320,6 +320,7 @@ describe("inviting and joining", () => {
     await opensLink(link);
     expect(await screen.findByText("Sign in with the email your invite is for.")).toBeDefined();
     await signInAs("jo@example.com");
+    expect(await screen.findByRole("heading", { name: "Join Home?" })).toBeDefined();
     // Sam with a zero-width space is still Sam.
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "SAM\u200b" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
@@ -342,10 +343,9 @@ describe("inviting and joining", () => {
     await opensLink(link);
     await signInAs("kit@example.com");
 
-    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Kit" } });
-    fireEvent.click(screen.getByRole("button", { name: "Join" }));
-
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This invite doesn't work. Ask for a new one.");
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+    expect(document.body.textContent).not.toContain("Home");
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(await screen.findByText("Ask someone for an invite.")).toBeDefined();
     expect(location.hash).toBe("");
@@ -368,19 +368,57 @@ describe("inviting and joining", () => {
     await vi.waitFor(() => expect(backend.stored().ideas.map((idea) => idea.text)).toEqual(["repeat prescription"]));
   });
 
-  test("a link opened while already signed in goes straight to choosing a name", async () => {
+  test("a link that doesn't work, opened while signed in, says so straight away, before any name", async () => {
     history.replaceState(null, "", "/#invite=not-a-real-token");
     render(<App backend={fakeBackend({ signedInAs: "kit@example.com" })} />);
 
-    expect(await screen.findByLabelText("Your name")).toBeDefined();
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This invite doesn't work. Ask for a new one.");
     expect(screen.getByRole("heading", { name: "Join" })).toBeDefined();
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+  });
+
+  test("a link checked with no signal says so, and Try again checks it again", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    const link = await samInvites("kit@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await opensLink(link);
+    vi.spyOn(backend.api, "checkInvite").mockResolvedValueOnce({ outcome: "failed" });
+    await signInAs("kit@example.com");
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Something went wrong. Check your connection and try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { name: "Join Home?" })).toBeDefined();
+  });
+
+  test("Jo opens a link she has already used: she just lands in the app, with no Join form", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    const link = await samInvites("jo@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await opensLink(link);
+    await signInAs("jo@example.com");
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    await screen.findByText(/Projects start as Ideas/);
+
+    await opensLink(link);
+
+    await vi.waitFor(() => expect(location.hash).toBe(""));
+    expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+    expect(backend.stored().members.map((m) => m.name)).toEqual(["Sam", "Jo"]);
   });
 
   test("a blank name sends nothing; a long one gets a plain reason; a lost connection says so", async () => {
-    history.replaceState(null, "", "/#invite=not-a-real-token");
-    const backend = fakeBackend({ signedInAs: "kit@example.com" });
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
     const join = vi.spyOn(backend.api, "joinCircle");
     render(<App backend={backend} />);
+    const link = await samInvites("kit@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await opensLink(link);
+    await signInAs("kit@example.com");
 
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "  " } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
@@ -417,6 +455,7 @@ describe("inviting and joining", () => {
       expect(await screen.findByText("You're invited to Home.")).toBeDefined();
       expect(screen.queryByText("Ask someone for an invite.")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Join Home" }));
+      expect(await screen.findByRole("heading", { name: "Join Home?" })).toBeDefined();
       fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
       fireEvent.click(screen.getByRole("button", { name: "Join" }));
 

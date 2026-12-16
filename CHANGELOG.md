@@ -2,6 +2,13 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Joining: the link is checked first (16 Dec 2026)
+The GraphQL schema gains a `checkInvite` query (already deployed on the sandbox and test site, and live-checked there).
+- **"Join Home?"** is asked before the name box, so you know which Circle a link is for.
+- **A link that doesn't work says so straight away**, with the one message every failure gives, before you type a name. With no signal, it says so, with **Try again**.
+- **A link you've already used** just takes you into the app.
+- Decision 54 in [`src/domain/README.md`](src/domain/README.md).
+
 ## Docs: one current model, and an index (16 Dec 2026)
 - **`docs/MODEL.md`** is the current data model, privacy and history rules, merged from ADRs 0003, 0004 and 0006 without the superseded parts (about 4,900 words in place of about 14,000). Those three ADRs are now history.
 - **`docs/INDEX.md`** says which doc to read for which change. The builder and reviewer read its core (glossary, ENGINEERING, MODEL, the slice proposal), then only the rows their change touches, instead of every ADR.
@@ -10,6 +17,7 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+
 ## Slice 2: line rules you type, blank lines and links (16 Dec 2026)
 Scott's decisions of 16 Dec ([`docs/rounds/slice-2-line-rules-and-links.md`](docs/rounds/slice-2-line-rules-and-links.md)), after a second heading wouldn't save as one.
 - Decisions recorded; ADR 0005's cues amended.

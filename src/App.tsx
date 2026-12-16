@@ -65,11 +65,12 @@ export function App({ backend }: { backend: Backend }) {
   }, []);
 
   /** Done with joining, joined or not. A link leaves the address, so a reload doesn't offer it again. */
-  function leaveInvite() {
+  const leaveInvite = useCallback(() => {
     history.replaceState(null, "", location.pathname + location.search);
     setInviteToken(undefined);
     setJoiningCircle(undefined);
-  }
+  }, []);
+  const joined = useCallback(() => (leaveInvite(), void findCircles()), [leaveInvite, findCircles]);
 
   function signOut() {
     const warning = "Some changes aren't saved yet, and signing out loses them. Sign out anyway?";
@@ -107,7 +108,7 @@ export function App({ backend }: { backend: Backend }) {
           )}
         </span>
       </header>
-      {joining && <JoinScreen api={backend.api} invite={joinBy} onJoined={() => (leaveInvite(), void findCircles())} onNotNow={notNow} />}
+      {joining && <JoinScreen api={backend.api} invite={joinBy} circleName={inviteToken === undefined ? joiningCircle?.name : undefined} onJoined={joined} onNotNow={notNow} />}
       {!joining && (where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
       {!joining && where === "failed" && (
         // Tried once more by itself after 30 s, once (ui re-check 5).

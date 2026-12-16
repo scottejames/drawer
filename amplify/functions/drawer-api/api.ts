@@ -7,6 +7,7 @@ import {
   idFrom,
   workingInviteTo,
   inviteWorks,
+  joinStep,
   isCurrentMember,
   newId,
   needsTitle,
@@ -145,6 +146,8 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
       return linkTitle(repository, person, args, titleOf);
     case "invitedTo":
       return typeof sub === "string" && typeof identity?.username === "string" ? invitedTo(repository, userPool, identity.username, person, now) : [];
+    case "checkInvite":
+      return typeof sub === "string" && typeof identity?.username === "string" ? checkInvite(repository, userPool, identity.username, person, args, now) : notJoinable;
     case "joinCircle":
       return typeof sub === "string" && typeof identity?.username === "string"
         ? joinCircle(repository, userPool, { sub, username: identity.username }, person, args, now)
@@ -328,6 +331,24 @@ async function invitedTo(repository: Repository, userPool: UserPool, username: s
   const [invites, memberOf] = await Promise.all([repository.invitesFor(email), person ? repository.circlesOf(person) : []]);
   const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circleOnly(circleId)));
   return found.flatMap((circle) => (circle ? [circle] : []));
+}
+
+const notJoinable = { outcome: "doesntWork" } as const;
+
+/**
+ * The Join step's check of a link, before a name is asked for, with joinCircle's reads by link: the invite, the
+ * caller's email and (if they're someone already) which Circle they joined with it; then their Member item there.
+ * Every failure stops after the same reads, naming nothing. Only someone the link lets in learns the Circle's name.
+ */
+async function checkInvite(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, args: Record<string, unknown> | undefined, now: ServerTime) {
+  const by = joinByFrom({ token: args?.["token"] });
+  if (by === undefined || !("tokenHash" in by)) return notJoinable;
+  const { invite, email, joinedWith } = await invitedBy(repository, userPool, username, person, by, now);
+  const circleId = inviteWorks(invite, email, now) ? invite.circleId : joinedWith;
+  const member = person && circleId && (await repository.member(circleId, person));
+  const step = joinStep({ invite, email, person, joinedWith, ...(member && { member }) }, now);
+  if (step.outcome === "doesntWork") return notJoinable;
+  return { outcome: step.outcome, circle: await repository.circleOnly(step.circleId) };
 }
 
 /** A join names its invite by the link's token, or by the Circle when found by email: never both. */
