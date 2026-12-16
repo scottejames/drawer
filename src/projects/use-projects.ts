@@ -155,7 +155,9 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // A read-only page: whatever was asked, it was archived since (decision 55).
     const archived = command.type !== "bringBackProject" && snapshot.projects.find((project) => project.id === on.projectId)?.archived;
     if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
-    const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader);
+    // Only what happened after the action the command was made knowing counts (sim Jo, 16 Dec).
+    const known = command.type === "changeLine" || command.type === "renameProject" ? command.lastChange : command.type === "takeBack" ? command.activityId : undefined;
+    const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader, known);
     if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
     const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;

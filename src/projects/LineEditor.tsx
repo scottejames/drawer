@@ -40,7 +40,8 @@ export function LineEditor({
   onClose: (saved?: boolean) => void;
 }) {
   // A link's name box shows its name as the page does (title or site), so a bare link never opens as a blank line.
-  const [opened] = useState(() => linkToEdit(line));
+  const asNow = linkToEdit(line);
+  const [opened, setOpened] = useState(asNow);
   // Words changed and not saved are kept on this phone, and come back here (Scott, 16 Dec).
   const box = { ...ids, line: line.id };
   const [text, setText] = useState(() => keptWords(box) ?? opened);
@@ -55,6 +56,13 @@ export function LineEditor({
   const [tooLong, setTooLong] = useState(false);
   /** The line's last change when the editor opened: a Save names it, so anyone's change since is never overwritten. */
   const [seen, setSeen] = useState(() => line.earlier.at(-1)?.activityId);
+  // The line changed under the editor, by someone else or on another device (sim Jo, 16 Dec): with nothing typed, the
+  // box shows it as it is now; typed words stay, and the line as it is now shows under them.
+  if (asNow !== opened && !typing) {
+    setOpened(asNow);
+    setText(asNow);
+    setSeen(line.earlier.at(-1)?.activityId);
+  }
   const now = useRef(line);
   useEffect(() => {
     now.current = line;
@@ -112,6 +120,7 @@ export function LineEditor({
           Link: <span className="address">{line.link.url}</span>
         </p>
       )}
+      {asNow !== opened && asNow !== text && <p className="meta">It's now: {asNow}</p>}
       {tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       {said}
       {changed && (

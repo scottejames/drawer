@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeHome, type FakeBackend } from "../fake-backend";
-import type { LineId, ProjectId } from "../domain";
+import type { ActivityId, LineId, ProjectId } from "../domain";
 import { freshId as id } from "../fresh-id";
 import { open, pageBy, samAndJo } from "./test-support";
 
@@ -79,6 +79,37 @@ test("Jo changes the words while Sam has the line open: Sam's Save says so and k
   expect(stored(sam)?.words).toBe("Ring the garage before 5");
   save();
   await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring Smiths Garage"));
+});
+
+test("Sam's own change on another phone, after Jo's he'd seen: Sam is told it was him, and the editor shows the line as it is now (sim Jo #1)", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId, lineId } = await pageBy(sam, "Winter tyres", [["Ring the garage", "tick"]]).then(({ projectId: p, added }) => ({ projectId: p, lineId: added[0]?.lineId as LineId }));
+  const josChange = id<ActivityId>();
+  await jo.api.act({ type: "changeLine", id: josChange, circleId: fakeHome.id, projectId, lineId, words: "Ring the garage at 9", kind: "tick" });
+  const page = await open(sam, "Winter tyres");
+  fireEvent.click(page.getByRole("button", { name: /^Ring the garage at 9/ }));
+  // Sam again, on his other phone.
+  await sam.api.act({ type: "changeLine", id: id(), circleId: fakeHome.id, projectId, lineId, words: "Ring the garage at 10", kind: "tick", lastChange: josChange });
+
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
+  save();
+
+  expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
+  // His words stay in the box; the line as it is now is shown with them.
+  expect(words().value).toBe("-- Ring Smiths Garage");
+  expect(screen.getByText("It's now: -- Ring the garage at 10")).toBeDefined();
+});
+
+test("with nothing typed, a line changed since is shown in the box as it is now (sim Jo #1)", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, projectId, lineId } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  await jo.api.act({ type: "changeLine", id: id(), circleId: fakeHome.id, projectId, lineId, words: "Ring the garage before 5", kind: "tick" });
+  // Back to the app: the page is read again.
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+  await vi.waitFor(() => expect(words().value).toBe("-- Ring the garage before 5"));
+  expect(screen.queryByText(/^It's now/u)).toBeNull();
 });
 
 test("Jo drops the line Sam has open: Sam's Save says it was dropped, and his words aren't lost", async () => {

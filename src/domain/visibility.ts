@@ -118,11 +118,14 @@ function latestFirst(a: { at: ServerTime; id: ActivityId }, b: { at: ServerTime;
 
 /**
  * Who to name in "Jo has changed this since", when a command by `refused` is refused: the newest action by anyone
- * else on the line, or anywhere on the page for a command on the Project itself (decision 40). None means it was
- * `refused` themselves, on another device.
+ * else on the line, or anywhere on the page for a command on the Project itself (decision 40). With `known`, the
+ * action the command was made knowing (the editor's last change, or what an Undo takes back), only actions after it
+ * count, so an older change by someone else isn't blamed (sim Jo, 16 Dec). None means it was `refused` themselves,
+ * on another device.
  */
-export function changedSinceBy(on: { projectId: ProjectId; lineId?: LineId }, activity: readonly Activity[], refused: PersonId): PageActivity | undefined {
-  const byOthers = activity.filter((action) => action.by !== refused);
+export function changedSinceBy(on: { projectId: ProjectId; lineId?: LineId }, activity: readonly Activity[], refused: PersonId, known?: ActivityId): PageActivity | undefined {
+  const seen = activity.find((action) => action.id === known);
+  const byOthers = activity.filter((action) => action.by !== refused && (seen === undefined || latestFirst(action, seen) < 0));
   return on.lineId === undefined ? lastActionOnPage(on.projectId, byOthers) : lastActionOn(on.lineId, byOthers);
 }
 
