@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Backend } from "./backend";
 import type { Circle } from "./domain";
-import { IdeasTab } from "./ideas/IdeasTab";
+import { CircleTabs, type Tab } from "./CircleTabs";
 import { inviteTokenIn } from "./invites/invite-link";
 import { InvitedTo } from "./invites/InvitedTo";
 import { InvitePanel } from "./invites/InvitePanel";
 import { JoinScreen } from "./invites/JoinScreen";
-import { ProjectsTab } from "./projects/ProjectsTab";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 /** Signed in: your Circles, or with none, the Circles your email is invited to. */
 type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] } | { invitedTo: Circle[] };
 
-type Tab = "ideas" | "projects";
-
 /**
- * Two tabs, Ideas and Projects, opening on Projects (spec §5; Ask comes with AI). An invite link opens the join
- * step once signed in; so does Join on an invite found by email, for someone with no Circle.
+ * Signing in, then the Circle's tabs (`CircleTabs`). An invite link opens the join step once signed in; so does
+ * Join on an invite found by email, for someone with no Circle.
  */
 export function App({ backend }: { backend: Backend }) {
   const [where, setWhere] = useState<Where>("checking");
@@ -24,8 +21,6 @@ export function App({ backend }: { backend: Backend }) {
   const [joiningCircle, setJoiningCircle] = useState<Circle>();
   const [inviting, setInviting] = useState(false);
   const [tab, setTab] = useState<Tab>("projects");
-  /** Ideas is read only once first opened, then kept: hiding it mustn't drop Ideas still waiting to save. */
-  const [ideasOpened, setIdeasOpened] = useState(false);
   /** Each tab's changes the server hasn't answered yet. */
   const unsaved = useRef<Record<Tab, boolean>>({ ideas: false, projects: false });
   const anyUnsaved = () => unsaved.current.ideas || unsaved.current.projects;
@@ -71,7 +66,6 @@ export function App({ backend }: { backend: Backend }) {
     unsaved.current = { ideas: false, projects: false };
     setInviting(false);
     setTab("projects");
-    setIdeasOpened(false);
     setJoiningCircle(undefined);
     setWhere("signedOut");
     void backend.signIn.signOut();
@@ -119,25 +113,7 @@ export function App({ backend }: { backend: Backend }) {
           {"invitedTo" in where ? (
             <InvitedTo circles={where.invitedTo} onJoin={setJoiningCircle} />
           ) : (
-            circle && (
-              <>
-                <div className="tabs" role="tablist" aria-label="Drawer">
-                  {(["ideas", "projects"] as const).map((each) => (
-                    <button key={each} type="button" role="tab" aria-selected={tab === each} onClick={() => (setTab(each), each === "ideas" && setIdeasOpened(true))}>
-                      {each === "ideas" ? "Ideas" : "Projects"}
-                    </button>
-                  ))}
-                </div>
-                <div hidden={tab !== "projects"}>
-                  <ProjectsTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current.projects = now)} />
-                </div>
-                {ideasOpened && (
-                  <div hidden={tab !== "ideas"}>
-                    <IdeasTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current.ideas = now)} />
-                  </div>
-                )}
-              </>
-            )
+            circle && <CircleTabs api={backend.api} circleId={circle.id} tab={tab} onTab={setTab} onUnsaved={(each, now) => (unsaved.current[each] = now)} />
           )}
         </div>
       )}

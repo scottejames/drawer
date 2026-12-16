@@ -5,7 +5,8 @@ import { expect } from "vitest";
 import { positionBetween, type ActivityId, type Command, type LineId, type LineKind, type Position, type ProjectId } from "../domain";
 import { fakeBackend, fakeHome, type FakeBackend } from "../fake-backend";
 import { freshId } from "../fresh-id";
-import { ProjectsTab } from "./ProjectsTab";
+import { useState } from "react";
+import { CircleTabs, type Tab } from "../CircleTabs";
 
 /** Two phones on one server: Sam's on screen, and Jo's, acting through the API. */
 export function samAndJo(): { sam: FakeBackend; jo: FakeBackend } {
@@ -32,8 +33,14 @@ export async function pageBy(backend: FakeBackend, title: string, lines: [string
   return { projectId, madeId, added };
 }
 
-export function showTab(backend: FakeBackend) {
-  return render(<ProjectsTab api={backend.api} circleId={fakeHome.id} onUnsaved={() => {}} />);
+/** The Circle's tabs as the app shows them, opening on Projects. */
+function Tabs({ backend, onUnsaved }: { backend: FakeBackend; onUnsaved: (tab: Tab, unsaved: boolean) => void }) {
+  const [tab, setTab] = useState<Tab>("projects");
+  return <CircleTabs api={backend.api} circleId={fakeHome.id} tab={tab} onTab={setTab} onUnsaved={onUnsaved} />;
+}
+
+export function showTab(backend: FakeBackend, onUnsaved: (tab: Tab, unsaved: boolean) => void = () => {}) {
+  return render(<Tabs backend={backend} onUnsaved={onUnsaved} />);
 }
 
 export async function open(backend: FakeBackend, title: string) {

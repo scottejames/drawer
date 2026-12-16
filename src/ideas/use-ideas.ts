@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import type { ActivityId, CircleId, Command, IdeaId } from "../domain";
 import { freshId } from "../fresh-id";
@@ -48,13 +48,16 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   }, [watcher]);
 
   /** The list as the server has it, once nothing queued is left to show on top of it. */
-  async function reload() {
-    await watcher.idle();
-    const before = edits.current;
-    const answer = await api.ideas(circleId);
-    if (edits.current !== before) return reload();
-    setList(listFrom(answer));
-  }
+  const reload = useCallback(
+    async function readAgain(): Promise<void> {
+      await watcher.idle();
+      const before = edits.current;
+      const answer = await api.ideas(circleId);
+      if (edits.current !== before) return readAgain();
+      setList(listFrom(answer));
+    },
+    [api, circleId, watcher],
+  );
 
   const change = (update: (ideas: readonly IdeaShown[]) => readonly IdeaShown[]) => {
     edits.current++;
@@ -77,6 +80,7 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
 
   return {
     list,
+    reload,
     failing,
     problem,
     tryAgain: watcher.tryAgain,

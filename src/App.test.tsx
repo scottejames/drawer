@@ -25,13 +25,13 @@ test("someone not signed in signs in, then lands on Projects", async () => {
   await signInAs("sam@example.com");
 
   expect(await screen.findByRole("heading", { name: "Projects" })).toBeDefined();
-  expect(await screen.findByText("No projects yet.")).toBeDefined();
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
 });
 
 test("someone already signed in opens on Projects, with two tabs, Ideas and Projects", async () => {
   render(<App backend={fakeBackend({ signedInAs: "sam@example.com" })} />);
 
-  expect(await screen.findByText("No projects yet.")).toBeDefined();
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
   expect(screen.queryByLabelText("Your email")).toBeNull();
   expect(screen.getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
     ["Ideas", "false"],
@@ -68,11 +68,12 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
 
   test("a Project not saved yet, while the Ideas tab is open", async () => {
     const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    await pageBy(backend, "Winter tyres", [["Ring the garage", "tick"]]);
     render(<App backend={backend} />);
-    await screen.findByText("No projects yet.");
+    fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+    const tick = await screen.findByRole("button", { name: "Tick Ring the garage" });
     backend.failNext(1);
-    fireEvent.change(screen.getByLabelText("New project"), { target: { value: "Winter tyres" } });
-    fireEvent.click(screen.getByRole("button", { name: "Make" }));
+    fireEvent.click(tick);
     await screen.findByText(/Not saved yet/);
     await openIdeas();
 
@@ -81,11 +82,10 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
 
   test("words typed in the add box and not yet added (Scott: there should be a warning)", async () => {
     const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    await pageBy(backend, "Winter tyres", []);
     render(<App backend={backend} />);
-    fireEvent.change(await screen.findByLabelText("New project"), { target: { value: "Winter tyres" } });
-    fireEvent.click(screen.getByRole("button", { name: "Make" }));
-    await vi.waitFor(() => expect(backend.stored().projects).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add a line" }));
     const box = screen.getByLabelText("Add a line");
     expect(leaving()).toBe(false);
 
@@ -146,7 +146,7 @@ test("if the Drawer can't be reached, says so plainly, and Try again carries on"
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Couldn't reach the Drawer. Check your connection.Try again");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-  expect(await screen.findByText("No projects yet.")).toBeDefined();
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
 });
 
 test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam's", async () => {
@@ -279,7 +279,7 @@ describe("inviting and joining", () => {
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Jo" } });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
-    expect(await screen.findByText("No projects yet.")).toBeDefined();
+    expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
     await openIdeas();
     expect(await screen.findByText("No ideas yet.")).toBeDefined();
     expect(document.body.textContent).not.toContain("blue scarf");
@@ -372,7 +372,7 @@ describe("inviting and joining", () => {
       fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Jo" } });
       fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
-      expect(await screen.findByText("No projects yet.")).toBeDefined();
+      expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
       expect(backend.stored().members.map((m) => m.name)).toEqual(["Sam", "Jo"]);
       expect(backend.stored().invites).toEqual([]);
     });

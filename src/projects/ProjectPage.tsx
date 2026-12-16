@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { lastActionOn, lastActionOnPage, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { lastActionOn, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { RetryAlert } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
@@ -9,13 +9,26 @@ import type { Projects } from "./use-projects";
 import { addedRuns, dayWord } from "./who-when";
 
 /** One Project's page: its lines in order, with who added them, ticks, and a way back from every change (P16). */
-export function ProjectPage({ projects, undoable, projectId, onBack }: { projects: Projects; undoable: ReturnType<typeof useUndoable>; projectId: ProjectId; onBack: () => void }) {
+export function ProjectPage({
+  projects,
+  undoable,
+  projectId,
+  adding: startAdding,
+  onBack,
+}: {
+  projects: Projects;
+  undoable: ReturnType<typeof useUndoable>;
+  projectId: ProjectId;
+  /** A Project just made opens with the add box (Scott, 16 Dec). */
+  adding?: true;
+  onBack: () => void;
+}) {
   const { openPage, typed } = projects;
   const { perform } = undoable;
   const circleId = projects.snapshot.circle.id;
   /** "today" is the day the page was opened. */
   const [now] = useState(() => new Date());
-  const [adding, setAdding] = useState<Adding>();
+  const [adding, setAdding] = useState<Adding | undefined>(() => (startAdding ? { ...whereAfter([], undefined), text: "" } : undefined));
   /** The line last added or changed here in this visit: the add box opens in its section. */
   const [touched, setTouched] = useState<LineId>();
   const [editing, setEditing] = useState<LineId>();
@@ -37,9 +50,6 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
   const reader = projects.reader;
   const who = (person: PersonId) => (person === reader ? "you" : projects.nameOf(person));
   const runs = page?.outcome === "found" && reader ? addedRuns(page.lines, reader) : new Map<string, number>();
-  // While nothing else has happened on it, making the Project can still be taken back (decision 31).
-  const newest = page?.outcome === "found" && page.lines.length === 0 ? lastActionOnPage(projectId, projects.snapshot.activity) : undefined;
-  const made = newest?.verb === "project.created" ? newest : undefined;
   const lines = page?.outcome === "found" ? page.lines : [];
   const anchor = adding?.after !== undefined && lines.some((line) => line.id === adding.after && line.dropped === undefined) ? adding.after : undefined;
   const addBox = adding && (
@@ -141,11 +151,6 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
             ];
           })}
         </ul>
-      )}
-      {made && (
-        <button type="button" className="link" onClick={() => perform("Undone.", [{ type: "takeBack", id: freshId(), circleId, activityId: made.id }])}>
-          Undo making this project
-        </button>
       )}
     </section>
   );

@@ -1,21 +1,39 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import { checkIdeaWords, type ActivityId, type CircleId, type IdeaId } from "../domain";
 import { RetryAlert, Toast, useToast } from "../notices";
 import { useIdeas } from "./use-ideas";
 
-/** Capture one sentence, see your own Ideas, and delete one with Undo, straight away or from the Deleted row (P16). */
+/**
+ * Capture one sentence, see your own Ideas, and empty the list: make one a project, or delete it with Undo,
+ * straight away or from the Deleted row (P16).
+ */
 export function IdeasTab({
   api,
   circleId,
   onUnsaved = () => {},
+  making = new Set(),
+  onMake = () => {},
+  readAgain = 0,
+  settled,
 }: {
   api: DrawerApi;
   circleId: CircleId;
   /** Told whenever there start or stop being changes the server hasn't answered, so Sign out can warn. */
   onUnsaved?: (unsaved: boolean) => void;
+  /** Ideas being made into a Project: off the list unless that's undone. */
+  making?: ReadonlySet<IdeaId>;
+  onMake?: (idea: IdeaShown) => void;
+  /** Counts the times the tab was shown again, each of which reads the list again. */
+  readAgain?: number;
+  /** Settles once the Projects tab's changes are saved: a Make or its Undo changes an Idea too. */
+  settled?: () => Promise<void>;
 }) {
   const ideas = useIdeas(api, circleId, onUnsaved);
+  const { reload } = ideas;
+  useEffect(() => {
+    if (readAgain > 0) void (settled ? settled() : Promise.resolve()).then(reload);
+  }, [readAgain, reload, settled]);
   // Double-tap guards (ENGINEERING §4): the Ideas deleted on screen, and the Deletes already undone.
   const deleting = useRef(new Set<IdeaId>());
   const undone = useRef(new Set<ActivityId>());
@@ -81,7 +99,7 @@ export function IdeasTab({
   }
 
   if (ideas.list === "notMember") return <p>Ask someone for an invite.</p>;
-  const unsorted = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "unsorted");
+  const unsorted = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "unsorted" && !making.has(idea.id));
   const deletedIdeas = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "deleted");
   return (
     <>
@@ -135,6 +153,9 @@ export function IdeasTab({
                   </button>
                   {open === idea.id && (
                     <div className="choices">
+                      <button type="button" className="btn btn-primary" onClick={() => (setOpen(undefined), onMake(idea))}>
+                        Make it a project
+                      </button>
                       <button type="button" className="btn btn-secondary" onClick={() => deleteIdea(idea)}>
                         Delete
                       </button>

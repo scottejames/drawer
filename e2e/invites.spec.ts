@@ -132,7 +132,7 @@ test("Jo never opens the link: she signs in on her own phone, sees she's invited
   await page.getByLabel("Your name").fill("Jo");
   await page.getByRole("button", { name: "Join" }).click();
 
-  await expect(page.getByText("No projects yet.")).toBeVisible();
+  await expect(page.getByText(/Projects start as Ideas/)).toBeVisible();
   await page.getByRole("tab", { name: "Ideas" }).click();
   await expect(page.getByLabel("New idea")).toBeVisible();
   await page.reload();

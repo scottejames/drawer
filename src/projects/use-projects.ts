@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { DrawerApi } from "../backend";
+import type { DrawerApi, IdeaShown } from "../backend";
 import {
   applyAccepted,
   changedSinceBy,
@@ -167,6 +167,9 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     if (saved.outcome === "accepted" && shown?.outcome === "accepted") return saved;
     const reached = await (projectId ? readPage(projectId) : readList());
     if (!reached) change((now) => ({ ...now, snapshot: before, ...(projectId ? { pages: { ...now.pages, [projectId]: "failed" } } : { list: "failed" }) }));
+    // Only this store changes the Ideas it holds, so one the server didn't take is as it was. A Project that
+    // wasn't made goes off the list.
+    if (saved.outcome !== "accepted") change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, ideas: before.ideas, ...(command.type === "makeProject" && { projects: unmade(snapshot, command) }) } }));
     if (saved.outcome !== "refused") return saved;
     // Only a page read just now can say who changed it since.
     const problem = reached ? why(command, saved.reason) : whyRefused(command.id, saved.reason);
@@ -185,6 +188,8 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       return () => watcher.stop();
     },
     tryAgain: watcher.tryAgain,
+    /** Settles once every change made here has its answer. */
+    idle: watcher.idle,
     readList,
     readPage,
     /** Opens a page: "Loading…" only the first time; after that it shows what was read, and reads again. */
@@ -192,9 +197,18 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       if (held.pages[projectId] !== "ready") change((now) => ({ ...now, pages: { ...now.pages, [projectId]: "loading" } }));
       void readPage(projectId);
     },
-    /** A page made here starts empty: there's nothing to read before adding to it. */
-    made(projectId: ProjectId) {
-      change((now) => ({ ...now, pages: { ...now.pages, [projectId]: "ready" } }));
+    /**
+     * A page made here from an Idea starts empty: there's nothing to read before adding to it. The Idea is held
+     * too, so Make it a project and its Undo can be decided here (an Idea is only ever read by the Ideas tab).
+     */
+    made(projectId: ProjectId, idea: IdeaShown) {
+      const { reader } = held;
+      const sorting = reader && { ...idea, circleId, createdBy: reader, createdAt: serverTime(Date.now()) };
+      change(({ snapshot, ...now }) => ({
+        ...now,
+        pages: { ...now.pages, [projectId]: "ready" },
+        snapshot: { ...snapshot, ideas: [...snapshot.ideas.filter((each) => each.id !== idea.id), ...(sorting ? [sorting] : [])] },
+      }));
     },
     act,
     nameOf,
@@ -208,3 +222,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
 }
 
 export type Projects = ReturnType<typeof useProjects>;
+
+function unmade(snapshot: CircleSnapshot, { projectId }: { projectId: ProjectId }): CircleSnapshot["projects"] {
+  return snapshot.projects.filter((project) => project.id !== projectId);
+}

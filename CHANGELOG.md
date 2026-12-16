@@ -5,6 +5,14 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: Ideas become Projects; Archive (16 Dec 2026)
+Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2-proposal.md), "Scott's decisions, 16 Dec"). Tested with the in-memory fake; nothing has touched AWS. **The GraphQL schema changed (`archived` on a Project and in an action's fields): the sandbox needs a redeploy.**
+- **Every Project starts as an Idea.** Tap an Idea: **Make it a project** or **Delete**. Making one takes the Idea's words as the title, takes it off the Ideas list, and opens the new, empty page with the add box ready. The toast's Undo puts the Idea back and returns to Ideas. The Projects tab has no box to make one from a title; when it's empty it says how, with **Go to Ideas**. "Undo making this project" has gone.
+- **Archive and Bring back** in the rules and on the server: anyone can archive a Project; it keeps everything, and is read-only until brought back.
+- **Add to a Project** is gone, until it comes back with AI ([`docs/LATER.md`](docs/LATER.md)).
+- **Switching tabs reads the tab again,** as coming back to the app does.
+- Decisions 34 (revised) and 55 in [`src/domain/README.md`](src/domain/README.md).
+
 ## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)
 Slice 2 PR 3e. Tested with the in-memory fake (component tests, and Playwright on the phone at 390x844: the main journey, 30 lines and a paste of 10, offline then Try again, and Sam and Jo on one page from two phones); nothing has touched AWS.
 - **Tap a line's words to change them:** the same live label, a warning when a ticked line would stop being a Tick ("no longer ticked (was done by Jo)"), **Drop**, and "Changed by Jo, Tue · Undo that change". A line pasted as "Book a van:" stays Plain when saved again.

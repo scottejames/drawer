@@ -19,9 +19,13 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
+/** Every Project starts as an Idea: capture it, tap it, and Make it a project. */
 async function makeProject(page: Page, title: string) {
-  await page.getByLabel("New project").fill(title);
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await page.getByLabel("New idea").fill(title);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: title }).click();
+  await page.getByRole("button", { name: "Make it a project" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
 
@@ -65,7 +69,6 @@ test("Sam makes a Project, adds lines with the live label, ticks, changes, drops
   await expect(page.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
   await makeProject(page, "Winter tyres");
 
-  await page.getByRole("button", { name: "+ Add a line" }).click();
   const box = page.getByLabel("Add a line");
   await box.fill("Tyres:");
   await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Heading · make it a Tick");
@@ -108,7 +111,6 @@ test("a page of 30 lines, then a paste of 10 under it: every line in order, and 
   await page.goto("/");
   await signIn(page, "sam@example.com");
   await makeProject(page, "Moving house");
-  await page.getByRole("button", { name: "+ Add a line" }).click();
   const thirty = Array.from({ length: 30 }, (_, n) => `Box ${n + 1}`);
   await paste(page, thirty.join("\n"));
   await expect(lines(page)).toHaveCount(30);
@@ -128,7 +130,6 @@ test("adding on a train with no signal: the line shows, waits as Not saved yet, 
   await page.goto("/");
   await signIn(page, "sam@example.com");
   await makeProject(page, "Winter tyres");
-  await page.getByRole("button", { name: "+ Add a line" }).click();
   await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.failNext(1));
 
   await page.getByLabel("Add a line").fill("Ring Smiths Garage");
@@ -162,8 +163,7 @@ test("Sam and Jo on one page from two phones: both lines kept, and Sam's Undo af
   await jo.getByRole("button", { name: "Winter tyres" }).click();
   await expect(jo.getByRole("heading", { name: "Winter tyres" })).toBeVisible();
 
-  // Both add at the top, neither having seen the other's line.
-  await sam.getByRole("button", { name: "+ Add a line" }).click();
+  // Both add at the top, neither having seen the other's line (Sam's box is still open from making it).
   await jo.getByRole("button", { name: "+ Add a line" }).click();
   await sam.getByLabel("Add a line").fill("Ring Smiths Garage");
   await jo.getByLabel("Add a line").fill("Check the spare");
@@ -201,7 +201,6 @@ test("the Ideas | Projects tabs stay at the top, under the header, on a long pag
   await page.goto("/");
   await signIn(page, "sam@example.com");
   await makeProject(page, "Moving house");
-  await page.getByRole("button", { name: "+ Add a line" }).click();
   await paste(page, Array.from({ length: 30 }, (_, n) => `Box ${n + 1}`).join("\n"));
   await expect(lines(page)).toHaveCount(30);
   await page.getByRole("button", { name: "Close" }).click();
