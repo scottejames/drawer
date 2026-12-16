@@ -39,6 +39,8 @@ export interface DrawerApi {
   project(circleId: Circle["id"], projectId: ProjectId): Promise<PageView | Failed>;
   /** The Circles your verified email has a working invite to, by name only. */
   invitedTo(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
+  /** The Join step's check of an invite link, before a name is asked for. */
+  checkInvite(token: string): Promise<JoinCheck>;
   act(command: Command): Promise<ActAnswer>;
   /** A bare link's title, fetched by the server (up to 3 tries), or none (none found, a name typed, or a failure). */
   linkTitle(circleId: Circle["id"], projectId: ProjectId, lineId: LineId): Promise<string | undefined>;
@@ -48,4 +50,6 @@ export interface DrawerApi {
 
 /** `unchanged`: already as asked (a tick on a line someone has just ticked). Nothing was written, so there's nothing to Undo. */
 export type ActAnswer = { outcome: "accepted" } | { outcome: "unchanged" } | { outcome: "refused"; reason: Reason } | Failed;
+/** `alreadyMember`: a link you've used, opened again. Only a link that lets you in names its Circle. */
+export type JoinCheck = { outcome: "works" | "alreadyMember"; circle: Circle } | { outcome: "doesntWork" } | Failed;
 export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: JoinRefusal } | Failed;

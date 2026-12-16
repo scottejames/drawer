@@ -15,6 +15,8 @@ export const schema = a.schema({
   IdeasView: a.customType({ outcome: a.string().required(), reason: a.string(), ideas: a.ref("Idea").array() }),
   Circle: a.customType({ id: a.id().required(), name: a.string().required() }),
   Answer: a.customType({ outcome: a.string().required(), reason: a.string() }),
+  /** The Circle only when the link lets you in. */
+  JoinCheck: a.customType({ outcome: a.string().required(), circle: a.ref("Circle") }),
 
   // A Project's page (slice 2). Words are only on the Project and its lines, never on an action.
   Mark: a.customType({ by: a.id().required(), at: a.string().required() }),
@@ -130,6 +132,13 @@ export const schema = a.schema({
     .mutation()
     .arguments({ circleId: a.id().required(), projectId: a.id().required(), lineId: a.id().required() })
     .returns(a.string())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(drawerApi)),
+  /** The Join step's check of a link, before a name is asked for: works, alreadyMember or doesntWork. */
+  checkInvite: a
+    .query()
+    .arguments({ token: a.string().required() })
+    .returns(a.ref("JoinCheck"))
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
   /** By the link's token, or by a Circle from invitedTo: exactly one of the two. */

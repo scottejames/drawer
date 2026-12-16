@@ -106,6 +106,21 @@ function workingInvites(invites: readonly Invite[], email: string | undefined, n
   return working.filter((invite, n) => working.findIndex((other) => other.circleId === invite.circleId) === n);
 }
 
+/** What the Join step shows before asking for a name: the Circle a link joins, or that it's joined already, or doesn't work. */
+export type JoinStep = { outcome: "works" | "alreadyMember"; circleId: CircleId } | { outcome: "doesntWork" };
+
+/**
+ * The invite half of `decideJoin`, in its order, so the app can check a link before asking for a name: a working
+ * invite names its Circle; a current Member of the Circle it names (a link already used) is in already. Every
+ * other case is the one `doesntWork`. A former Member's item is still there; rejoining arrives with leaving (St2).
+ */
+export function joinStep({ invite, email, joinedWith, member }: Omit<JoinSnapshot, "nameTaken">, now: ServerTime): JoinStep {
+  const works = inviteWorks(invite, email, now);
+  const circleId = works ? invite.circleId : joinedWith;
+  if (member !== undefined && member.circleId === circleId && member.leftAt === undefined) return { outcome: "alreadyMember", circleId: member.circleId };
+  return works && member === undefined ? { outcome: "works", circleId: invite.circleId } : { outcome: "doesntWork" };
+}
+
 /** A name is up to 40 characters as a person counts them: enough for a nickname, short enough for a label. */
 const longestName = 40;
 
@@ -119,12 +134,10 @@ export function decideJoin(
   now: ServerTime,
   fresh: { person: PersonId; activity: ActivityId },
 ): JoinDecision {
-  const { invite, email, person, joinedWith, member } = snapshot;
-  const works = inviteWorks(invite, email, now);
-  const circleId = works ? invite.circleId : joinedWith;
-  if (member !== undefined && member.circleId === circleId && member.leftAt === undefined) return { outcome: "alreadyMember" };
-  // A former Member's item is still there; rejoining arrives with leaving (St2).
-  if (!works || member !== undefined) return { outcome: "refused", reason: "inviteDoesntWork" };
+  const { invite, person } = snapshot;
+  const step = joinStep(snapshot, now);
+  if (step.outcome === "alreadyMember") return { outcome: "alreadyMember" };
+  if (step.outcome === "doesntWork" || invite === undefined) return { outcome: "refused", reason: "inviteDoesntWork" };
 
   if (checkName(name) !== "ok") return { outcome: "refused", reason: "nameInvalid" };
   const chosen = cleanName(name);

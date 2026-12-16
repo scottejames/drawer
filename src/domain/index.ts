@@ -8,7 +8,7 @@ export { checkIdeaWords } from "./words";
 export { linkedPart, linkIn, linkName, needsTitle, siteName, urlWorks, type Link } from "./links";
 export { idFrom, inviteHashFrom, newId, serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
 export { infer, inferEdited, inferPasted, linkToEdit, wordsToEdit, type Escape, type Inferred } from "./inference/infer";
-export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
+export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, joinStep, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinStep, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
 export type { AddLine, ArchiveProject, ChangeLine, MakeProject, MarkLine, PageCommand, RenameProject } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";
 export { ideaStates, lineKinds, pageVerbs, sameFields, verbs } from "./records";

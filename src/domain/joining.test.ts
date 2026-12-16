@@ -19,7 +19,7 @@ import {
   uuidv7At,
 } from "./fixtures";
 import type { ActivityId, CircleId } from "./ids";
-import { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, workingInviteTo, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
+import { checkName, joinStep, circlesInvitedTo, cleanName, decideJoin, emailFrom, inviteLifetimeSeconds, workingInviteTo, nameKey, type JoinDecision, type JoinSnapshot } from "./joining";
 import type { MemberActivity } from "./records";
 
 const invite = (email: string, hash = tokenHash(1), id = commandId(1)): Command => ({
@@ -261,5 +261,21 @@ describe("invites found by the signed-in email, with no link (slice 1, after the
       outcome: "refused",
       reason: "inviteDoesntWork",
     });
+  });
+});
+
+describe("the Join step, before a name is asked for: does the link work, and for which Circle", () => {
+  const forJo = inviteFor("jo@example.com");
+  const joined = { circleId: home.id, personId: personId(9), name: "Jo" };
+
+  test.each<[string, Omit<JoinSnapshot, "nameTaken">, ReturnType<typeof joinStep>]>([
+    ["a working invite for the signed-in email names its Circle", { invite: forJo, email: "jo@example.com" }, { outcome: "works", circleId: home.id }],
+    ["a link Jo has already used, opened again: already a Member there", { email: "jo@example.com", person: joined.personId, joinedWith: home.id, member: joined }, { outcome: "alreadyMember", circleId: home.id }],
+    ["a used or missing invite", { email: "jo@example.com" }, { outcome: "doesntWork" }],
+    ["someone else's invite", { invite: inviteFor("theo@example.com"), email: "jo@example.com" }, { outcome: "doesntWork" }],
+    ["an expired invite", { invite: inviteFor("jo@example.com", 1, nowSeconds), email: "jo@example.com" }, { outcome: "doesntWork" }],
+    ["a link used, then the Circle left", { email: "jo@example.com", person: joined.personId, joinedWith: home.id, member: { ...joined, leftAt: now } }, { outcome: "doesntWork" }],
+  ])("%s", (_what, snapshot, step) => {
+    expect(joinStep(snapshot, now)).toEqual(step);
   });
 });

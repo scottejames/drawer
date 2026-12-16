@@ -135,7 +135,7 @@ describe("nothing but a signed-in person reaches the data", () => {
   });
 
   test("every operation is for signed-in people only, and there are no a.model() tables", () => {
-    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "projects(", "project(", "joinCircle(", "linkTitle("]) {
+    for (const operation of ["ideas(", "circles", "invitedTo", "act(", "projects(", "project(", "checkInvite(", "joinCircle(", "linkTitle("]) {
       expect(schemaText).toMatch(new RegExp(`${operation.replace("(", "\\(")}[^\\n]*@auth\\(rules: \\[\\{allow: private\\}\\]\\)`));
     }
     expect(schemaText).not.toContain("@model");
@@ -154,6 +154,11 @@ test("the Projects list and a page name their reader and every Member, for who a
     expect(schemaText).toMatch(new RegExp(`type ${view}\\b[^{]*\\{[^}]*\\breader: ID\\n[^}]*\\bnames: \\[MemberName!\\]\\n`));
   }
   expect(schemaText).toMatch(/type MemberName\b[^{]*\{\s*personId: ID!\n\s*name: String!\n/);
+});
+
+test("the Join step's check of a link answers with an outcome and, only when it lets you in, the Circle", () => {
+  expect(schemaText).toMatch(/checkInvite\(token: String!\): JoinCheck/);
+  expect(schemaText).toMatch(/type JoinCheck\b[^{]*\{\s*outcome: String!\n\s*circle: Circle\n\s*\}/);
 });
 
 test("an Idea in the API carries the id of the Archive that archived it, for Undo from the Archived row", () => {

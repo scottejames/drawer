@@ -363,3 +363,49 @@ describe("with no link: invites found by the signed-in email (after the owner's 
     });
   });
 });
+
+describe("checkInvite(token): the Join step checks the link before asking for a name", () => {
+  const check = (sub: string | undefined, sent: unknown = token) => request("checkInvite", sub, { token: sent });
+
+  test("a working invite for the signed-in email names its Circle, and only that", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    expect(await answer(check("sub-jo"), repository, now, fakeUserPool())).toEqual({ outcome: "works", circle: home });
+    expect(repository.invites()).toHaveLength(1);
+  });
+
+  test("a link Jo has used, opened again: already a Member of Home", async () => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    await answer(join("sub-jo"), repository, now, fakeUserPool());
+    expect(await answer(check("sub-jo"), repository, now, fakeUserPool())).toEqual({ outcome: "alreadyMember", circle: home });
+  });
+
+  test.each([
+    ["no such invite (or one already used)", "sub-jo", [], emails],
+    ["an expired one", "sub-jo", [invited("jo@example.com", nowSeconds - 1)], emails],
+    ["someone else's", "sub-jo", [invited("theo@example.com")], emails],
+    ["an email Cognito hasn't verified", "sub-jo", [invited()], {}],
+  ])("%s: the one answer, after the same reads, naming nothing", async (_what, sub, invites, verified) => {
+    const repository = fakeRepository(people, [samsHome()], invites);
+    expect(await answer(check(sub), repository, now, fakeUserPool(verified))).toEqual({ outcome: "doesntWork" });
+    expect(repository.reads).toEqual([["invite", 1]]);
+  });
+
+  test.each([
+    ["no such invite", []],
+    ["an expired one", [invited("kit@example.com", nowSeconds)]],
+    ["Jo's", [invited("jo@example.com")]],
+  ])("for Kit, who has a Person, %s costs the same reads too", async (_what, invites) => {
+    const repository = fakeRepository(people, [samsHome()], invites);
+    expect(await answer(check("sub-kit"), repository, now, fakeUserPool())).toEqual({ outcome: "doesntWork" });
+    expect(repository.reads).toEqual([["invite", 1], ["joinedWith", 1]]);
+  });
+
+  test.each([
+    ["a token that isn't text", "sub-jo", 42],
+    ["a caller with no user-pool sub", undefined, token],
+  ])("%s: doesn't work, with nothing read", async (_what, sub, sent) => {
+    const repository = fakeRepository(people, [samsHome()], [invited()]);
+    expect(await answer(check(sub, sent), repository, now, fakeUserPool())).toEqual({ outcome: "doesntWork" });
+    expect(repository.reads).toEqual([]);
+  });
+});
