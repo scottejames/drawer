@@ -126,11 +126,11 @@ A line that is just words. The default, and what every line of a multi-line past
 _Avoid_: text line, note (a note is in Notes)
 
 **List item**:
-A Plain line shown with a bullet. Typed by starting the line with "- " (or "* " or "• "), which always makes a list item, whatever else the words say. After one, the add box starts the next line with "- "; an empty "- " ends the list. Tap the label for **Tick** to make a checklist instead.
+A Plain line shown with a bullet. Typed by starting the line with "- ", which always makes a list item. A line typed straight after one, with no marker, is a list item too ("like the line above"); a blank line ends the list (Scott, 16 Dec).
 _Avoid_: bullet (in product language), point
 
 **Tick**:
-A line with a box to tick when done. Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.
+A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—"; a line typed straight after a Tick, with no marker, is a Tick too (Scott, 16 Dec). Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("Book a van for Sat 9 Jan") has a small date beside it, and its date can be moved.
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
@@ -138,7 +138,15 @@ A line for something someone else has to do, shown "Waiting on: Dan", with since
 _Avoid_: blocked, pending, waiting for (on screen)
 
 **Heading**:
-A line that starts a section of the page. Typed as one to four words ending in ":" ("Garages:"). A new line added "Under" a heading goes at the end of that section.
+A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). A new line added "Under" a heading goes at the end of that section.
+
+**blank line**:
+A gap on a page, added by pressing Enter on an empty add box. It's stored, so the line typed after it starts Plain again.
+_Avoid_: spacer, divider
+
+**Link**:
+A web address on a line, shown as a name you can tap. The name is the line's other words, or the page's title (fetched once by the server), or the site name. Any kind of line can have one; only the first address on a line is the link. In code: `Line.link` (`url`, `title`).
+_Avoid_: URL (on screen), bookmark
 _Avoid_: section title, header
 
 **Date to agree**:

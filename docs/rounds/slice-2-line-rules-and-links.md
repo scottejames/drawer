@@ -1,0 +1,52 @@
+# Slice 2: the line rules, blank lines and links (Scott, 16 Dec 2026)
+
+Scott tried slice 2 on the test site, building a page called "Write the drawer", and couldn't add a second heading. "Another heading here:" and "These are key features:" were both saved as Plain, for two reasons:
+- a tap on the label was held for the following lines, and it overrode the heading cue;
+- the heading cue allowed only 1 to 4 words.
+
+He then went through each kind of line with the lead (Q1 to Q13). This file records his answers. They amend [ADR 0005](../adr/0005-meaning-inferred-at-entry.md)'s cues and build round 10's link decision (L1), which had no owner in slice 2.
+
+## Why
+- **Finger memory.** A line's kind should come from something you type, the same way every time, not from a guess about the words or the section. Scott: "a simpler more reliable way of describing what each element is … so that finger memory can help build things."
+- **The verb list was a guess.** Scott: "remove the verb guess, that's not specific enough." The section-majority rule was a guess too, and hard to predict.
+- **One tap, one line.** A label tap held for later lines silently changed lines the person hadn't looked at, and blocked a heading.
+
+## The line rules
+1. **Heading:** any line ending in ":".
+   - There's no word limit.
+   - The ":" is removed when saved.
+   - A tap on the label never blocks it.
+   - A line with "@Name" in it isn't a heading, as before: someone's to do arrives in slice 3, and this costs nothing.
+2. **List item:** "- " at the start, and only "- ". "* " and "•" are no longer markers.
+3. **Tick:** "-- " at the start, or a long dash "—" at the start, because phones turn "--" into "—". **The verb list is removed.**
+4. **Plain:** anything else.
+5. **Following the line above:**
+   - A line with no marker follows the line directly above where it lands. After a Tick it's a Tick; after a list item it's a list item. After a heading, a Plain line or a blank line, it's Plain.
+   - A marker always wins.
+   - The label says why, for example "Tick (like the line above)".
+   - This replaces the section-majority rule (cue 5), the box starting the next line with "- ", and "an empty '- ' ends the list".
+6. **Blank line:** Enter on an empty box adds a real blank line, shown as a small gap. It's stored, so the line after it starts Plain again.
+7. **A label tap** changes only the line being typed. It isn't held for later lines.
+8. **Lines already saved stay as they are.** The rules are never run on saved lines. Editing a line and saving it reads its words again under the new rules; the editor shows a line's marker ("- ", "-- ", ":") so the kind can be kept or changed by typing.
+
+## Links (round 10 L1; Scott, Q9 to Q13)
+9. **The name** is the words on the line other than the address, before or after it. With no other words, it's the page's title. Failing that, it's the site name ("pitchup.com").
+10. **Any kind of line can have a link.** The address is a field on the line, separate from its kind. "-- Book the campsite https://…" is a Tick whose words can be tapped.
+11. **The title:**
+    - The line saves at once, showing the site name.
+    - The server then fetches the page's title once and stores it. It's never fetched again.
+    - Safety:
+      - public http and https only;
+      - no private, loopback or link-local addresses, and no redirect to one;
+      - at most 3 seconds, reading only the start of the page;
+      - plain code, no AI.
+    - The fetch doesn't hold up the save queue.
+    - It never overwrites a name someone typed or renamed.
+12. **Rename:** the line editor shows the name and the address separately, and changing the name keeps the address.
+13. **One link per line:** only the first address becomes the link; any others stay as text.
+
+Links open in a new tab, with a 44 px tap target. Words are kept as typed.
+
+## Not changed
+- Pasting several lines: each is Plain, except "- " list items. Pasted lines don't follow the line above, and "-- " in a paste makes a Tick.
+- Lines saved before this change keep their kinds.

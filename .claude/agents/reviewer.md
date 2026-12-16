@@ -26,6 +26,7 @@ Check in this order:
 - **Real moments, not the designed path:** for each journey the change touches, what happens when people do it in another order, on another device, without the link, or with an email that has no account? Is each one tested?
 - **After a fix to one auth step, check the next step's answers too:** for each state the fix handles (an email with no account, an expired session), follow it to the step after and compare that step's answers, their count and their timing, with a real account's. Anything that differs tells which emails have accounts.
 - **Scope trace:** list every scope item in the slice proposal and name the PR (merged, open or this one) that delivers each one, the UI as well as the rules. Flag any item with no owner, or one that only has its rules built.
+- **Scope trace:** list every scope item in the slice proposal and name the PR (merged, open or this one) that delivers each one, the UI as well as the rules. Flag any item with no owner, or one that only has its rules built. Read the decisions in the latest round file too (`docs/rounds/round-<N>.md` and any later decision file), not only the proposal: each decision said to be built in this slice is a scope item.
 - **Layout matches the round-10 prototype** (where the tabs, header and add box sit); any difference is listed as deliberate in the PR.
 
 ## Missed findings
@@ -36,6 +37,7 @@ When a later review (Copilot, the owner, a sim-user, production) finds something
 - 15 Dec 2026, PR #4 (core rules): a command reusing another Member's activity id gets `notFound`, but a missing id gets `invalid`, so the answer reveals the id exists. Check that *every* refusal reason (not just notFound) is the same whether the thing is missing or someone else's.
 - 15 Dec 2026, live try of PR #11 (the owner): signing in with an email that has no account showed "Check your connection", because real Cognito answers with a choice of sign-in, which the fake never did. And an invitee who signed in without the link was stuck at "Ask someone for an invite". Both reviews passed them.
 - 16 Dec 2026, household live check: for an email with no account, a wrong code said "Something went wrong" where a real account's says "That code isn't right", which is untrue and tells which emails have accounts. PR #12 fixed `sendCode` for Cognito's choice-of-sign-in answer but no review asked what the *next* step (`confirmCode`) does in that state. For every state a fix handles, follow it to the step after.
+- 16 Dec 2026, Scott on the test site: round 10's decision L1 (links shown as a readable name) said "Built in slice 2", but it wasn't in the slice proposal, so no scope trace listed it and nothing built it.
 - 15 Dec 2026, PR #5: Copilot found a resend race, a write that didn't re-check membership, a misleading answer after retries ran out, a timing difference on Undo, and one loader that read before checking membership.
 
 Say plainly if there's nothing serious. Don't pad with style nits; list at most five nits at the end.
