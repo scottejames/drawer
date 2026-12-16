@@ -4,6 +4,8 @@ import {
   commandId,
   home,
   homeWith,
+  ideaBy,
+  ideaId,
   izzy,
   jo,
   kit,
@@ -19,7 +21,7 @@ import {
 } from "./fixtures";
 import { serverTime, type ActivityId, type LineId, type PersonId, type ProjectId } from "./ids";
 import { positionBetween, type Position } from "./position";
-import type { Activity, CircleSnapshot, Line, PageActivity, Project } from "./records";
+import type { Activity, CircleSnapshot, Idea, Line, PageActivity, Project } from "./records";
 import { projectPage, visibleProjects } from "./visibility";
 
 const notFound: Decision = { outcome: "refused", reason: "notFound" };
@@ -55,15 +57,16 @@ function landed(snapshot: CircleSnapshot, decision: Decision): CircleSnapshot {
     if (record.earlier.length !== reworded.earlierLength || record.earlier.at(-1)?.activityId !== reworded.lastChange) throw new Error("D2's condition failed");
     return { ...next, ...change.after, [words]: reworded.words, earlier: [...record.earlier, reworded.replaced] } as unknown as R;
   };
-  let { projects, lines } = snapshot;
+  let { projects, lines, ideas } = snapshot;
   for (const change of changes) {
     if (change.kind === "createProject") projects = [...projects, change.project];
     if (change.kind === "createLine") lines = [...lines, change.line];
+    if (change.kind === "updateIdea") ideas = ideas.map((idea) => (idea.id === change.ideaId ? ({ ...idea, ...change.after }) as Idea : idea));
     if (change.kind === "updateProject")
       projects = projects.map((project) => (project.id === change.projectId ? { ...write(project, change, "title"), lastActivity: activity.id, lastActivityAt: activity.at } : project));
     if (change.kind === "updateLine") lines = lines.map((line) => (line.id === change.lineId ? write(line, change, "words") : line));
   }
-  return { ...snapshot, projects, lines, activity: [...snapshot.activity, activity] };
+  return { ...snapshot, projects, lines, ideas, activity: [...snapshot.activity, activity] };
 }
 
 const accepted = (decision: Decision): Accepted => {
@@ -108,6 +111,20 @@ const change = (line: LineId, words: string, more: Partial<Extract<Command, { ty
 });
 const mark = (type: "tickLine" | "untickLine" | "dropLine" | "bringBackLine", line: LineId, cid = id): Command => ({ type, id: cid, circleId: home.id, lineId: line });
 const takeBack = (activityId: ActivityId, cid = commandId(2)): Command => ({ type: "takeBack", id: cid, circleId: home.id, activityId });
+const makeProject = (idea: Idea, project = projectId(6), cid = id): Command => ({ type: "makeProject", id: cid, circleId: home.id, ideaId: idea.id, projectId: project });
+const addIdea = (idea: Idea, words: string, more: Partial<Extract<Command, { type: "addIdeaToProject" }>> = {}): Command => ({
+  type: "addIdeaToProject",
+  id,
+  circleId: home.id,
+  ideaId: idea.id,
+  projectId: samsProject.id,
+  lineId: lineId(60),
+  words,
+  kind: "plain",
+  position: positionBetween(undefined, undefined),
+  ...more,
+});
+
 describe("making a Project", () => {
   test("keeps the title as typed on the Project, and only ids in the activity", () => {
     const decision = decide(create(" Winter tyres "), sam.personId, homeWith(), now);
@@ -487,9 +504,108 @@ describe("taking back an action on a page (Undo)", () => {
   });
 });
 
+describe("from an Idea", () => {
+  const idea = { ...ideaBy(sam, 1), text: "Tyres:" };
+  const withIdea = (snapshot: CircleSnapshot = page([])) => ({ ...snapshot, ideas: [idea] });
+
+  test("Make a Project: the Idea's words become the title, and the Idea is sorted (kept, so Undo works)", () => {
+    const decision = decide(makeProject(idea), sam.personId, withIdea(), now);
+
+    expect(decision).toEqual({
+      outcome: "accepted",
+      changes: [
+        { kind: "createProject", project: { id: projectId(6), circleId: home.id, createdBy: sam.personId, createdAt: now, title: "Tyres:", earlier: [], lastActivity: id, lastActivityAt: now } },
+        { kind: "updateIdea", ideaId: idea.id, before: { state: "unsorted" }, after: { state: "promoted" } },
+      ],
+      activity: {
+        id,
+        circleId: home.id,
+        by: sam.personId,
+        at: now,
+        verb: "project.created",
+        projectId: projectId(6),
+        after: {},
+        idea: { id: idea.id, before: { state: "unsorted" }, after: { state: "promoted" } },
+      },
+    });
+  });
+
+  test("Make a Project, taken back: the Project goes and the Idea is unsorted again", () => {
+    const made = landed(withIdea(), decide(makeProject(idea, projectId(6), commandId(10)), sam.personId, withIdea(), now));
+    const undone = landed(made, decide(takeBack(commandId(10)), sam.personId, made, now));
+
+    expect(undone.ideas).toEqual([idea]);
+    expect(visibleProjects(sam.personId, undone)).toMatchObject({ projects: [samsProject] });
+  });
+
+  test("Make a Project can't be taken back once the Idea has changed since: a Delete isn't overwritten", () => {
+    const made = landed(withIdea(), decide(makeProject(idea, projectId(6), commandId(10)), sam.personId, withIdea(), now));
+    const deleted = landed(made, decide({ type: "deleteIdea", id: commandId(11), circleId: home.id, ideaId: idea.id }, sam.personId, made, now));
+
+    expect(decide(takeBack(commandId(10)), sam.personId, deleted, now)).toEqual(changedSince);
+  });
+
+  test("Jo can't take back Sam's Make a Project: notFound, the same as an activity that doesn't exist", () => {
+    const made = landed(withIdea(), decide(makeProject(idea, projectId(6), commandId(10)), sam.personId, withIdea(), now));
+
+    expect(decide(takeBack(commandId(10)), jo.personId, made, now)).toEqual(notFound);
+    expect(decide(takeBack(commandId(99)), jo.personId, made, now)).toEqual(notFound);
+  });
+
+  test("Add to a Project: words that make a Heading are added as one, and the Idea is sorted", () => {
+    const decision = decide(addIdea(idea, "Tyres", { kind: "heading" }), sam.personId, withIdea(), now);
+
+    expect(decision).toMatchObject({
+      changes: [
+        { kind: "createLine", line: { words: "Tyres", kind: "heading" } },
+        { kind: "updateIdea", ideaId: idea.id, before: { state: "unsorted" }, after: { state: "added" } },
+        touch(),
+      ],
+      activity: { verb: "line.added", lineId: lineId(60), after: { kind: "heading" }, idea: { id: idea.id, after: { state: "added" } } },
+    });
+  });
+
+  test("Add to a Project, as a list item, keeps the words without the marker", () => {
+    const listed = { ...idea, text: "- Locking wheel nut" };
+
+    expect(decide(addIdea(listed, "Locking wheel nut", { listItem: true }), sam.personId, { ...page([]), ideas: [listed] }, now)).toMatchObject({
+      changes: [{ line: { words: "Locking wheel nut", listItem: true } }, { after: { state: "added" } }, touch()],
+    });
+  });
+
+  test("Add to a Project with words that aren't the Idea's is invalid", () => {
+    expect(decide(addIdea(idea, "Something else"), sam.personId, withIdea(), now)).toEqual(invalid);
+  });
+
+  test("Add to a Project, taken back: the line goes and the Idea is unsorted again", () => {
+    const added = landed(withIdea(), decide(addIdea(idea, "Tyres", { kind: "heading", id: commandId(10) }), sam.personId, withIdea(), now));
+    const undone = landed(added, decide(takeBack(commandId(10)), sam.personId, added, now));
+
+    expect(undone.ideas).toEqual([idea]);
+    expect(wordsOn(undone)).toEqual([]);
+  });
+
+  test("an Idea already sorted or deleted is changedSince", () => {
+    const sorted = { ...idea, state: "promoted" as const };
+
+    expect(decide(makeProject(sorted), sam.personId, { ...page([]), ideas: [sorted] }, now)).toEqual(changedSince);
+    expect(decide(addIdea(sorted, "Tyres:"), sam.personId, { ...page([]), ideas: [sorted] }, now)).toEqual(changedSince);
+  });
+
+  test("Jo can't make a Project from Sam's Idea, or add it to one: notFound, the same as a missing Idea", () => {
+    const missing = { ...idea, id: ideaId(99) };
+
+    expect(decide(makeProject(idea), jo.personId, withIdea(), now)).toEqual(notFound);
+    expect(decide(makeProject(missing), jo.personId, withIdea(), now)).toEqual(notFound);
+    expect(decide(addIdea(idea, "Tyres"), jo.personId, withIdea(), now)).toEqual(notFound);
+    expect(decide(addIdea(missing, "Tyres"), jo.personId, withIdea(), now)).toEqual(notFound);
+  });
+});
+
 describe("a missing or hidden Project or line answers like one that was never there", () => {
   const hiddenProject = { ...samsProject, removedAt: now };
   const removedLine = tick(1, { removedAt: now });
+  const idea = ideaBy(sam, 1);
   const commands: [string, Command][] = [
     ["rename", rename("Snow tyres")],
     ["add a line", add("Milk")],
@@ -498,20 +614,21 @@ describe("a missing or hidden Project or line answers like one that was never th
     ["untick", mark("untickLine", lineId(1))],
     ["drop", mark("dropLine", lineId(1))],
     ["bring back", mark("bringBackLine", lineId(1))],
+    ["add an Idea", addIdea(idea, idea.text)],
   ];
 
   test.each(commands)("%s", (_what, command) => {
-    const missing = homeWith();
+    const missing = homeWith({ ideas: [idea] });
 
     expect(decide(command, sam.personId, missing, now)).toEqual(notFound);
     expect(decide(command, sam.personId, { ...missing, projects: [hiddenProject], lines: [tick(1)] }, now)).toEqual(notFound);
-    if ("lineId" in command && command.type !== "addLine") {
+    if ("lineId" in command && command.type !== "addLine" && command.type !== "addIdeaToProject") {
       expect(decide(command, sam.personId, { ...missing, projects: [samsProject], lines: [removedLine] }, now)).toEqual(notFound);
     }
   });
 
   test.each(commands)("%s by someone who isn't a current Member", (_what, command) => {
-    const snapshot = page([tick(1)]);
+    const snapshot = page([tick(1)], { ideas: [idea] });
 
     expect(decide(command, izzy.personId, snapshot, now)).toEqual(notFound);
     expect(decide(command, kit, snapshot, now)).toEqual(notFound);
@@ -532,6 +649,17 @@ describe("sending a page command again", () => {
     expect(decide(mark("dropLine", lineId(1)), jo.personId, after, now)).toEqual(invalid);
   });
 
+  test("Make a Project from another Idea under the same id is invalid, not the earlier answer", () => {
+    const one = ideaBy(sam, 1);
+    const other = ideaBy(sam, 2);
+    const snapshot = homeWith({ ideas: [one, other] });
+    const made = landed(snapshot, decide(makeProject(one), sam.personId, snapshot, now));
+
+    expect(decide(makeProject(other, projectId(7)), sam.personId, made, now)).toEqual(invalid);
+    // Into the same Project id, the rules refuse it, and that's the answer rather than the earlier one.
+    expect(decide(makeProject(other), sam.personId, made, now)).toEqual(notFound);
+  });
+
   test("the same tap on another line under that id is invalid", () => {
     const before = page([tick(1), tick(2)]);
     const after = landed(before, decide(mark("tickLine", lineId(1)), jo.personId, before, now));
@@ -541,13 +669,16 @@ describe("sending a page command again", () => {
 });
 
 test("every accepted page decision moves its Project's lastActivity exactly once, so writes to one page are one at a time", () => {
-  const before = page([tick(1), tick(2, { done }), tick(3, { dropped: done })]);
+  const idea = ideaBy(sam, 1);
+  const before = page([tick(1), tick(2, { done }), tick(3, { dropped: done })], { ideas: [idea] });
   const ticked = landed(before, decide(mark("tickLine", lineId(1), commandId(10)), sam.personId, before, now));
   const made = landed(homeWith(), decide(create("Winter tyres", projectId(5), commandId(10)), sam.personId, homeWith(), now));
   const decisions: [Decision, number][] = [
     [decide(create("Tyres"), sam.personId, before, now), 0],
+    [decide(makeProject(idea), sam.personId, before, now), 0],
     [decide(rename("Snow tyres"), sam.personId, before, now), 1],
     [decide(add("Milk"), sam.personId, before, now), 1],
+    [decide(addIdea(idea, idea.text), sam.personId, before, now), 1],
     [decide(change(lineId(1), "Fit chains"), sam.personId, before, now), 1],
     [decide(mark("tickLine", lineId(1)), sam.personId, before, now), 1],
     [decide(mark("untickLine", lineId(2)), sam.personId, before, now), 1],
@@ -564,16 +695,19 @@ test("every accepted page decision moves its Project's lastActivity exactly once
 });
 
 test("an activity record never holds words", () => {
-  const snapshot = page([tick(1)]);
+  const idea = ideaBy(sam, 1);
+  const snapshot = page([tick(1)], { ideas: [idea] });
   const decisions: Decision[] = [
     decide(create("Secret title"), sam.personId, snapshot, now),
     decide(rename("Secret title"), sam.personId, snapshot, now),
     decide(add("Secret words"), sam.personId, snapshot, now),
     decide(change(lineId(1), "Secret words"), sam.personId, snapshot, now),
+    decide(makeProject(idea), sam.personId, snapshot, now),
+    decide(addIdea(idea, idea.text), sam.personId, snapshot, now),
   ];
 
   for (const decision of decisions) {
     const activity: Activity = accepted(decision).activity;
-    expect(JSON.stringify(activity)).not.toMatch(/Secret|Winter tyres|Tick 1/);
+    expect(JSON.stringify(activity)).not.toMatch(/Secret|Sam's idea|Winter tyres|Tick 1/);
   }
 });

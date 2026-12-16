@@ -1,13 +1,14 @@
 // Commands on a Project's page (ADR 0004): one command changes one line or the Project itself, never the
 // whole page, and each can be taken back under ADR 0006 D2's one condition.
 import type { Accepted, Change, Decision, Reworded } from "./decide";
-import type { ActivityId, CircleId, LineId, ProjectId } from "./ids";
+import type { ActivityId, CircleId, IdeaId, LineId, ProjectId } from "./ids";
+import { keepsWords } from "./inference/infer";
 import { positionFrom, type Position } from "./position";
-import { fieldNames, sameFields, type Activity, type CircleSnapshot, type Line, type LineFields, type LineKind, type Mark, type PageActivity, type Project, type ProjectFields } from "./records";
-import { lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
+import { fieldNames, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type LineKind, type Mark, type PageActivity, type Project, type ProjectFields } from "./records";
+import { ideaSeenBy, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
 import { checkIdeaWords } from "./words";
 
-export type PageCommand = CreateProject | RenameProject | AddLine | ChangeLine | MarkLine;
+export type PageCommand = CreateProject | RenameProject | AddLine | ChangeLine | MarkLine | MakeProject | AddIdeaToProject;
 
 interface Sent {
   id: ActivityId;
@@ -60,17 +61,42 @@ export interface MarkLine extends Sent {
   lineId: LineId;
 }
 
+/** Make a Project from an Idea: its words become the title. */
+export interface MakeProject extends Sent {
+  type: "makeProject";
+  ideaId: IdeaId;
+  projectId: ProjectId;
+}
+
+/** Add to a Project: the Idea's words become a line, as the label showed it. */
+export interface AddIdeaToProject extends Sent, Shown {
+  type: "addIdeaToProject";
+  ideaId: IdeaId;
+  projectId: ProjectId;
+  lineId: LineId;
+  position: Position;
+}
+
 type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
 
 /** Called by `decide` once membership, a retry and the clock have been checked. */
 export function decidePage(command: PageCommand, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   switch (command.type) {
     case "createProject":
-      return createProject(command, recorded, snapshot);
+      return createProject(command.projectId, command.title, undefined, recorded, snapshot);
+    case "makeProject": {
+      const sorted = sorting(command.ideaId, "promoted", recorded, snapshot);
+      return typeof sorted === "string" ? refused(sorted) : createProject(command.projectId, sorted.idea.text, sorted, recorded, snapshot);
+    }
     case "renameProject":
       return renameProject(command, recorded, snapshot);
     case "addLine":
-      return addLine(command, recorded, snapshot);
+      return addLine(command, undefined, recorded, snapshot);
+    case "addIdeaToProject": {
+      const sorted = sorting(command.ideaId, "added", recorded, snapshot);
+      if (typeof sorted === "string") return refused(sorted);
+      return keepsWords(sorted.idea.text, command.words) ? addLine(command, sorted, recorded, snapshot) : refused("invalid");
+    }
     case "changeLine":
       return changeLine(command, recorded, snapshot);
     default:
@@ -84,16 +110,35 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
 }
 
 /** A new line's words, and a key that later adds can make keys beside. */
-function newLineWorks(command: AddLine): boolean {
+function newLineWorks(command: AddLine | AddIdeaToProject): boolean {
   return shapeWorks(command) && positionFrom(command.position) !== undefined;
 }
 
-function createProject({ projectId, title }: CreateProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+/** The Idea being made into a Project or added to one: the actor's own, still unsorted. */
+interface Sorting {
+  idea: { text: string };
+  change: Change;
+  named: NonNullable<PageActivity["idea"]>;
+}
+
+function sorting(ideaId: IdeaId, state: "promoted" | "added", recorded: Recorded, snapshot: CircleSnapshot): Sorting | "notFound" | "changedSince" {
+  const idea = ideaSeenBy(recorded.by, ideaId, snapshot);
+  if (idea === undefined) return "notFound";
+  if (idea.state !== "unsorted") return "changedSince";
+  const before: IdeaFields = { state: idea.state };
+  const after: IdeaFields = { state };
+  return { idea, change: { kind: "updateIdea", ideaId, before, after }, named: { id: ideaId, before, after } };
+}
+
+function createProject(projectId: ProjectId, title: string, sorted: Sorting | undefined, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   // Taken is notFound, not invalid, as for an Idea's id.
   if (snapshot.projects.some((project) => project.id === projectId)) return refused("notFound");
   if (checkIdeaWords(title) !== "ok") return refused("invalid");
   const project: Project = { id: projectId, circleId: recorded.circleId, createdBy: recorded.by, createdAt: recorded.at, title, earlier: [], lastActivity: recorded.id, lastActivityAt: recorded.at };
-  return accepted([{ kind: "createProject", project }], { ...recorded, verb: "project.created", projectId, after: {} });
+  return accepted(
+    [{ kind: "createProject", project }, ...(sorted ? [sorted.change] : [])],
+    { ...recorded, verb: "project.created", projectId, after: {}, ...(sorted && { idea: sorted.named }) },
+  );
 }
 
 function renameProject(command: RenameProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
@@ -104,7 +149,7 @@ function renameProject(command: RenameProject, recorded: Recorded, snapshot: Cir
   return accepted([touched(project, {}, {}, rewording(project, command.title, project.title, recorded.id))], { ...recorded, verb: "project.renamed", projectId: project.id, before: {}, after: {}, reworded: true });
 }
 
-function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+function addLine(command: AddLine | AddIdeaToProject, sorted: Sorting | undefined, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const project = projectSeenBy(recorded.by, command.projectId, snapshot);
   if (project === undefined || snapshot.lines.some((line) => line.id === command.lineId)) return refused("notFound");
   if (!newLineWorks(command)) return refused("invalid");
@@ -120,7 +165,10 @@ function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot)
     position: command.position,
     earlier: [],
   };
-  return accepted([{ kind: "createLine", line }, touched(project)], { ...recorded, verb: "line.added", projectId: project.id, lineId: line.id, after });
+  return accepted(
+    [{ kind: "createLine", line }, ...(sorted ? [sorted.change] : []), touched(project)],
+    { ...recorded, verb: "line.added", projectId: project.id, lineId: line.id, after, ...(sorted && { idea: sorted.named }) },
+  );
 }
 
 function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
@@ -176,14 +224,16 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   // Hidden records are found too: a take-back of a take-back brings them back.
   const project = projectOpenTo(recorded.by, earlier.projectId, snapshot);
   const line = earlier.lineId && snapshot.lines.find((candidate) => candidate.id === earlier.lineId);
+  const idea = earlier.idea && ideaSeenBy(recorded.by, earlier.idea.id, snapshot);
   // A line's action needs its page there; the Project's own can bring it back.
   const pageGone = earlier.lineId !== undefined && (line === undefined || project?.removedAt !== undefined);
-  if (project === undefined || pageGone) return refused("notFound");
+  if (project === undefined || pageGone || (earlier.idea !== undefined && idea === undefined)) return refused("notFound");
 
   const record: Project | Line = line || project;
   const stillThere =
     (earlier.before === undefined ? asCreated(record, earlier.after, snapshot) : sameFields(record, earlier.before, earlier.after)) &&
-    (!earlier.reworded || record.earlier.at(-1)?.activityId === earlier.id);
+    (!earlier.reworded || record.earlier.at(-1)?.activityId === earlier.id) &&
+    (idea === undefined || earlier.idea === undefined || sameFields(idea, earlier.idea.before, earlier.idea.after));
   if (!stillThere) return refused("changedSince");
 
   const before: LineFields = earlier.before === undefined ? {} : earlier.after;
@@ -193,9 +243,11 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   if (line && (marksDropped || leavesDoneOnNonTick(line, before, after))) return refused("changedSince");
   const restored = earlier.reworded ? record.earlier.at(-1) : undefined;
   const reworded = restored && rewording(record, restored.words, "words" in record ? record.words : record.title, recorded.id);
+  const sorted = earlier.idea && { id: earlier.idea.id, before: earlier.idea.after, after: earlier.idea.before };
   const changes: Change[] = line
     ? [{ kind: "updateLine", lineId: line.id, before, after, ...(reworded && { reworded }) }, touched(project)]
     : [touched(project, before, after, reworded)];
+  if (sorted) changes.push({ kind: "updateIdea", ideaId: sorted.id, before: sorted.before, after: sorted.after });
   return accepted(changes, {
     ...recorded,
     verb: "takenBack",
@@ -204,6 +256,7 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
     before,
     after,
     ...(reworded && { reworded: true }),
+    ...(sorted && { idea: sorted }),
     undoes: earlier.id,
   });
 }
@@ -253,8 +306,10 @@ function refused(reason: "notFound" | "changedSince" | "invalid"): Decision {
 
 const verbOf = {
   createProject: "project.created",
+  makeProject: "project.created",
   renameProject: "project.renamed",
   addLine: "line.added",
+  addIdeaToProject: "line.added",
   changeLine: "line.changed",
   tickLine: "line.ticked",
   untickLine: "line.unticked",
@@ -262,9 +317,10 @@ const verbOf = {
   bringBackLine: "line.broughtBack",
 } as const;
 
-/** Whether `done` is this page command already done: the same verb, on the same record. */
+/** Whether `done` is this page command already done: the same verb, on the same record, sorting the same Idea. */
 export function isPageRetry(command: PageCommand, done: Activity): boolean {
   if (!("projectId" in done) || done.verb !== verbOf[command.type]) return false;
   const target = "lineId" in command ? command.lineId : command.projectId;
-  return (done.lineId ?? done.projectId) === target;
+  const idea = "ideaId" in command ? command.ideaId : undefined;
+  return (done.lineId ?? done.projectId) === target && done.idea?.id === idea;
 }

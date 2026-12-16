@@ -4,9 +4,9 @@
 export { decide, withinClockWindow, type Accepted, type Change, type Command, type Decision, type Reason, type Reworded } from "./decide";
 export { checkIdeaWords } from "./words";
 export { idFrom, inviteHashFrom, newId, serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
-export { infer, sectionOf, type Escape, type Inferred, type Section } from "./inference/infer";
+export { infer, keepsWords, sectionOf, type Escape, type Inferred, type Section } from "./inference/infer";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
-export type { AddLine, ChangeLine, CreateProject, MarkLine, PageCommand, RenameProject } from "./pages";
+export type { AddIdeaToProject, AddLine, ChangeLine, CreateProject, MakeProject, MarkLine, PageCommand, RenameProject } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";
 export { ideaStates, verbs } from "./records";
 export type { Activity, Circle, CircleSnapshot, EarlierWords, Idea, IdeaActivity, IdeaFields, IdeaState, Invite, Line, LineFields, LineKind, Mark, Member, MemberActivity, PageActivity, Project, ProjectFields, Verb } from "./records";
