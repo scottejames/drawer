@@ -389,7 +389,7 @@ test("on a 60-line page the toast covers neither the add box nor a line just tic
 
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByLabel("Add a line").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Ring the removal firm" }).click();
+  await page.getByRole("button", { name: "Ring the removal firm", exact: true }).click();
   await page.getByRole("button", { name: /make it a Tick/ }).click();
   await page.getByRole("button", { name: "Save" }).click();
   const tick = page.getByRole("button", { name: "Tick Ring the removal firm" });
@@ -399,5 +399,37 @@ test("on a 60-line page the toast covers neither the add box nor a line just tic
   await expect(page.getByRole("status")).toHaveText("Ticked.Undo");
   const line = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Untick Ring the removal firm" }) });
   expect(overlaps(await page.getByRole("status").boundingBox(), await line.boundingBox())).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("on a 60-line page, a line added from a fresh open lands next to the box, in sight, with no jump-scroll (Scott, 16 Dec)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Christmas");
+  const box = page.getByLabel("Add a line");
+  await box.fill("Izzy:");
+  await box.press("Enter");
+  await paste(page, Array.from({ length: 5 }, (_, n) => `For Izzy ${n + 1}`).join("\n"));
+  await box.fill("Jo:");
+  await box.press("Enter");
+  await paste(page, Array.from({ length: 53 }, (_, n) => `For Jo ${n + 1}`).join("\n"));
+  await expect(lines(page)).toHaveCount(60);
+  await page.getByRole("button", { name: "‹ Projects" }).click();
+  await page.getByRole("button", { name: "Christmas" }).click();
+  await expect(lines(page)).toHaveCount(60);
+
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  await expect(page.getByLabel("Where").locator("option:checked")).toHaveText("Under Izzy");
+  const boxAt = (await box.boundingBox())?.y;
+  await box.fill("Batteries");
+  await box.press("Enter");
+
+  const added = lines(page).filter({ hasText: "Batteries" });
+  await expect(added).toBeInViewport();
+  await expect(lines(page).nth(6)).toContainText("Batteries");
+  // No jump: the box stays under the finger (the page moves by the new line only, as it grows above the box).
+  expect(Math.abs(((await box.boundingBox())?.y ?? 0) - (boxAt ?? 0))).toBeLessThan(1);
+  expect(await page.evaluate("scrollY")).toBeLessThanOrEqual(((await added.boundingBox())?.height ?? 0) + 1);
   expect(errors).toEqual([]);
 });

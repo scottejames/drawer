@@ -13,7 +13,8 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
 - **The Ideas | Projects tabs sit at the top,** under the header, and stay there as a long page scrolls, as in the round-10 prototype (they were at the bottom).
 - **Switching tabs reads the tab again,** as coming back to the app does.
 - **Adding lines** (fixes from the ui check and the household check on the test site):
-  - "+ Add a line" opens at the end of the page, not in the first section.
+  - "+ Add a line" opens under the first heading, as in round 10, and the box sits where the line will go, so the new line appears next to it, in sight. **Where** always shows its choice ("Under Izzy"), on a page with no headings too ("Top of the page"). At the end only when you pick it (Scott, 16 Dec).
+  - A line added after others on a page with no headings is labelled by the whole page, as at the end (it was shown as a Tick after 60 Plain lines).
   - The box stays where your finger is as lines are added above it, so quick taps on Add keep landing on Add, and its Add button fits its card.
   - A paste of several lines shows them with their labels first; **Add N lines** or **Cancel**.
   - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading at the end: Sam.").

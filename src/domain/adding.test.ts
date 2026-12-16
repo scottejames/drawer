@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { placedAt, placesFor, whereAfter } from "./adding";
+import { goesAfter, placedAt, placesFor, sectionInto, whereAfter } from "./adding";
 import { lineOn, projectBy, sam } from "./fixtures";
 import { byPosition } from "./position";
 import type { Line } from "./records";
@@ -60,15 +60,15 @@ describe("where the add box opens", () => {
     ["the section of the last line you added or changed, after it", pressure, { where: tyres.id, after: pressure.id }],
     ["under a heading you added, after it", garage, { where: garage.id, after: garage.id }],
     ["the top, after a line above every heading", intro, { where: "top", after: intro.id }],
-    // Household check, 16 Dec: lines meant for the end went into the first section ("Under Izzy").
-    ["otherwise the end of the page", undefined, { where: "end" }],
+    // Scott, 16 Dec: where you can see it, next to the box; the end only when someone picks it in Where.
+    ["otherwise the first section", undefined, { where: tyres.id }],
   ])("%s", (_case, touched, opens) => {
     expect(whereAfter(page, touched?.id)).toEqual(opens);
   });
 
-  test("the end of a page with no headings, or none at all", () => {
-    expect(whereAfter([intro, nut], undefined)).toEqual({ where: "end" });
-    expect(whereAfter([], undefined)).toEqual({ where: "end" });
+  test("the top of a page with no headings, or none at all", () => {
+    expect(whereAfter([intro, nut], undefined)).toEqual({ where: "top" });
+    expect(whereAfter([], undefined)).toEqual({ where: "top" });
   });
 });
 
@@ -88,5 +88,32 @@ describe("where a line went, for the toast (ui check, 16 Dec: it said 'at the to
     expect(placedAt([intro, nut], last as Line["position"])).toEqual({ at: "end" });
     const [first] = placesFor([], "end");
     expect(placedAt([], first as Line["position"])).toEqual({ at: "top" });
+  });
+});
+
+describe("the line the next one goes after, where the add box sits so the new line is next to it", () => {
+  test.each([
+    ["the top: none, so the box sits above the page", "top" as const, undefined, undefined],
+    ["a heading: the last line of its section", tyres.id, undefined, pressure.id],
+    ["the end: the last line", "end" as const, undefined, ring.id],
+    ["after the line just added", tyres.id, nut.id, nut.id],
+  ])("%s", (_case, where, after, line) => {
+    expect(goesAfter(page, where, after)).toBe(line);
+  });
+});
+
+describe("the section a line goes into, for its label (e2e, 16 Dec: a line after 60 Plain lines was shown as a Tick)", () => {
+  test.each([
+    ["the top: none", "top" as const, undefined, "top"],
+    ["under a heading: its section", tyres.id, nut.id, tyres.id],
+    ["after a line above every heading: none", "top" as const, intro.id, "top"],
+    ["the end: the end", "end" as const, ring.id, "end"],
+  ])("%s", (_case, where, after, into) => {
+    expect(sectionInto(page, where, after)).toBe(into);
+  });
+
+  test("after a line on a page with no headings: the whole page, as at the end", () => {
+    expect(sectionInto([intro, nut, pressure], "top", nut.id)).toBe("end");
+    expect(sectionInto([intro, nut, pressure], "top", undefined)).toBe("top");
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { lastActionOn, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { goesAfter, lastActionOn, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { RetryAlert } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
@@ -28,7 +28,7 @@ export function ProjectPage({
   const circleId = projects.snapshot.circle.id;
   /** "today" is the day the page was opened. */
   const [now] = useState(() => new Date());
-  const [adding, setAdding] = useState<Adding | undefined>(() => (startAdding ? { ...whereAfter([], undefined), text: "" } : undefined));
+  const [adding, setAdding] = useState<Adding | undefined>(() => (startAdding ? { where: "top", text: "" } : undefined));
   /** The line last added or changed here in this visit: the add box opens in its section. */
   const [touched, setTouched] = useState<LineId>();
   const [editing, setEditing] = useState<LineId>();
@@ -59,7 +59,8 @@ export function ProjectPage({
   const notice = projects.notice?.projectId === projectId ? projects.notice : undefined;
   const byLine = notice?.lineId !== undefined && lines.some((line) => line.id === notice.lineId);
   const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
-  const anchor = adding?.after !== undefined && lines.some((line) => line.id === adding.after && line.dropped === undefined) ? adding.after : undefined;
+  // The box sits where the next line goes, so it's added next to the box, in sight (Scott, 16 Dec).
+  const anchor = adding && goesAfter(lines, adding.where, adding.after);
   const addBox = adding && (
     <AddBox
       page={lines}

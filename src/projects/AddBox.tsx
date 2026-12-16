@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
-import { checkIdeaWords, infer, placedAt, placesFor, sectionOf, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { checkIdeaWords, infer, placedAt, placesFor, sectionInto, sectionOf, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -36,7 +36,7 @@ export function AddBox({
   ids: { circleId: Command["circleId"]; projectId: ProjectId };
 }) {
   const box = useRef<HTMLInputElement>(null);
-  const shown = infer(adding.text, sectionOf(page, adding.where), adding.escape);
+  const shown = infer(adding.text, sectionOf(page, sectionInto(page, adding.where, adding.after)), adding.escape);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
   const heldAt = useRef(adding.heldAt);
 
@@ -175,20 +175,17 @@ export function AddBox({
       </button>
       {adding.tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       <div className="field-row">
-        {headings.length > 0 && (
-          <>
-            <label htmlFor="add-where">Where</label>
-            <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, escape: undefined })}>
-              <option value="top">Top of the page</option>
-              {headings.map((heading) => (
-                <option key={heading.id} value={heading.id}>
-                  Under {heading.words}
-                </option>
-              ))}
-              <option value="end">At the end</option>
-            </select>
-          </>
-        )}
+        {/* Always shown, so where a line goes is never a surprise (Scott, 16 Dec). */}
+        <label htmlFor="add-where">Where</label>
+        <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, escape: undefined })}>
+          <option value="top">Top of the page</option>
+          {headings.map((heading) => (
+            <option key={heading.id} value={heading.id}>
+              Under {heading.words}
+            </option>
+          ))}
+          <option value="end">At the end</option>
+        </select>
         <button type="button" className="btn" onClick={onClose}>
           Close
         </button>

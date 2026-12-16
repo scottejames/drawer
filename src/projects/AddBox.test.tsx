@@ -105,8 +105,8 @@ test("a paste of 10 lines adds each as Plain, list items kept, in order, sent on
   fireEvent.click(screen.getByRole("button", { name: "Add 10 lines" }));
 
   expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("Added 10 lines at the end.Undo");
-  const expected = ["Already here", "Call the vet", "passports", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`)];
+  expect(screen.getByRole("status").textContent).toBe("Added 10 lines at the top.Undo");
+  const expected = ["Call the vet", "passports", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
   await vi.waitFor(() => expect(sam.stored().lines.toSorted((a, b) => (a.position < b.position ? -1 : 1)).map((line) => line.words)).toEqual(expected));
   expect(most).toBe(1);
   expect(sam.stored().lines.filter((line) => line.kind !== "plain")).toEqual([]);
@@ -191,11 +191,13 @@ test("the toast says where the line went, truly, and a heading by its own words"
   await open(sam, "Christmas");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
 
-  // Opens at the end (household check, 16 Dec), which is under the last heading.
-  expect(screen.getByLabelText<HTMLSelectElement>("Where").value).toBe("end");
+  // Opens in the first section, and Where says so (Scott, 16 Dec); the box sits where the line will go.
+  expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Under Izzy");
+  expect(lines().slice(0, 3)).toEqual(["Izzy", "Scarf", expect.stringContaining("Add")]);
   type("Batteries");
   add();
-  expect(screen.getByRole("status").textContent).toBe("Added under Jo: Plain.Undo");
+  expect(screen.getByRole("status").textContent).toBe("Added under Izzy: Plain.Undo");
+  expect(lines().slice(0, 4)).toEqual(["Izzy", "Scarf", expect.stringMatching(/^Batteries/), expect.stringContaining("Add")]);
 
   type("Sam:");
   add();
@@ -219,4 +221,13 @@ test("adding keeps the box where the finger is: the page scrolls by as much as t
 
   expect(scrolled).toHaveBeenCalledWith(0, 52);
   vi.restoreAllMocks();
+});
+
+test("Where always shows its choice, on a page with no headings too", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Packing", [["Passports", "plain"]]);
+  await open(sam, "Packing");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+
+  expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Top of the page");
 });
