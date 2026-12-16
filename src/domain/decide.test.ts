@@ -4,7 +4,7 @@ import { checkIdeaWords } from "./words";
 import {
   captureOf,
   commandId,
-  deleteOf,
+  archiveOf,
   home,
   homeWith,
   ideaBy,
@@ -33,8 +33,8 @@ const capture = (newIdea: IdeaId, text: string, id = commandId(1)): Command => (
   ideaId: newIdea,
   text,
 });
-const deleteIdea = (idea: IdeaId, id = commandId(2)): Command => ({
-  type: "deleteIdea",
+const archiveIdea = (idea: IdeaId, id = commandId(2)): Command => ({
+  type: "archiveIdea",
   id,
   circleId: home.id,
   ideaId: idea,
@@ -133,13 +133,13 @@ describe("capturing an Idea", () => {
   });
 });
 
-describe("deleting an Idea", () => {
-  test("its author's Delete sets the state to deleted, keeps its own id on the Idea for Undo, and records the state before", () => {
+describe("archiving an Idea", () => {
+  test("its author's Archive sets the state to archived, keeps its own id on the Idea for Undo, and records the state before", () => {
     const idea = ideaBy(sam, 1, "later");
 
-    const decision = decide(deleteIdea(idea.id), sam.personId, homeWith({ ideas: [idea] }), now);
+    const decision = decide(archiveIdea(idea.id), sam.personId, homeWith({ ideas: [idea] }), now);
 
-    const after = { state: "deleted", deletedIn: commandId(2) };
+    const after = { state: "archived", archivedIn: commandId(2) };
     expect(decision).toEqual({
       outcome: "accepted",
       changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "later" }, after }],
@@ -148,7 +148,7 @@ describe("deleting an Idea", () => {
         circleId: home.id,
         by: sam.personId,
         at: now,
-        verb: "idea.deleted",
+        verb: "idea.archived",
         ideaId: idea.id,
         before: { state: "later" },
         after,
@@ -158,23 +158,23 @@ describe("deleting an Idea", () => {
     expect(decision.outcome === "accepted" && "before" in decision.activity && Object.keys(decision.activity.before ?? {})).toEqual(["state"]);
   });
 
-  test("deleting an Idea that is already deleted is changedSince", () => {
-    const deleted = ideaBy(sam, 1, "deleted");
+  test("archiving an Idea that is already archived is changedSince", () => {
+    const archived = ideaBy(sam, 1, "archived");
 
-    expect(decide(deleteIdea(deleted.id), sam.personId, homeWith({ ideas: [deleted] }), now)).toEqual(changedSince);
+    expect(decide(archiveIdea(archived.id), sam.personId, homeWith({ ideas: [archived] }), now)).toEqual(changedSince);
   });
 });
 
-describe("taking back a Delete (Undo)", () => {
+describe("taking back an Archive (Undo)", () => {
   test("restores the state the Idea had before: a Later Idea goes back to Later", () => {
-    const idea = ideaBy(sam, 1, "deleted");
-    const deletion = deleteOf(idea, "later", 10);
+    const idea = ideaBy(sam, 1, "archived");
+    const archiving = archiveOf(idea, "later", 10);
 
-    const decision = decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now);
+    const decision = decide(takeBack(archiving.id), sam.personId, homeWith({ ideas: [idea], activity: [archiving] }), now);
 
     expect(decision).toEqual({
       outcome: "accepted",
-      changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "deleted" }, after: { state: "later" } }],
+      changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "archived" }, after: { state: "later" } }],
       activity: {
         id: commandId(3),
         circleId: home.id,
@@ -182,55 +182,55 @@ describe("taking back a Delete (Undo)", () => {
         at: now,
         verb: "takenBack",
         ideaId: idea.id,
-        before: { state: "deleted" },
+        before: { state: "archived" },
         after: { state: "later" },
-        undoes: deletion.id,
+        undoes: archiving.id,
       },
     });
   });
 
-  test("taking back a Delete that kept its id clears that id along with restoring the state", () => {
-    const deletion = { ...deleteOf(ideaBy(sam, 1), "unsorted", 10), after: { state: "deleted" as const, deletedIn: commandId(10, nowMs - 30 * minutes) } };
-    const idea = { ...ideaBy(sam, 1, "deleted"), deletedIn: deletion.id };
+  test("taking back an Archive that kept its id clears that id along with restoring the state", () => {
+    const archiving = { ...archiveOf(ideaBy(sam, 1), "unsorted", 10), after: { state: "archived" as const, archivedIn: commandId(10, nowMs - 30 * minutes) } };
+    const idea = { ...ideaBy(sam, 1, "archived"), archivedIn: archiving.id };
 
-    const decision = decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now);
+    const decision = decide(takeBack(archiving.id), sam.personId, homeWith({ ideas: [idea], activity: [archiving] }), now);
 
     expect(decision).toMatchObject({
       outcome: "accepted",
-      changes: [{ kind: "updateIdea", ideaId: idea.id, before: deletion.after, after: { state: "unsorted" } }],
+      changes: [{ kind: "updateIdea", ideaId: idea.id, before: archiving.after, after: { state: "unsorted" } }],
     });
   });
 
-  test("a Delete can't be taken back once the Idea was deleted again by another Delete", () => {
-    const deletion = { ...deleteOf(ideaBy(sam, 1), "unsorted", 10), after: { state: "deleted" as const, deletedIn: commandId(10, nowMs - 30 * minutes) } };
-    const idea = { ...ideaBy(sam, 1, "deleted"), deletedIn: commandId(12) };
+  test("an Archive can't be taken back once the Idea was archived again by another Archive", () => {
+    const archiving = { ...archiveOf(ideaBy(sam, 1), "unsorted", 10), after: { state: "archived" as const, archivedIn: commandId(10, nowMs - 30 * minutes) } };
+    const idea = { ...ideaBy(sam, 1, "archived"), archivedIn: commandId(12) };
 
-    expect(decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now)).toEqual(changedSince);
+    expect(decide(takeBack(archiving.id), sam.personId, homeWith({ ideas: [idea], activity: [archiving] }), now)).toEqual(changedSince);
   });
 
-  test("is refused with changedSince if the Idea changed after the Delete, and nothing is written", () => {
+  test("is refused with changedSince if the Idea changed after the Archive, and nothing is written", () => {
     const idea = ideaBy(sam, 1, "unsorted");
-    const deletion = deleteOf(idea, "later", 10);
+    const archiving = archiveOf(idea, "later", 10);
 
     expect(
-      decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now),
+      decide(takeBack(archiving.id), sam.personId, homeWith({ ideas: [idea], activity: [archiving] }), now),
     ).toEqual(changedSince);
   });
 
-  test("every field the Delete wrote must still be there, not only the state", () => {
-    const idea = ideaBy(sam, 1, "deleted");
+  test("every field the Archive wrote must still be there, not only the state", () => {
+    const idea = ideaBy(sam, 1, "archived");
     // A field that arrives with Later (St2), so the take-back condition is pinned before it exists.
-    const after = { state: "deleted", laterUntil: "2027-01-09" } as IdeaFields;
-    const deletion = { ...deleteOf(idea, "later", 10), after };
+    const after = { state: "archived", laterUntil: "2027-01-09" } as IdeaFields;
+    const archiving = { ...archiveOf(idea, "later", 10), after };
 
     expect(
-      decide(takeBack(deletion.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion] }), now),
+      decide(takeBack(archiving.id), sam.personId, homeWith({ ideas: [idea], activity: [archiving] }), now),
     ).toEqual(changedSince);
   });
 
-  test("taking back the Undo deletes the Idea again", () => {
+  test("taking back the Undo archives the Idea again", () => {
     const idea = ideaBy(sam, 1, "later");
-    const deletion = deleteOf(idea, "later", 10);
+    const archiving = archiveOf(idea, "later", 10);
     const undo: Activity = {
       id: commandId(11),
       circleId: home.id,
@@ -238,16 +238,16 @@ describe("taking back a Delete (Undo)", () => {
       at: now,
       verb: "takenBack",
       ideaId: idea.id,
-      before: { state: "deleted" },
+      before: { state: "archived" },
       after: { state: "later" },
-      undoes: deletion.id,
+      undoes: archiving.id,
     };
 
-    const decision = decide(takeBack(undo.id), sam.personId, homeWith({ ideas: [idea], activity: [deletion, undo] }), now);
+    const decision = decide(takeBack(undo.id), sam.personId, homeWith({ ideas: [idea], activity: [archiving, undo] }), now);
 
     expect(decision).toMatchObject({
       outcome: "accepted",
-      changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "later" }, after: { state: "deleted" } }],
+      changes: [{ kind: "updateIdea", ideaId: idea.id, before: { state: "later" }, after: { state: "archived" } }],
       activity: { verb: "takenBack", undoes: undo.id },
     });
   });
@@ -263,18 +263,18 @@ describe("taking back a Delete (Undo)", () => {
 });
 
 describe("another Member's Idea looks exactly like a missing one", () => {
-  const samsIdea = ideaBy(sam, 1, "deleted");
-  const samsDelete = deleteOf(samsIdea, "unsorted", 10);
+  const samsIdea = ideaBy(sam, 1, "archived");
+  const samsArchive = archiveOf(samsIdea, "unsorted", 10);
   const samsCapture = captureOf(samsIdea, 11);
-  const snapshot = homeWith({ ideas: [samsIdea], activity: [samsCapture, samsDelete] });
+  const snapshot = homeWith({ ideas: [samsIdea], activity: [samsCapture, samsArchive] });
 
   test("Jo can't delete Sam's Idea: notFound, as for an id that doesn't exist", () => {
-    expect(decide(deleteIdea(samsIdea.id), jo.personId, snapshot, now)).toEqual(notFound);
-    expect(decide(deleteIdea(ideaId(99)), jo.personId, snapshot, now)).toEqual(notFound);
+    expect(decide(archiveIdea(samsIdea.id), jo.personId, snapshot, now)).toEqual(notFound);
+    expect(decide(archiveIdea(ideaId(99)), jo.personId, snapshot, now)).toEqual(notFound);
   });
 
-  test("Jo can't take back Sam's Delete: notFound, as for an activity that doesn't exist", () => {
-    expect(decide(takeBack(samsDelete.id), jo.personId, snapshot, now)).toEqual(notFound);
+  test("Jo can't take back Sam's Archive: notFound, as for an activity that doesn't exist", () => {
+    expect(decide(takeBack(samsArchive.id), jo.personId, snapshot, now)).toEqual(notFound);
     expect(decide(takeBack(commandId(99)), jo.personId, snapshot, now)).toEqual(notFound);
   });
 
@@ -285,14 +285,14 @@ describe("another Member's Idea looks exactly like a missing one", () => {
 
 describe("a command for another Circle is notFound", () => {
   const otherCircle = uuidv7At<CircleId>(Date.UTC(2026, 0, 2), 0);
-  const samsIdea = ideaBy(sam, 1, "deleted");
-  const samsDelete = deleteOf(samsIdea, "unsorted", 10);
-  const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
+  const samsIdea = ideaBy(sam, 1, "archived");
+  const samsArchive = archiveOf(samsIdea, "unsorted", 10);
+  const snapshot = homeWith({ ideas: [samsIdea], activity: [samsArchive] });
 
   test.each<Command>([
     { ...capture(ideaId(2), "Book the dentist"), circleId: otherCircle },
-    { ...deleteIdea(samsIdea.id), circleId: otherCircle },
-    { ...takeBack(samsDelete.id), circleId: otherCircle },
+    { ...archiveIdea(samsIdea.id), circleId: otherCircle },
+    { ...takeBack(samsArchive.id), circleId: otherCircle },
   ])("$type", (command) => {
     expect(decide(command, sam.personId, snapshot, now)).toEqual(notFound);
   });
@@ -308,7 +308,7 @@ describe("someone who isn't a current Member gets notFound for every command", (
     ["Izzy, who has left, even for her own Idea", izzy.personId],
   ])("%s", (_who, person) => {
     expect(decide(capture(ideaId(2), "Book the dentist"), person, snapshot, now)).toEqual(notFound);
-    expect(decide(deleteIdea(izzysIdea.id), person, snapshot, now)).toEqual(notFound);
+    expect(decide(archiveIdea(izzysIdea.id), person, snapshot, now)).toEqual(notFound);
     expect(decide(takeBack(izzysCapture.id), person, snapshot, now)).toEqual(notFound);
   });
 
@@ -329,47 +329,47 @@ describe("sending the same command again (a retry)", () => {
     expect(decide(retry, sam.personId, snapshot, now)).toEqual({ outcome: "accepted", changes: [], activity: capturing });
   });
 
-  test("of a Delete is answered as done, not changedSince, even though the Idea is now deleted", () => {
-    const deleted = { ...idea, state: "deleted" as const };
-    const deletion = deleteOf(deleted, "unsorted", 11);
+  test("of an Archive is answered as done, not changedSince, even though the Idea is now archived", () => {
+    const archived = { ...idea, state: "archived" as const };
+    const archiving = archiveOf(archived, "unsorted", 11);
 
     expect(
-      decide(deleteIdea(deleted.id, deletion.id), sam.personId, homeWith({ ideas: [deleted], activity: [deletion] }), now),
-    ).toEqual({ outcome: "accepted", changes: [], activity: deletion });
+      decide(archiveIdea(archived.id, archiving.id), sam.personId, homeWith({ ideas: [archived], activity: [archiving] }), now),
+    ).toEqual({ outcome: "accepted", changes: [], activity: archiving });
   });
 
-  const deletion = deleteOf(idea, "unsorted", 11);
+  const archiving = archiveOf(idea, "unsorted", 11);
 
   // Recent ids, so these check the used-id rule (decision 16) rather than the clock.
   const recentCapture = { ...capturing, id: commandId(13) };
-  const recentDeletion = { ...deletion, id: commandId(11) };
+  const recentDeletion = { ...archiving, id: commandId(11) };
 
   test.each<[string, Command, Decision]>([
-    ["a capture reusing a Delete's id", capture(ideaId(2), "Something new", recentDeletion.id), invalid],
-    ["a Delete reusing a capture's id", deleteIdea(idea.id, recentCapture.id), invalid],
-    ["a take-back of a capture, reusing a Delete's id", takeBack(recentCapture.id, recentDeletion.id), invalid],
-    ["a Delete of an Idea that doesn't exist", deleteIdea(ideaId(2), recentDeletion.id), notFound],
+    ["a capture reusing an Archive's id", capture(ideaId(2), "Something new", recentDeletion.id), invalid],
+    ["an Archive reusing a capture's id", archiveIdea(idea.id, recentCapture.id), invalid],
+    ["a take-back of a capture, reusing an Archive's id", takeBack(recentCapture.id, recentDeletion.id), invalid],
+    ["an Archive of an Idea that doesn't exist", archiveIdea(ideaId(2), recentDeletion.id), notFound],
   ])("that is a different command (%s) gets the rules' answer, and invalid where they'd accept it", (_what, command, expected) => {
     const withBoth = homeWith({ ideas: [idea], activity: [recentCapture, recentDeletion] });
     expect(decide(command, sam.personId, withBoth, now)).toEqual(expected);
   });
 
   test("of a take-back returns the stored answer", () => {
-    const deleted = ideaBy(sam, 1, "unsorted");
+    const archived = ideaBy(sam, 1, "unsorted");
     const undo: Activity = {
       id: commandId(12),
       circleId: home.id,
       by: sam.personId,
       at: now,
       verb: "takenBack",
-      ideaId: deleted.id,
-      before: { state: "deleted" },
+      ideaId: archived.id,
+      before: { state: "archived" },
       after: { state: "unsorted" },
-      undoes: deletion.id,
+      undoes: archiving.id,
     };
-    const afterUndo = homeWith({ ideas: [deleted], activity: [deletion, undo] });
+    const afterUndo = homeWith({ ideas: [archived], activity: [archiving, undo] });
 
-    expect(decide(takeBack(deletion.id, undo.id), sam.personId, afterUndo, now)).toEqual({
+    expect(decide(takeBack(archiving.id, undo.id), sam.personId, afterUndo, now)).toEqual({
       outcome: "accepted",
       changes: [],
       activity: undo,
@@ -386,22 +386,22 @@ describe("a used id that isn't the caller's retry is answered as an unused id wo
   // (decision 16): a recent id with a command the rules would accept.
   const samsIdea = ideaBy(sam, 1);
   const josIdea = ideaBy(jo, 2);
-  const josDeleted = ideaBy(jo, 4, "deleted");
+  const josArchived = ideaBy(jo, 4, "archived");
   const samsOld = captureOf(samsIdea, 10);
-  const samsFresh = { ...deleteOf(samsIdea, "unsorted", 11), id: commandId(11) };
+  const samsFresh = { ...archiveOf(samsIdea, "unsorted", 11), id: commandId(11) };
   const josFresh = { ...captureOf(josIdea, 12), id: commandId(12) };
-  const used = homeWith({ ideas: [samsIdea, josIdea, josDeleted], activity: [samsOld, samsFresh, josFresh] });
-  const unused = homeWith({ ideas: [samsIdea, josIdea, josDeleted] });
+  const used = homeWith({ ideas: [samsIdea, josIdea, josArchived], activity: [samsOld, samsFresh, josFresh] });
+  const unused = homeWith({ ideas: [samsIdea, josIdea, josArchived] });
 
   const commands = (id: ActivityId): [string, Command][] => [
     ["a capture", capture(ideaId(3), "Fix the gate", id)],
     ["a blank capture", capture(ideaId(3), "  ", id)],
     ["a capture with a taken Idea id", capture(samsIdea.id, "Fix the gate", id)],
-    ["a Delete of Sam's private Idea", deleteIdea(samsIdea.id, id)],
-    ["a Delete of an Idea that doesn't exist", deleteIdea(ideaId(9), id)],
-    ["a Delete of Jo's own Idea", deleteIdea(josIdea.id, id)],
-    ["a Delete of Jo's own Idea that's already deleted", deleteIdea(josDeleted.id, id)],
-    ["an Undo of Sam's Delete", takeBack(samsFresh.id, id)],
+    ["an Archive of Sam's private Idea", archiveIdea(samsIdea.id, id)],
+    ["an Archive of an Idea that doesn't exist", archiveIdea(ideaId(9), id)],
+    ["an Archive of Jo's own Idea", archiveIdea(josIdea.id, id)],
+    ["an Archive of Jo's own Idea that's already archived", archiveIdea(josArchived.id, id)],
+    ["an Undo of Sam's Archive", takeBack(samsFresh.id, id)],
   ];
 
   test.each([
@@ -425,7 +425,7 @@ describe("a used id that isn't the caller's retry is answered as an unused id wo
   test("used and unused ids differ only where an unused one would be accepted", () => {
     const capturing = capture(ideaId(3), "Fix the gate", samsFresh.id);
 
-    expect(decide(deleteIdea(samsIdea.id, samsFresh.id), jo.personId, used, now)).toEqual(notFound);
+    expect(decide(archiveIdea(samsIdea.id, samsFresh.id), jo.personId, used, now)).toEqual(notFound);
     expect(decide(capturing, jo.personId, unused, now)).toMatchObject({ outcome: "accepted" });
     expect(decide(capturing, jo.personId, used, now)).toEqual(invalid);
   });

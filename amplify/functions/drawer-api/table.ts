@@ -316,16 +316,23 @@ function optional<T>(item: Item, name: string, read: (value: unknown) => T | und
 
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 const time = (value: unknown) => text(value) as ServerTime | undefined;
+/**
+ * Words stored before 16 Dec, read as today's: Scott made it Archive for Ideas as well as Projects. Only the sandbox's
+ * test data has them, so reading them is plainer than a migration; drop this when that data is cleared.
+ */
+const storedAs = new Map<unknown, string>([["deleted", "archived"], ["idea.deleted", "idea.archived"]]);
 const oneOf =
   <T extends string>(allowed: readonly T[]) =>
   (value: unknown) =>
-    allowed.find((one) => one === value);
+    allowed.find((one) => one === (storedAs.get(value) ?? value));
+/** The Archive that archived an Idea, under its name before 16 Dec too. */
+const archivedIn = (item: Item) => optional(item, "archivedIn", idFrom<ActivityId>) ?? optional(item, "deletedIn", idFrom<ActivityId>);
 const fields = (value: unknown): IdeaFields | undefined => {
   const stored = value as Item | undefined;
   const state = oneOf(ideaStates)(stored?.["state"]);
   if (state === undefined || stored === undefined) return undefined;
-  const deletedIn = optional(stored, "deletedIn", idFrom<ActivityId>);
-  return deletedIn === undefined ? { state } : { state, deletedIn };
+  const archive = archivedIn(stored);
+  return archive === undefined ? { state } : { state, archivedIn: archive };
 };
 
 function circleFrom(item: Item): Circle {
@@ -343,8 +350,8 @@ function memberFrom(item: Item): Member {
 }
 
 function ideaFrom(item: Item): Idea {
-  // Only a deleted Idea has one.
-  const deletedIn = optional(item, "deletedIn", idFrom<ActivityId>);
+  // Only an archived Idea has one.
+  const archive = archivedIn(item);
   const idea: Idea = {
     id: field(item, "id", idFrom<IdeaId>),
     circleId: field(item, "circleId", idFrom<CircleId>),
@@ -353,7 +360,7 @@ function ideaFrom(item: Item): Idea {
     text: field(item, "text", text),
     state: field(item, "state", oneOf(ideaStates)),
   };
-  return deletedIn === undefined ? idea : { ...idea, deletedIn };
+  return archive === undefined ? idea : { ...idea, archivedIn: archive };
 }
 
 function activityFrom(item: Item): Activity {

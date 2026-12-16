@@ -74,8 +74,8 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
       const missing = "01900000-0000-7000-8000-0000000000ff";
       return {
         list: await api.ideas(circleId ?? ""),
-        deleteSams: await api.act({ type: "deleteIdea", id: id(1), circleId, ideaId }),
-        deleteMissing: await api.act({ type: "deleteIdea", id: id(2), circleId, ideaId: missing }),
+        deleteSams: await api.act({ type: "archiveIdea", id: id(1), circleId, ideaId }),
+        deleteMissing: await api.act({ type: "archiveIdea", id: id(2), circleId, ideaId: missing }),
         undoSams: await api.act({ type: "takeBack", id: id(3), circleId, activityId: captureId }),
         undoMissing: await api.act({ type: "takeBack", id: id(4), circleId, activityId: missing }),
         joinAgain: await api.joinCircle({ token: inviteToken }, "Jo"),

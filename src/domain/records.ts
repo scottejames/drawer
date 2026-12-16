@@ -17,7 +17,7 @@ export interface Member {
 }
 
 /** `promoted`: made into a Project. `added`: added to one as a line. Later arrives in St2. */
-export const ideaStates = ["unsorted", "later", "deleted", "promoted", "added"] as const;
+export const ideaStates = ["unsorted", "later", "archived", "promoted", "added"] as const;
 export type IdeaState = (typeof ideaStates)[number];
 
 /** One sentence, visible only to its author in every state. */
@@ -29,14 +29,14 @@ export interface Idea {
   /** Exactly as the person typed it. */
   text: string;
   state: IdeaState;
-  /** The Delete that deleted it, so Undo from the Deleted row can name it. Absent otherwise. */
-  deletedIn?: ActivityId;
+  /** The Archive that archived it, so Undo from the Archived row can name it. Absent otherwise. */
+  archivedIn?: ActivityId;
 }
 
 /** The fields an action can change on an Idea: states, dates and ids, never words. An absent field is "none". */
 export interface IdeaFields {
   state: IdeaState;
-  deletedIn?: ActivityId;
+  archivedIn?: ActivityId;
 }
 
 /** Words a change replaced, kept so Undo can put them back while the activity record holds no words (ADR 0006 D2). */
@@ -89,7 +89,7 @@ export interface LineFields {
   listItem?: true;
   /** Tick only. A done Tick can also be dropped. */
   done?: Mark;
-  /** A person's Delete: the line stays as a struck-through trace, with Bring back (ADR 0006 D4). */
+  /** A person's Drop: the line stays as a struck-through trace, with Bring back (ADR 0006 D4). */
   dropped?: Mark;
   /** Set by taking back its add (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
@@ -113,7 +113,7 @@ export interface Line extends LineFields {
   earlier: readonly EarlierWords[];
 }
 
-export const verbs = ["idea.captured", "idea.deleted", "takenBack", "member.invited", "member.joined"] as const;
+export const verbs = ["idea.captured", "idea.archived", "takenBack", "member.invited", "member.joined"] as const;
 export const pageVerbs = [
   "project.created",
   "project.renamed",
@@ -141,7 +141,7 @@ interface Recorded {
 export type Activity = IdeaActivity | MemberActivity | PageActivity;
 
 export interface IdeaActivity extends Recorded {
-  verb: "idea.captured" | "idea.deleted" | "takenBack";
+  verb: "idea.captured" | "idea.archived" | "takenBack";
   ideaId: IdeaId;
   /** Absent for a create: there was nothing before. */
   before?: IdeaFields;

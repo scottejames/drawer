@@ -21,14 +21,14 @@ const lines = (snapshot: CircleSnapshot, project = samsProject.id): readonly Lin
 };
 
 describe("a snapshot after an accepted command, as storage would hold it", () => {
-  test("a captured Idea, deleted, then put back", () => {
+  test("a captured Idea, archived, then put back", () => {
     const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: "Fence" } as const;
-    const deleteIt = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) } as const;
-    const deleted = landAll(homeWith(), [capture, sam], [deleteIt, sam]);
-    expect(deleted.ideas).toMatchObject([{ state: "deleted", deletedIn: commandId(2) }]);
+    const archiveIt = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) } as const;
+    const archived = landAll(homeWith(), [capture, sam], [archiveIt, sam]);
+    expect(archived.ideas).toMatchObject([{ state: "archived", archivedIn: commandId(2) }]);
 
-    const back = landAll(deleted, [{ type: "takeBack", id: commandId(3), circleId: home.id, activityId: commandId(2) }, sam]);
-    expect(back.ideas[0]).not.toHaveProperty("deletedIn");
+    const back = landAll(archived, [{ type: "takeBack", id: commandId(3), circleId: home.id, activityId: commandId(2) }, sam]);
+    expect(back.ideas[0]).not.toHaveProperty("archivedIn");
     expect(visibleIdeas(sam.personId, back)).toMatchObject({ ideas: [{ text: "Fence", state: "unsorted" }] });
     expect(back.activity.map((action) => action.id)).toEqual([commandId(1), commandId(2), commandId(3)]);
   });

@@ -9,8 +9,8 @@ export const schema = a.schema({
     text: a.string().required(),
     state: a.string().required(),
     createdAt: a.string().required(),
-    /** The Delete that deleted it, which Undo from the Deleted row takes back; absent otherwise. */
-    deletedIn: a.id(),
+    /** The Archive that archived it, which Undo from the Archived row takes back; absent otherwise. */
+    archivedIn: a.id(),
   }),
   IdeasView: a.customType({ outcome: a.string().required(), reason: a.string(), ideas: a.ref("Idea").array() }),
   Circle: a.customType({ id: a.id().required(), name: a.string().required() }),
@@ -46,7 +46,7 @@ export const schema = a.schema({
   }),
   /** An action's before and after: a line's fields, or a Project's (`removedAt`, `archived`). */
   LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string(), archived: a.ref("Mark") }),
-  IdeaFields: a.customType({ state: a.string().required(), deletedIn: a.id() }),
+  IdeaFields: a.customType({ state: a.string().required(), archivedIn: a.id() }),
   /** The Idea an action sorted: sent only to that Idea's author. */
   SortedIdea: a.customType({ id: a.id().required(), before: a.ref("IdeaFields").required(), after: a.ref("IdeaFields").required() }),
   PageActivity: a.customType({

@@ -156,8 +156,8 @@ test("the Projects list and a page name their reader and every Member, for who a
   expect(schemaText).toMatch(/type MemberName\b[^{]*\{\s*personId: ID!\n\s*name: String!\n/);
 });
 
-test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {
-  expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\bdeletedIn: ID\n/);
+test("an Idea in the API carries the id of the Archive that archived it, for Undo from the Archived row", () => {
+  expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\barchivedIn: ID\n/);
 });
 
 describe("the table (ADR 0003 §7)", () => {

@@ -64,7 +64,7 @@ All seven as recommended: the Idea's words become the title; Add to infers a lin
 
 ## Scott's decisions, 16 Dec 2026
 Scott tried slice 2 on the test site and settled how Ideas and Projects relate. This replaces scope item 4 and the parts of question 2 about Add to a Project.
-1. **Ideas is a private inbox that you empty.** Tapping an Idea offers exactly **Make it a project** and **Delete**. Later comes in slice 3.
+1. **Ideas is a private inbox that you empty.** Tapping an Idea offers exactly **Make it a project** and **Delete**. Later comes in slice 3. *Later the same day Scott renamed Delete to **Archive**, with **Bring back** in an "Archived (n)" row: one word for Ideas and Projects (see 8).*
 2. **Make it a project:** the Idea's words become the title only. The Idea leaves the list, and you land on the new, empty page with the add box open. The toast offers Undo, which works while the page is as it was made.
 3. **Every Project comes from an Idea.** The Projects tab has no box to make one from a title. An empty Projects tab says "Projects start as Ideas. Capture one, then tap it and choose Make it a project", with a button to the Ideas tab.
 4. **The whole Circle sees the Project.** Its page says nothing about the Idea it came from.
@@ -74,6 +74,8 @@ Scott tried slice 2 on the test site and settled how Ideas and Projects relate. 
    - **Put back as an Idea:** dropped for good. "Undo making this project" is no longer a lasting way back; Archive replaces it.
    - **Later** (slice 3), and **removing things from the Archive for good** ([`LATER.md`](../LATER.md)).
 7. **Where a new line goes: where you can see it, next to the add box.** "+ Add a line" opens at the top of the page, right under the first heading (as in round 10); a heading typed in the box goes there too, like any line; opened from inside a section, it adds there. **At the end** is used only when someone picks it in Where, which counts as asking, so the page may then scroll to show the line. Where always shows its choice ("Under Izzy"), so the default never surprises anyone: that label is the real fix for the household check's "batteries went under Izzy". This reverses the builder's change to the end of the page. Scott's reason: adding at the end of a long page either puts the line off-screen (an update you can't see) or forces a jump-scroll you didn't ask for (P20).
+
+8. **Consistent words** (Scott, later on 16 Dec): **Archive** for Ideas and Projects alike, and **Bring back** wherever something comes back. An Idea's choices are **Make it a project** and **Archive**; the Deleted row becomes **Archived (n)**, and its Undo becomes **Bring back**. Toasts say "Archived …" and "Brought back …". In code the Idea state `deleted` is `archived` (`archiveIdea`, `idea.archived`, `archivedIn`). Clearing the Archive for good, for Ideas and Projects, is in [`LATER.md`](../LATER.md).
 
 The real moments above that named Add to a Project ("an Idea added to a Project whose words would become a Heading or a list item") no longer apply.
 

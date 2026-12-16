@@ -523,11 +523,11 @@ describe("from an Idea", () => {
     expect(visibleProjects(sam.personId, undone)).toMatchObject({ projects: [samsProject] });
   });
 
-  test("Make a Project can't be taken back once the Idea has changed since: a Delete isn't overwritten", () => {
+  test("Make a Project can't be taken back once the Idea has changed since: an Archive isn't overwritten", () => {
     const made = landed(withIdea(), decide(makeProject(idea, projectId(6), commandId(10)), sam.personId, withIdea(), now));
-    const deleted = landed(made, decide({ type: "deleteIdea", id: commandId(11), circleId: home.id, ideaId: idea.id }, sam.personId, made, now));
+    const archived = landed(made, decide({ type: "archiveIdea", id: commandId(11), circleId: home.id, ideaId: idea.id }, sam.personId, made, now));
 
-    expect(decide(takeBack(commandId(10)), sam.personId, deleted, now)).toEqual(changedSince);
+    expect(decide(takeBack(commandId(10)), sam.personId, archived, now)).toEqual(changedSince);
   });
 
   test("Jo can't take back Sam's Make a Project: notFound, the same as an activity that doesn't exist", () => {
@@ -537,7 +537,7 @@ describe("from an Idea", () => {
     expect(decide(takeBack(commandId(99)), jo.personId, made, now)).toEqual(notFound);
   });
 
-  test("an Idea already sorted or deleted is changedSince", () => {
+  test("an Idea already sorted or archived is changedSince", () => {
     const sorted = { ...idea, state: "promoted" as const };
 
     expect(decide(makeProject(sorted), sam.personId, { ...page([]), ideas: [sorted] }, now)).toEqual(changedSince);

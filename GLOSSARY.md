@@ -37,7 +37,7 @@ _Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 ## Work
 
 **Idea**:
-A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project copies its words there as the title, so that is when the author chooses who sees them. Tapping one offers **Make it a project** and **Delete** (Scott, 16 Dec; Later comes with slice 3). In code: `Idea`.
+A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project copies its words there as the title, so that is when the author chooses who sees them. Tapping one offers **Make it a project** and **Archive** (Scott, 16 Dec; Later comes with slice 3). In code: `Idea`.
 _Avoid_: Note (the plain word used briefly after UX review 1), Task, todo
 
 **Ideas**:
@@ -53,8 +53,14 @@ An Idea that has been made into something to work on. It's a light, structured r
 _Avoid_: Topic (UX review 1's word), Task, ticket
 
 **Archive**:
-Putting a whole Project away, from its page, with Undo (Scott, 16 Dec). It leaves the Projects list for a quiet **Archived (n)** row at the bottom, which says who archived it. An archived Project keeps everything and is read-only, with one button, **Bring back**. Anyone who can change the Project can archive it or bring it back. In code: `archiveProject`, `bringBackProject`, `Project.archived`.
-_Avoid_: Delete (nothing is lost), Close, Finish, Put back (as an Idea: dropped for good)
+Putting an Idea or a whole Project away, with Undo (Scott, 16 Dec: one word for both). It leaves its list for a quiet **Archived (n)** row at the bottom, where **Bring back** returns it. Nothing is lost.
+- **An Idea:** archived by tapping it, then **Archive**. Only its author sees it, and only its author can archive it. In code: `archiveIdea`, the state `archived`, `Idea.archivedIn` (the Archive that Bring back takes back).
+- **A Project:** archived from its page by anyone who can change it. The row says who archived it; the Project keeps everything and is read-only until brought back. In code: `archiveProject`, `bringBackProject`, `Project.archived`.
+_Avoid_: Delete (for Ideas and Projects: nothing is lost; Scott, 16 Dec), Close, Finish, Put back (as an Idea: dropped for good)
+
+**Bring back**:
+Undoing an Archive or a Drop from where the thing now sits: the Archived row, an archived Project's page, a dropped line. The toast says "Brought back …".
+_Avoid_: Restore, Undelete, Undo (in the Archived row)
 
 **Step**:
 The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's optional and never chosen automatically.
@@ -100,7 +106,7 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Delete**:
-Removing an Idea, a note or other item. It's recorded and can be taken back; nothing is lost. On a project page, deleting a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Only its author can delete an Idea.
+Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Removing something for good is in [`docs/LATER.md`](docs/LATER.md).
 _Avoid_: Dismiss (the old word)
 
 **Taking back** *(internal)*:

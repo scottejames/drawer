@@ -149,7 +149,7 @@ describe("sign-in by emailed code", () => {
 
 describe("drawer-api through AppSync", () => {
   const command: Command = {
-    type: "deleteIdea",
+    type: "archiveIdea",
     id: "01900000-0000-7000-8000-0000000000a1" as ActivityId,
     circleId,
     ideaId: "01900000-0000-7000-8000-0000000000b1" as IdeaId,
@@ -192,11 +192,11 @@ describe("drawer-api through AppSync", () => {
 
   test("ideas reads the list, or not found", async () => {
     const idea = { id: command.ideaId, text: "repeat prescription", state: "unsorted" };
-    const deleted = { id: command.ideaId, text: "fence blew down", state: "deleted", deletedIn: command.id };
+    const archived = { id: command.ideaId, text: "fence blew down", state: "archived", archivedIn: command.id };
     // AppSync sends a field with no value as null; the app reads that as absent.
-    graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "found", ideas: [{ ...idea, deletedIn: null }, deleted] } } });
-    expect(await api.ideas(circleId)).toStrictEqual({ outcome: "found", ideas: [idea, deleted] });
-    expect(graphql.mock.calls[0]?.[0].query).toContain("deletedIn");
+    graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "found", ideas: [{ ...idea, archivedIn: null }, archived] } } });
+    expect(await api.ideas(circleId)).toStrictEqual({ outcome: "found", ideas: [idea, archived] });
+    expect(graphql.mock.calls[0]?.[0].query).toContain("archivedIn");
     expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
 
     graphql.mockResolvedValueOnce({ data: { ideas: { outcome: "refused", ideas: null } } });

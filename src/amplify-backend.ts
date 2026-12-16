@@ -117,7 +117,7 @@ const isJoinRefusal = (sent: string | null): sent is JoinRefusal => joinRefusals
 const circlesQuery = /* GraphQL */ `query Circles { circles { id name } }`;
 const invitedToQuery = /* GraphQL */ `query InvitedTo { invitedTo { id name } }`;
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
-  ideas(circleId: $circleId) { outcome ideas { id text state deletedIn } }
+  ideas(circleId: $circleId) { outcome ideas { id text state archivedIn } }
 }`;
 const earlier = "earlier { words activityId }";
 const mark = "{ by at }";
@@ -130,7 +130,7 @@ const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID
   project(circleId: $circleId, projectId: $projectId) {
     outcome reason project { ${projectFields} }
     lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} }
-    activity { id by at verb projectId lineId before { ${lineFields} } after { ${lineFields} } reworded idea { id before { state deletedIn } after { state deletedIn } } undoes }
+    activity { id by at verb projectId lineId before { ${lineFields} } after { ${lineFields} } reworded idea { id before { state archivedIn } after { state archivedIn } } undoes }
     reader names { personId name }
   }
 }`;
@@ -189,14 +189,14 @@ function appSyncApi(): DrawerApi {
       return data ? { outcome: "found", circles: data.invitedTo } : failed;
     },
     ideas: async (circleId) => {
-      type Sent = Omit<IdeaShown, "deletedIn"> & { deletedIn?: string | null };
+      type Sent = Omit<IdeaShown, "archivedIn"> & { archivedIn?: string | null };
       const data = await call<{ ideas: { outcome: string; ideas: Sent[] | null } }>(ideasQuery, { circleId });
       if (data === undefined) return failed;
       if (data.ideas.outcome !== "found") return { outcome: "refused", reason: "notFound" };
       // AppSync sends a field with no value as null: here that means absent.
-      const ideas = (data.ideas.ideas ?? []).map(({ deletedIn, ...idea }) => {
-        const id = idFrom<ActivityId>(deletedIn);
-        return id === undefined ? idea : { ...idea, deletedIn: id };
+      const ideas = (data.ideas.ideas ?? []).map(({ archivedIn, ...idea }) => {
+        const id = idFrom<ActivityId>(archivedIn);
+        return id === undefined ? idea : { ...idea, archivedIn: id };
       });
       return { outcome: "found", ideas };
     },

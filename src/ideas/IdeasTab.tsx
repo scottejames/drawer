@@ -5,8 +5,8 @@ import { RetryAlert, Toast, useToast } from "../notices";
 import { useIdeas } from "./use-ideas";
 
 /**
- * Capture one sentence, see your own Ideas, and empty the list: make one a project, or delete it with Undo,
- * straight away or from the Deleted row (P16).
+ * Capture one sentence, see your own Ideas, and empty the list: make one a project, or archive it, with Undo
+ * straight away or Bring back from the Archived row (P16).
  */
 export function IdeasTab({
   api,
@@ -35,15 +35,15 @@ export function IdeasTab({
   useEffect(() => {
     if (readAgain > 0) void settled().then(reload);
   }, [readAgain, reload, settled]);
-  // Double-tap guards (ENGINEERING §4): the Ideas deleted on screen, and the Deletes already undone.
-  const deleting = useRef(new Set<IdeaId>());
+  // Double-tap guards (ENGINEERING §4): the Ideas archived on screen, and the Archives already undone.
+  const archiving = useRef(new Set<IdeaId>());
   const undone = useRef(new Set<ActivityId>());
   const box = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<IdeaId>();
   const [tooLong, setTooLong] = useState(false);
-  /** The Delete the toast offers to undo. */
-  const [deleted, setDeleted] = useToast<{ ideaId: IdeaId; deleteId: ActivityId }>();
-  const [showDeleted, setShowDeleted] = useState(false);
+  /** What the toast says, and the Archive it offers to undo, if any. */
+  const [toast, setToast] = useToast<{ text: string; archive?: { ideaId: IdeaId; archiveId: ActivityId } }>();
+  const [showArchived, setShowArchived] = useState(false);
   /** Refused words that didn't fit back in the box: kept on screen, never lost. */
   const [notSaved, setNotSaved] = useState<{ key: number; text: string }[]>([]);
   const keptCount = useRef(0);
@@ -77,31 +77,33 @@ export function IdeasTab({
     void capture(text);
   }
 
-  function deleteIdea(idea: IdeaShown) {
-    if (deleting.current.has(idea.id)) return;
-    deleting.current.add(idea.id);
+  function archiveIdea(idea: IdeaShown) {
+    if (archiving.current.has(idea.id)) return;
+    archiving.current.add(idea.id);
     setOpen(undefined);
-    const { deleteId, saved } = ideas.deleteIdea(idea.id, settled());
-    setDeleted({ ideaId: idea.id, deleteId });
+    const { archiveId, saved } = ideas.archiveIdea(idea.id, settled());
+    setToast({ text: `Archived ${idea.text}.`, archive: { ideaId: idea.id, archiveId } });
     void saved.then((done) => {
       if (done) return;
-      // No Undo for a Delete the server refused, and the Idea can be deleted again.
-      deleting.current.delete(idea.id);
-      setDeleted((shown) => (shown?.deleteId === deleteId ? undefined : shown));
+      // No Undo for an Archive the server refused, and the Idea can be archived again.
+      archiving.current.delete(idea.id);
+      setToast((shown) => (shown?.archive?.archiveId === archiveId ? undefined : shown));
     });
   }
 
-  function undo(ideaId: IdeaId, deleteId: ActivityId) {
-    if (undone.current.has(deleteId)) return;
-    undone.current.add(deleteId);
-    deleting.current.delete(ideaId);
-    setDeleted((shown) => (shown?.deleteId === deleteId ? undefined : shown));
-    ideas.undo(ideaId, deleteId);
+  /** Takes back the Archive `archiveId`: the toast's Undo, or Bring back in the Archived row, which says so. */
+  function undo(ideaId: IdeaId, archiveId: ActivityId, said?: string) {
+    if (undone.current.has(archiveId)) return;
+    undone.current.add(archiveId);
+    archiving.current.delete(ideaId);
+    setToast((shown) => (said !== undefined ? { text: said } : shown?.archive?.archiveId === archiveId ? undefined : shown));
+    ideas.undo(ideaId, archiveId);
   }
 
+  const undoable = toast?.archive;
   if (ideas.list === "notMember") return <p>Ask someone for an invite.</p>;
   const unsorted = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "unsorted" && !making.has(idea.id));
-  const deletedIdeas = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "deleted");
+  const archivedIdeas = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "archived");
   return (
     <>
       {ideas.list === "loading" && <p className="quiet">Loading your ideas…</p>}
@@ -157,8 +159,8 @@ export function IdeasTab({
                       <button type="button" className="btn btn-primary" onClick={() => (setOpen(undefined), onMake(idea, ideas.idle()))}>
                         Make it a project
                       </button>
-                      <button type="button" className="btn btn-secondary" onClick={() => deleteIdea(idea)}>
-                        Delete
+                      <button type="button" className="btn btn-secondary" onClick={() => archiveIdea(idea)}>
+                        Archive
                       </button>
                     </div>
                   )}
@@ -166,20 +168,20 @@ export function IdeasTab({
               ))}
             </ul>
           )}
-          {deletedIdeas.length > 0 && (
+          {archivedIdeas.length > 0 && (
             <>
-              <button type="button" className="fold" aria-expanded={showDeleted} onClick={() => setShowDeleted(!showDeleted)}>
-                Deleted
+              <button type="button" className="fold" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                Archived ({archivedIdeas.length})
               </button>
-              {showDeleted && (
-                <ul className="rows" aria-label="Deleted ideas">
-                  {deletedIdeas.map(({ id, text, deletedIn }) => (
+              {showArchived && (
+                <ul className="rows" aria-label="Archived ideas">
+                  {archivedIdeas.map(({ id, text, archivedIn }) => (
                     <li key={id} className="side-row">
                       <span>{text}</span>
-                      {/* Shown on screen before the server refused its Delete: nothing to take back. */}
-                      {deletedIn && (
-                        <button type="button" className="link" onClick={() => undo(id, deletedIn)}>
-                          Undo
+                      {/* Shown on screen before the server refused its Archive: nothing to take back. */}
+                      {archivedIn && (
+                        <button type="button" className="link" onClick={() => undo(id, archivedIn, `Brought back ${text}.`)}>
+                          Bring back
                         </button>
                       )}
                     </li>
@@ -194,7 +196,7 @@ export function IdeasTab({
         <RetryAlert onRetry={ideas.tryAgain}>Not saved yet. Check your connection.</RetryAlert>
       )}
       {ideas.problem && <p role="alert">{ideas.problem}</p>}
-      {deleted && <Toast text="Deleted." onUndo={() => undo(deleted.ideaId, deleted.deleteId)} />}
+      {toast && <Toast text={toast.text} onUndo={undoable && (() => undo(undoable.ideaId, undoable.archiveId))} />}
     </>
   );
 }

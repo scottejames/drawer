@@ -233,12 +233,12 @@ describe("the Idea side of Make a Project, raced", () => {
   const idea = ideaBy(sam, 1);
   const making = (id = commandId(1)): Command => ({ type: "makeProject", id, circleId: home.id, ideaId: idea.id, projectId: projectId(5) });
 
-  test("Sam deletes the Idea on his phone while making a Project from it on the desktop: changedSince, and no Project", async () => {
+  test("Sam archives the Idea on his phone while making a Project from it on the desktop: changedSince, and no Project", async () => {
     const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
-    landsFirst(repository, sam, { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id });
+    landsFirst(repository, sam, { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id });
 
     expect(await act(repository, "sub-sam", making())).toEqual(changedSince);
-    expect(repository.stored(home.id)).toMatchObject({ projects: [], ideas: [{ state: "deleted" }] });
+    expect(repository.stored(home.id)).toMatchObject({ projects: [], ideas: [{ state: "archived" }] });
   });
 
   test("a resend of Make a Project whose first delivery lands between its reads is answered as done: one Project", async () => {

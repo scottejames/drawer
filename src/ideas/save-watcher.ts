@@ -46,7 +46,7 @@ export interface SaveWatcher {
 
 /**
  * Every save goes through here (ENGINEERING §5). Commands go one at a time, in the order they were
- * made, so an Undo never reaches the server before its Delete. A failure stops the queue and is
+ * made, so an Undo never reaches the server before its Archive. A failure stops the queue and is
  * surfaced through `onState` until the person taps Try again; nothing is retried behind their back.
  */
 export function saveWatcher(api: Pick<DrawerApi, "act">, onState: (state: WatcherState) => void): SaveWatcher {

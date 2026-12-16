@@ -103,9 +103,9 @@ describe("joinCircle(token, name)", () => {
     expect(await answer(request("circles", "sub-jo"), repository, now, userPool)).toEqual([home]);
     expect(await answer(request("ideas", "sub-jo", { circleId: home.id }), repository, now, userPool)).toEqual({ outcome: "found", ideas: [] });
     // Sam's Idea and one that doesn't exist get the same answer.
-    const deleting = (target: typeof samsIdea.id) => ({ type: "deleteIdea", id: uuidv7At(nowMs, 50), circleId: home.id, ideaId: target });
-    expect(await answer(request("act", "sub-jo", { command: deleting(samsIdea.id) }), repository, now, userPool)).toEqual(
-      await answer(request("act", "sub-jo", { command: deleting(ideaId(99)) }), repository, now, userPool),
+    const archiving = (target: typeof samsIdea.id) => ({ type: "archiveIdea", id: uuidv7At(nowMs, 50), circleId: home.id, ideaId: target });
+    expect(await answer(request("act", "sub-jo", { command: archiving(samsIdea.id) }), repository, now, userPool)).toEqual(
+      await answer(request("act", "sub-jo", { command: archiving(ideaId(99)) }), repository, now, userPool),
     );
   });
 

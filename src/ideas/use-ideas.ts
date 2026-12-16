@@ -10,13 +10,13 @@ export type IdeasList = readonly IdeaShown[] | "loading" | "failed" | "notMember
 
 function listFrom(answer: Awaited<ReturnType<DrawerApi["ideas"]>>): IdeasList {
   if (answer.outcome === "refused") return "notMember";
-  // Unsorted Ideas, and deleted ones for the Deleted row; Later has no row in slice 1.
-  return answer.outcome === "found" ? answer.ideas.filter((idea) => idea.state === "unsorted" || idea.state === "deleted") : "failed";
+  // Unsorted Ideas, and archived ones for the Archived row; Later has no row in slice 1.
+  return answer.outcome === "found" ? answer.ideas.filter((idea) => idea.state === "unsorted" || idea.state === "archived") : "failed";
 }
 
-function withoutDelete(shown: IdeaShown): IdeaShown {
+function withoutArchive(shown: IdeaShown): IdeaShown {
   const idea = { ...shown };
-  delete idea.deletedIn;
+  delete idea.archivedIn;
   return idea;
 }
 
@@ -36,7 +36,7 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   );
   /** Counts changes made on screen, so a reload that crossed one can tell. */
   const edits = useRef(0);
-  /** What every send waits for first: a Delete waits for the Projects tab, whose Undo of a Make changes its Idea. */
+  /** What every send waits for first: an Archive waits for the Projects tab, whose Undo of a Make changes its Idea. */
   const first = useRef<Promise<unknown>>(undefined);
 
   useEffect(() => {
@@ -77,8 +77,8 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
     if (saved.outcome !== "refused") return true;
     setProblem(whyRefused(command.id, saved.reason));
     if (command.type === "captureIdea") change((ideas) => ideas.filter((idea) => idea.id !== command.ideaId));
-    // A Delete that didn't happen has nothing for the Deleted row to take back.
-    if (command.type === "deleteIdea") change((ideas) => ideas.map((idea) => (idea.deletedIn === command.id ? withoutDelete(idea) : idea)));
+    // An Archive that didn't happen has nothing for the Archived row to take back.
+    if (command.type === "archiveIdea") change((ideas) => ideas.map((idea) => (idea.archivedIn === command.id ? withoutArchive(idea) : idea)));
     void reload();
     return false;
   }
@@ -104,16 +104,16 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
       change((ideas) => [{ id: ideaId, text, state: "unsorted" }, ...ideas]);
       return save({ type: "captureIdea", id: freshId(), circleId, ideaId, text });
     },
-    /** Moves the Idea to the Deleted row. Returns the Delete's id, which Undo names, and whether the server took it. */
-    deleteIdea(ideaId: IdeaId, after: Promise<unknown>): { deleteId: ActivityId; saved: Promise<boolean> } {
-      const deleteId = freshId<ActivityId>();
-      change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "deleted", deletedIn: deleteId } : idea)));
-      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId }, after) };
+    /** Moves the Idea to the Archived row. Returns the Archive's id, which Undo names, and whether the server took it. */
+    archiveIdea(ideaId: IdeaId, after: Promise<unknown>): { archiveId: ActivityId; saved: Promise<boolean> } {
+      const archiveId = freshId<ActivityId>();
+      change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "archived", archivedIn: archiveId } : idea)));
+      return { archiveId, saved: save({ type: "archiveIdea", id: archiveId, circleId, ideaId }, after) };
     },
-    /** Takes back the Delete `deleteId`, under a new command id; slice 1 only deletes unsorted Ideas. */
-    undo(ideaId: IdeaId, deleteId: ActivityId) {
+    /** Takes back the Archive `archiveId`, under a new command id; slice 1 only archives unsorted Ideas. */
+    undo(ideaId: IdeaId, archiveId: ActivityId) {
       change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "unsorted" } : idea)));
-      void save({ type: "takeBack", id: freshId(), circleId, activityId: deleteId });
+      void save({ type: "takeBack", id: freshId(), circleId, activityId: archiveId });
     },
   };
 }

@@ -28,14 +28,14 @@ async function threeIdeas(backend: FakeBackend) {
   await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(3));
 }
 
-test("an Idea's choices are exactly Make it a project and Delete", async () => {
+test("an Idea's choices are exactly Make it a project and Archive", async () => {
   const { sam } = samAndJo();
   await threeIdeas(sam);
 
   fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
 
   const choices = screen.getByRole("button", { name: "Fix the gate", expanded: true }).nextElementSibling as HTMLElement;
-  expect(within(choices).getAllByRole("button").map((choice) => choice.textContent)).toEqual(["Make it a project", "Delete"]);
+  expect(within(choices).getAllByRole("button").map((choice) => choice.textContent)).toEqual(["Make it a project", "Archive"]);
 });
 
 test("Make it a project: the Idea's words become the title, it leaves Ideas, and Sam lands on the empty page with the add box open", async () => {
@@ -96,23 +96,23 @@ test("there's no box to make a Project from a title: an empty Projects tab point
   expect(selected()).toBe("Ideas");
 });
 
-test("an Idea deleted on Sam's other phone can't be made a project: it says so, and nothing is made", async () => {
+test("an Idea archived on Sam's other phone can't be made a project: it says so, and nothing is made", async () => {
   const { sam } = samAndJo();
   await threeIdeas(sam);
   const gate = sam.stored().ideas.find((idea) => idea.text === "Fix the gate");
-  expect(await sam.api.act({ type: "deleteIdea", id: freshId(), circleId: fakeHome.id, ideaId: gate?.id as IdeaId })).toEqual({ outcome: "accepted" });
+  expect(await sam.api.act({ type: "archiveIdea", id: freshId(), circleId: fakeHome.id, ideaId: gate?.id as IdeaId })).toEqual({ outcome: "accepted" });
 
   fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
   fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
 
   // Sam stays on Ideas, told once (review A3: he was taken to a dead page, told twice), and Ideas is read again:
-  // the Idea is in the Deleted row, as the other phone left it.
+  // the Idea is in the Archived row, as the other phone left it.
   expect(await screen.findByText("You've changed this since, on another device, so nothing was changed.")).toBeDefined();
   expect(screen.getAllByText(/changed this since|isn't in the Drawer/)).toHaveLength(1);
   expect(selected()).toBe("Ideas");
   expect(sam.stored().projects).toEqual([]);
   await vi.waitFor(() => expect(ideaRows()).toEqual(["Book the van", "Winter tyres"]));
-  expect(screen.getByRole("button", { name: "Deleted" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Archived (1)" })).toBeDefined();
 });
 
 test("Make waits for its Idea's own save: in a tunnel, it's made once the Idea is saved, and only then opens (review A1)", async () => {
@@ -154,7 +154,7 @@ test("Make it a project twice on an Idea still saving makes one Project", async 
   await vi.waitFor(() => expect(sam.stored().projects).toHaveLength(1));
 });
 
-test("Delete straight after Undo of a Make waits for the Undo to save: the Project goes and the Idea is deleted (review A1)", async () => {
+test("Archive straight after Undo of a Make waits for the Undo to save: the Project goes and the Idea is archived (review A1)", async () => {
   const { sam } = samAndJo();
   await threeIdeas(sam);
   fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
@@ -172,12 +172,12 @@ test("Delete straight after Undo of a Make waits for the Undo to save: the Proje
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
   tab("Ideas");
   fireEvent.click(await screen.findByRole("button", { name: "Fix the gate" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
   await new Promise((settle) => setTimeout(settle, 20));
   arrive();
 
-  // Both happen, in the order tapped: the Project is gone and the Idea deleted (the Undo was refused, the Project kept).
-  await vi.waitFor(() => expect(sam.stored().ideas.find((idea) => idea.text === "Fix the gate")?.state).toBe("deleted"));
+  // Both happen, in the order tapped: the Project is gone and the Idea archived (the Undo was refused, the Project kept).
+  await vi.waitFor(() => expect(sam.stored().ideas.find((idea) => idea.text === "Fix the gate")?.state).toBe("archived"));
   expect(sam.stored().projects[0]?.removedAt).toBeDefined();
   expect(screen.queryByRole("alert")).toBeNull();
 });

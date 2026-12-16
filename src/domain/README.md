@@ -8,7 +8,7 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 3. Who may take back: anyone who can see every record the activity names, now. In slice 1 that is only the Idea's author.
 4. A retry (same command id, same person, same command) is `accepted` with the stored activity and no changes. A different command under a used id is `invalid`.
 5. Undo of a capture is `invalid`, but only after the visibility check, so for anyone else it's `notFound`.
-6. Deleting an Idea that is already deleted is `changedSince`.
+6. Archiving an Idea that is already archived is `changedSince`. (Slice 1 called it Delete; Scott renamed it on 16 Dec, decision 58.)
 7. The client makes the new Idea's id (`ideaId` in the command). A capture with an id that's taken is `notFound`.
 8. An Idea's words are kept exactly as typed. Blank words (spaces and invisible characters such as zero-width spaces only), or more than 1,000 characters as a person counts them (👍🏽 and 🇬🇧 are one each), are `invalid`. The app's counter must count the same way.
 9. `visibleIdeas(person, snapshot)` takes a person's id and does the membership check itself.
@@ -20,7 +20,7 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 15. Property tests use fast-check.
 16. *Refines 2 and 4 (after the PR #5 review):* a used id that isn't the caller's retry goes on to the clock and the rules, and gets the answer an unused id would, except `invalid` where that would be accepted. One case still tells them apart: a recent id with a command the rules would accept gets `accepted` if the id is unused and `invalid` if it's used. It isn't usable: ids carry 74 random bits, no Member is ever shown another's, and it works only within the 10-minute clock window. (Accepted by Scott, 15 Dec 2026.)
 
-17. *For the Deleted row (Scott, 15 Dec 2026, slice 1 PR 4):* a Delete keeps its own activity id on the Idea as `deletedIn`, so Undo from the Deleted row can name it after a reload. It's one of the `IdeaFields`, so the Delete's activity records it in `after`, and ADR 0006 D2's take-back condition checks it with the state: a Delete can be taken back only while the Idea is still deleted *by that Delete*. Taking it back removes the field. An absent field has no key, and storage removes the attribute rather than storing undefined. Every deleted Idea has it: no Idea was stored before this (the sandbox held only Home and Scott), so there is no older shape to support.
+17. *For the Archived row (Scott, 15 Dec 2026, slice 1 PR 4; then called Deleted):* an Archive keeps its own activity id on the Idea as `archivedIn`, so Undo from the Deleted row can name it after a reload. It's one of the `IdeaFields`, so the Delete's activity records it in `after`, and ADR 0006 D2's take-back condition checks it with the state: a Delete can be taken back only while the Idea is still deleted *by that Delete*. Taking it back removes the field. An absent field has no key, and storage removes the attribute rather than storing undefined. Every deleted Idea has it: no Idea was stored before this (the sandbox held only Home and Scott), so there is no older shape to support.
 
 *For invites (slice 1 PR 5), proposed for Scott's review:*
 
@@ -86,11 +86,12 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 
 56. **What a line is comes from what's typed** (`infer`): "-- " or "—" at the start makes a Tick, "- " a list item, a ":" at the end a heading (no word limit; a marker at the start wins over it, so "- Things to pack:" is a list item). With no marker, a line is like the line directly above where it lands (`goesAfter`): a Tick after a Tick, a list item after a list item, otherwise Plain; the label says "(like the line above)". The verb list, the section rule and the held tap are gone; a tap on the label is for the line being typed. Slice 3's cues (Waiting on, a date, @Name) will come before these.
 57. **A blank line is a Plain line whose words are ""** (Enter on an empty box). That's the plainest store: no new kind or field, the schema and table unchanged, and the "like the line above" rule sees a Plain line, so the next line starts Plain. Only an add may have no words (`newLineWorks`); a change to "" is still `invalid`, so a blank line is removed by Drop. It shows as an empty row one tap target (44 px) tall.
+58. **An Idea is archived, not deleted** (Scott, 16 Dec): the state, command, verb and field are `archived`, `archiveIdea`, `idea.archived` and `archivedIn`. Items the sandbox stored before then say `deleted`, `idea.deleted` and `deletedIn`; the table reads those as the new words and writes only the new ones (`storedAs` in `table.ts`). That's plainer than a migration script, needs no one to touch AWS, and is a few lines to drop when the sandbox's test data is cleared.
 
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Project, Line, Activity, and the Circle snapshot `decide` reads. `ideaStates`, `lineKinds`, `verbs` and `pageVerbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.
-- `decide.ts`: `decide`, slice 1's commands (capture an Idea, delete it, take back, invite), and the changes every command can write.
+- `decide.ts`: `decide`, slice 1's commands (capture an Idea, archive it, take back, invite), and the changes every command can write.
 - `pages.ts`: the page commands (make, rename, add a line, change, tick, untick, drop, bring back, Make a Project, Archive and Bring back a Project), their take-back (`takeBackOnPage`), and their retry check; `decide` calls them.
 - `position.ts`: position keys (`positionBetween`), reading one the app sent (`positionFrom`), and a page's order (`byPosition`).
 - `inference/`: what a line will be saved as (`infer`, with the label; `inferPasted` for a paste) and the words the editor opens with (`wordsToEdit`).

@@ -11,7 +11,7 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test("Sam captures Ideas, deletes one and takes it back, on the phone", async ({ page }) => {
+test("Sam captures Ideas, archives one and takes it back, on the phone", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await signIn(page, "sam@example.com");
@@ -29,15 +29,15 @@ test("Sam captures Ideas, deletes one and takes it back, on the phone", async ({
   await expect(ideas).toHaveText(["repeat prescription", "The fence blew down last night, should get it replaced"]);
 
   await page.getByRole("button", { name: "The fence blew down" }).click();
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
   await expect(ideas).toHaveText(["repeat prescription"]);
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(ideas).toHaveText(["repeat prescription", "The fence blew down last night, should get it replaced"]);
 
   await page.getByRole("button", { name: "repeat prescription" }).click();
-  await page.getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("button", { name: "Deleted" }).click();
-  await expect(page.getByRole("list", { name: "Deleted ideas" }).getByRole("listitem")).toHaveText(["repeat prescriptionUndo"]);
+  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: "Archived (1)" }).click();
+  await expect(page.getByRole("list", { name: "Archived ideas" }).getByRole("listitem")).toHaveText(["repeat prescriptionBring back"]);
 
   // Nothing wider than the phone, and every button big enough to tap.
   expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
@@ -45,7 +45,7 @@ test("Sam captures Ideas, deletes one and takes it back, on the phone", async ({
     expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
 
-  await page.getByRole("list", { name: "Deleted ideas" }).getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("list", { name: "Archived ideas" }).getByRole("button", { name: "Bring back" }).click();
   await expect(ideas).toHaveText(["repeat prescription", "The fence blew down last night, should get it replaced"]);
 
   await page.getByRole("button", { name: "Sign out" }).click();

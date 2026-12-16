@@ -260,7 +260,7 @@ function namedBy(command: Command, target: Activity | undefined): Named {
     case "invite":
       return {};
     case "captureIdea":
-    case "deleteIdea":
+    case "archiveIdea":
       return { ideaId: command.ideaId };
     case "takeBack": {
       // The client makes every kind of id, so a record could have this one. That's safe: with the target

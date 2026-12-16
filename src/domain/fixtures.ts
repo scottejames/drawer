@@ -82,17 +82,17 @@ export function captureOf(idea: Idea, n: number): IdeaActivity {
   };
 }
 
-/** The activity of its author deleting `idea` from state `before`, half an hour ago. */
-export function deleteOf(idea: Idea, before: IdeaState, n: number): IdeaActivity {
+/** The activity of its author archiving `idea` from state `before`, half an hour ago. */
+export function archiveOf(idea: Idea, before: IdeaState, n: number): IdeaActivity {
   return {
     id: commandId(n, earlier),
     circleId: home.id,
     by: idea.createdBy,
     at: serverTime(earlier),
-    verb: "idea.deleted",
+    verb: "idea.archived",
     ideaId: idea.id,
     before: { state: before },
-    after: { state: "deleted" },
+    after: { state: "archived" },
   };
 }
 

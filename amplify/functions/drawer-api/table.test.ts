@@ -2,7 +2,7 @@ import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dy
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
 import { decide, decideJoin, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
-import { captureOf, commandId, deleteOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
+import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
 const table = "DrawerTable";
@@ -12,7 +12,7 @@ const capture: Command = { type: "captureIdea", id: commandId(1), circleId: home
 /** The Idea `capture` creates. */
 const captured = { ...ideaBy(sam, 1), createdAt: now, text: "Fix the gate" };
 const idea = ideaBy(sam, 1, "later");
-const deletion: Command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+const archiveIt: Command = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
 
 function accepted(decision: Decision): Accepted {
   if (decision.outcome !== "accepted") throw new Error("expected the command to be accepted");
@@ -50,7 +50,7 @@ describe("the transaction for an accepted command", () => {
   });
 
   test("every transaction holds only while its actor is still a Member", () => {
-    const decision = accepted(decide(deletion, sam.personId, homeWith({ ideas: [idea] }), now));
+    const decision = accepted(decide(archiveIt, sam.personId, homeWith({ ideas: [idea] }), now));
     expect(transactionFor(table, decision).TransactItems?.at(-1)).toEqual({
       ConditionCheck: {
         TableName: table,
@@ -60,33 +60,33 @@ describe("the transaction for an accepted command", () => {
     });
   });
 
-  test("a Delete sets the state and its own id only if the state is unchanged and no Delete id is there", () => {
-    const decision = accepted(decide(deletion, sam.personId, homeWith({ ideas: [idea] }), now));
+  test("an Archive sets the state and its own id only if the state is unchanged and no Archive id is there", () => {
+    const decision = accepted(decide(archiveIt, sam.personId, homeWith({ ideas: [idea] }), now));
     expect(transactionFor(table, decision).TransactItems?.[0]).toEqual({
       Update: {
         TableName: table,
         Key: { PK: pk, SK: `IDEA#${idea.id}` },
         UpdateExpression: "SET #f0 = :after0, #f1 = :after1",
         ConditionExpression: "attribute_exists(PK) AND #f0 = :before0 AND attribute_not_exists(#f1)",
-        ExpressionAttributeNames: { "#f0": "state", "#f1": "deletedIn" },
-        ExpressionAttributeValues: { ":after0": "deleted", ":after1": deletion.id, ":before0": "later" },
+        ExpressionAttributeNames: { "#f0": "state", "#f1": "archivedIn" },
+        ExpressionAttributeValues: { ":after0": "archived", ":after1": archiveIt.id, ":before0": "later" },
       },
     });
   });
 
-  test("taking the Delete back restores the state and removes the Delete's id, only if both are still as it left them", () => {
-    const deleted = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
-    const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
-    const undo: Command = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deleting.id };
-    const decision = accepted(decide(undo, sam.personId, homeWith({ ideas: [deleted], activity: [deleting] }), now));
+  test("taking the Archive back restores the state and removes the Archive's id, only if both are still as it left them", () => {
+    const archived = { ...idea, state: "archived" as const, archivedIn: archiveIt.id };
+    const archive = { ...archiveOf(idea, "later", 2), after: { state: "archived" as const, archivedIn: archiveIt.id } };
+    const undo: Command = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: archive.id };
+    const decision = accepted(decide(undo, sam.personId, homeWith({ ideas: [archived], activity: [archive] }), now));
     expect(transactionFor(table, decision).TransactItems?.[0]).toEqual({
       Update: {
         TableName: table,
         Key: { PK: pk, SK: `IDEA#${idea.id}` },
         UpdateExpression: "SET #f0 = :after0 REMOVE #f1",
         ConditionExpression: "attribute_exists(PK) AND #f0 = :before0 AND #f1 = :before1",
-        ExpressionAttributeNames: { "#f0": "state", "#f1": "deletedIn" },
-        ExpressionAttributeValues: { ":after0": "later", ":before0": "deleted", ":before1": deletion.id },
+        ExpressionAttributeNames: { "#f0": "state", "#f1": "archivedIn" },
+        ExpressionAttributeValues: { ":after0": "later", ":before0": "archived", ":before1": archiveIt.id },
       },
     });
   });
@@ -148,30 +148,46 @@ describe("reading the table", () => {
     expect(await repository.activity(home.id, [capture.id, commandId(99)])).toEqual([capturing.activity]);
   });
 
-  test("a deleted Idea and its Delete's activity read back with the Delete's id; an Idea that isn't deleted reads without one", async () => {
-    const deletedIdea = { ...idea, state: "deleted" as const, deletedIn: deletion.id };
-    const deleting = { ...deleteOf(idea, "later", 2), after: { state: "deleted" as const, deletedIn: deletion.id } };
+  test("an archived Idea and its Archive's activity read back with the Archive's id; an Idea that isn't archived reads without one", async () => {
+    const archivedIdea = { ...idea, state: "archived" as const, archivedIn: archiveIt.id };
+    const archive = { ...archiveOf(idea, "later", 2), after: { state: "archived" as const, archivedIn: archiveIt.id } };
     const older = ideaBy(sam, 2);
     const stored: Record<string, object> = {
-      [`IDEA#${idea.id}`]: deletedIdea,
+      [`IDEA#${idea.id}`]: archivedIdea,
       [`IDEA#${older.id}`]: older,
-      [`ACT#${deleting.id}`]: deleting,
+      [`ACT#${archive.id}`]: archive,
     };
     const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
     const repository = tableRepository(client, table);
 
-    expect(await repository.ideas(home.id, [idea.id, older.id])).toEqual([deletedIdea, older]);
-    expect(await repository.activity(home.id, [deleting.id])).toEqual([deleting]);
+    expect(await repository.ideas(home.id, [idea.id, older.id])).toEqual([archivedIdea, older]);
+    expect(await repository.activity(home.id, [archive.id])).toEqual([archive]);
+  });
+
+  test("an Idea and its activity stored before 16 Dec, as 'deleted', read back in today's words, as archived (Scott, 16 Dec)", async () => {
+    const archivedIdea = { ...idea, state: "archived" as const, archivedIn: archiveIt.id };
+    const archive = { ...archiveOf(idea, "unsorted", 2), after: { state: "archived" as const, archivedIn: archiveIt.id } };
+    const undo = { ...archiveOf(idea, "unsorted", 3), verb: "takenBack" as const, before: archive.after, after: { state: "unsorted" as const }, undoes: archive.id };
+    const stored: Record<string, object> = {
+      [`IDEA#${idea.id}`]: { ...idea, state: "deleted", deletedIn: archiveIt.id },
+      [`ACT#${archive.id}`]: { ...archive, verb: "idea.deleted", after: { state: "deleted", deletedIn: archiveIt.id } },
+      [`ACT#${undo.id}`]: { ...undo, before: { state: "deleted", deletedIn: archiveIt.id } },
+    };
+    const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
+    const repository = tableRepository(client, table);
+
+    expect(await repository.ideas(home.id, [idea.id])).toEqual([archivedIdea]);
+    expect(await repository.activity(home.id, [archive.id, undo.id])).toEqual([archive, undo]);
   });
 
   test("a take-back's activity reads back with its before and undoes", async () => {
-    const undo = { ...deleteOf(idea, "unsorted", 3), verb: "takenBack" as const, undoes: commandId(2) };
+    const undo = { ...archiveOf(idea, "unsorted", 3), verb: "takenBack" as const, undoes: commandId(2) };
     const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: `ACT#${undo.id}`, ...undo } }));
     expect(await tableRepository(client, table).activity(home.id, [undo.id])).toEqual([undo]);
   });
 
   test.each([
-    ["an Idea with a state the core doesn't know", { ...idea, state: "archived" }],
+    ["an Idea with a state the core doesn't know", { ...idea, state: "binned" }],
     ["an Idea whose author isn't an id", { ...idea, createdBy: "Sam" }],
     ["an Idea with no words", { ...idea, text: undefined }],
   ])("refuses %s rather than trusting it", async (_what, stored) => {

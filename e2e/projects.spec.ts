@@ -285,7 +285,7 @@ test("Ideas to a Project and back out: capture, make, add and paste, Undo and Re
     await page.getByRole("button", { name: "Add", exact: true }).click();
   }
   await page.getByRole("button", { name: "Winter tyres" }).click();
-  await expect(page.getByRole("button", { name: "Winter tyres", expanded: true }).locator("xpath=following-sibling::div[1]").getByRole("button")).toHaveText(["Make it a project", "Delete"]);
+  await expect(page.getByRole("button", { name: "Winter tyres", expanded: true }).locator("xpath=following-sibling::div[1]").getByRole("button")).toHaveText(["Make it a project", "Archive"]);
   await page.getByRole("button", { name: "Make it a project" }).click();
 
   // The new, empty page, ready to add to; the Idea has left the Ideas list.
@@ -330,11 +330,11 @@ test("Ideas to a Project and back out: capture, make, add and paste, Undo and Re
   await page.getByRole("button", { name: "‹ Projects" }).click();
   await expect(page.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText(["Winter tyres"]);
 
-  // Delete an Idea: the inbox empties.
+  // Archive an Idea: the inbox empties.
   await page.getByRole("tab", { name: "Ideas" }).click();
   await expect(page.getByRole("list", { name: "Your ideas" }).getByRole("listitem")).toHaveText(["Book the van", "Fix the gate"]);
   await page.getByRole("button", { name: "Fix the gate" }).click();
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByRole("list", { name: "Your ideas" }).getByRole("listitem")).toHaveText(["Book the van"]);
   await tapTargetsAndWidth(page);
   expect(errors).toEqual([]);

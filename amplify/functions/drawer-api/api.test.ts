@@ -3,7 +3,7 @@ import { decide, type Accepted, type CircleId, type Command, type Decision } fro
 import {
   captureOf,
   commandId,
-  deleteOf,
+  archiveOf,
   home,
   homeWith,
   ideaBy,
@@ -42,7 +42,7 @@ const capture = (n: number, text: string, id = commandId(n)): Command => ({
 
 describe("the ideas query", () => {
   const samsOlder = ideaBy(sam, 1);
-  const samsNewer = ideaBy(sam, 2, "deleted");
+  const samsNewer = ideaBy(sam, 2, "archived");
   const josIdea = ideaBy(jo, 3);
   const repository = () => fakeRepository(people, [homeWith({ ideas: [samsOlder, josIdea, samsNewer] })]);
 
@@ -101,23 +101,23 @@ describe("the act mutation", () => {
     );
   });
 
-  test("Delete, then Undo, restores the Idea", async () => {
+  test("Archive, then Undo, restores the Idea", async () => {
     const idea = ideaBy(sam, 1);
     const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
-    const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
-    const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: deletion.id };
+    const archiving = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+    const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: archiving.id };
 
-    expect(await answer(request("act", "sub-sam", { command: deletion }), repository, now, userPool)).toEqual({ outcome: "accepted" });
-    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted", deletedIn: deletion.id }]);
+    expect(await answer(request("act", "sub-sam", { command: archiving }), repository, now, userPool)).toEqual({ outcome: "accepted" });
+    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "archived", archivedIn: archiving.id }]);
     expect(await answer(request("act", "sub-sam", { command: undo }), repository, now, userPool)).toEqual({ outcome: "accepted" });
     expect(repository.stored(home.id).ideas).toEqual([idea]);
   });
 
-  test("Delete, Undo, Delete again: the first Delete can't be taken back again, and the second still stands", async () => {
+  test("Archive, Undo, Archive again: the first Archive can't be taken back again, and the second still stands", async () => {
     const idea = ideaBy(sam, 1);
     const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
     const send = (command: object) => answer(request("act", "sub-sam", { command }), repository, now, userPool);
-    const first = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+    const first = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
     const second = { ...first, id: commandId(4) };
 
     await send(first);
@@ -128,7 +128,7 @@ describe("the act mutation", () => {
       outcome: "refused",
       reason: "changedSince",
     });
-    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "deleted", deletedIn: second.id }]);
+    expect(repository.stored(home.id).ideas).toEqual([{ ...idea, state: "archived", archivedIn: second.id }]);
   });
 
   test("a command sent as a JSON string is read too", async () => {
@@ -152,14 +152,14 @@ describe("the act mutation", () => {
 
   describe("another Member's Idea looks exactly like a missing one", () => {
     const samsIdea = ideaBy(sam, 1);
-    const samsDelete = deleteOf({ ...samsIdea, state: "deleted" }, "unsorted", 10);
+    const samsArchive = archiveOf({ ...samsIdea, state: "archived" }, "unsorted", 10);
     const repository = () =>
-      fakeRepository(people, [homeWith({ ideas: [{ ...samsIdea, state: "deleted" }], activity: [samsDelete] })]);
+      fakeRepository(people, [homeWith({ ideas: [{ ...samsIdea, state: "archived" }], activity: [samsArchive] })]);
 
     test.each([
-      ["deleting Sam's Idea", { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: samsIdea.id }],
-      ["deleting an Idea that doesn't exist", { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: ideaId(99) }],
-      ["taking back Sam's Delete", { type: "takeBack", id: commandId(5), circleId: home.id, activityId: samsDelete.id }],
+      ["archiving Sam's Idea", { type: "archiveIdea", id: commandId(5), circleId: home.id, ideaId: samsIdea.id }],
+      ["archiving an Idea that doesn't exist", { type: "archiveIdea", id: commandId(5), circleId: home.id, ideaId: ideaId(99) }],
+      ["taking back Sam's Archive", { type: "takeBack", id: commandId(5), circleId: home.id, activityId: samsArchive.id }],
       ["taking back an activity that doesn't exist", { type: "takeBack", id: commandId(5), circleId: home.id, activityId: commandId(99) }],
       ["capturing into a Circle that doesn't exist", { ...capture(2, "Fix the gate"), circleId: elsewhere }],
     ])("Jo %s: notFound, and nothing is written", async (_what, command) => {
@@ -171,7 +171,7 @@ describe("the act mutation", () => {
     test("Izzy, who has left, can't delete even her own Idea", async () => {
       const izzysIdea = ideaBy(izzy, 2);
       const fake = fakeRepository(people, [homeWith({ ideas: [izzysIdea] })]);
-      const command = { type: "deleteIdea", id: commandId(5), circleId: home.id, ideaId: izzysIdea.id };
+      const command = { type: "archiveIdea", id: commandId(5), circleId: home.id, ideaId: izzysIdea.id };
       expect(await answer(request("act", "sub-izzy", { command }), fake, now, userPool)).toEqual(notFound);
     });
   });
@@ -202,9 +202,9 @@ describe("the act mutation", () => {
   test("a real change by someone else in between: the condition fails, the reload decides changedSince, nothing is overwritten", async () => {
     const idea = ideaBy(sam, 1);
     const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
-    const fromPhone = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id } as const;
+    const fromPhone = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id } as const;
     const fromDesk = { ...fromPhone, id: commandId(3) };
-    // The phone's Delete lands after the desk's has loaded the Idea, still unsorted.
+    // The phone's Archive lands after the desk's has loaded the Idea, still unsorted.
     repository.beforeNextWrite = () =>
       repository.land(accepted(decide(fromPhone, sam.personId, homeWith({ ideas: [idea] }), now)));
 
@@ -233,7 +233,7 @@ describe("the act mutation", () => {
     // If the resend sees the change the first delivery made, it must also see that delivery's activity.
     test.each<[string, Command, Parameters<typeof homeWith>[0]]>([
       ["a capture", capture(1, "Fix the gate"), {}],
-      ["a Delete", { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) }, { ideas: [ideaBy(sam, 1)] }],
+      ["an Archive", { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) }, { ideas: [ideaBy(sam, 1)] }],
     ])("%s is answered as done", async (_what, command, before) => {
       const repository = fakeRepository(people, [homeWith(before)]);
       repository.afterFirstContentRead = () => repository.land(accepted(decide(command, sam.personId, homeWith(before), now)));
@@ -244,28 +244,28 @@ describe("the act mutation", () => {
   });
 
   test("Undo of another Member's activity does the same reads as Undo of one that doesn't exist", async () => {
-    const samsIdea = ideaBy(sam, 1, "deleted");
-    const samsDelete = deleteOf(samsIdea, "unsorted", 10);
-    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
-    const undo = (activityId: typeof samsDelete.id) => ({ type: "takeBack", id: commandId(5), circleId: home.id, activityId });
+    const samsIdea = ideaBy(sam, 1, "archived");
+    const samsArchive = archiveOf(samsIdea, "unsorted", 10);
+    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsArchive] });
+    const undo = (activityId: typeof samsArchive.id) => ({ type: "takeBack", id: commandId(5), circleId: home.id, activityId });
     const hidden = fakeRepository(people, [snapshot]);
     const missing = fakeRepository(people, [snapshot]);
 
-    expect(await answer(request("act", "sub-jo", { command: undo(samsDelete.id) }), hidden, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: undo(samsArchive.id) }), hidden, now, userPool)).toEqual(notFound);
     expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now, userPool)).toEqual(notFound);
     expect(hidden.reads).toEqual(missing.reads);
   });
 
   test("a command under another Member's recent activity id does the same reads as under an unused id", async () => {
-    const samsIdea = ideaBy(sam, 1, "deleted");
-    const samsDelete = { ...deleteOf(samsIdea, "unsorted", 10), id: commandId(10) };
-    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsDelete] });
-    const josDelete = (id: typeof samsDelete.id) => ({ type: "deleteIdea", id, circleId: home.id, ideaId: samsIdea.id });
+    const samsIdea = ideaBy(sam, 1, "archived");
+    const samsArchive = { ...archiveOf(samsIdea, "unsorted", 10), id: commandId(10) };
+    const snapshot = homeWith({ ideas: [samsIdea], activity: [samsArchive] });
+    const josArchive = (id: typeof samsArchive.id) => ({ type: "archiveIdea", id, circleId: home.id, ideaId: samsIdea.id });
     const reused = fakeRepository(people, [snapshot]);
     const unused = fakeRepository(people, [snapshot]);
 
-    expect(await answer(request("act", "sub-jo", { command: josDelete(samsDelete.id) }), reused, now, userPool)).toEqual(notFound);
-    expect(await answer(request("act", "sub-jo", { command: josDelete(commandId(99)) }), unused, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: josArchive(samsArchive.id) }), reused, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: josArchive(commandId(99)) }), unused, now, userPool)).toEqual(notFound);
     expect(reused.reads).toEqual(unused.reads);
   });
 });
@@ -300,7 +300,7 @@ describe("who is calling", () => {
     const as = (fieldName: string, args: Record<string, unknown> = {}) => ({ fieldName, arguments: args, identity });
     expect(await answer(as("ideas", { circleId: home.id }), fake, now, userPool)).toEqual(notFound);
     expect(await answer(as("circles"), fake, now, userPool)).toEqual([]);
-    const command = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
+    const command = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: idea.id };
     expect(await answer(as("act", { command }), fake, now, userPool)).toEqual(notFound);
     expect(fake.writes).toBe(0);
     expect(fake.reads).toEqual([]);
@@ -311,17 +311,17 @@ describe("membership is checked first: the caller's Member item is read before a
   const samsIdea = ideaBy(sam, 1);
   const samsCapture = captureOf(samsIdea, 10);
   const repository = () => fakeRepository(people, [homeWith({ ideas: [samsIdea], activity: [samsCapture] })]);
-  const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: samsIdea.id };
+  const archiving = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: samsIdea.id };
   const undo = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: samsCapture.id };
 
   test.each([
     ["Izzy, who has left", "sub-izzy", home.id],
     ["Kit, who was never a Member", "sub-kit", home.id],
     ["a Circle that doesn't exist", "sub-sam", elsewhere],
-  ])("%s: Ideas, Delete and Undo answer notFound after reading only that Member item", async (_who, sub, circleId) => {
+  ])("%s: Ideas, Archive and Undo answer notFound after reading only that Member item", async (_who, sub, circleId) => {
     const fake = repository();
     expect(await answer(request("ideas", sub, { circleId }), fake, now, userPool)).toEqual(notFound);
-    expect(await answer(request("act", sub, { command: { ...deletion, circleId } }), fake, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", sub, { command: { ...archiving, circleId } }), fake, now, userPool)).toEqual(notFound);
     expect(await answer(request("act", sub, { command: { ...undo, circleId } }), fake, now, userPool)).toEqual(notFound);
     expect(fake.reads).toEqual([
       ["member", 1],

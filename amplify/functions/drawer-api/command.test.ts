@@ -3,7 +3,7 @@ import { commandId, home, ideaId, lineId, positions, projectId, tokenHash } from
 import { commandFrom } from "./command";
 
 const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: " Fix the gate " };
-const deletion = { type: "deleteIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) };
+const archiveIt = { type: "archiveIdea", id: commandId(2), circleId: home.id, ideaId: ideaId(1) };
 const takeBack = { type: "takeBack", id: commandId(3), circleId: home.id, activityId: commandId(2) };
 const invite = { type: "invite", id: commandId(4), circleId: home.id, email: " Jo@example.com ", tokenHash: tokenHash(1) };
 
@@ -16,7 +16,7 @@ const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
 const archiving = (["archiveProject", "bringBackProject"] as const).map((type) => ({ ...page, type }));
 
 describe("reading a command at the boundary", () => {
-  test.each([capture, deletion, takeBack, invite])("reads $type, keeping the words exactly as sent", (sent) => {
+  test.each([capture, archiveIt, takeBack, invite])("reads $type, keeping the words exactly as sent", (sent) => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
@@ -40,14 +40,14 @@ describe("reading a command at the boundary", () => {
   });
 
   test("keeps only the fields the command has, so nothing extra reaches the core", () => {
-    expect(commandFrom({ ...deletion, createdBy: "someone else", state: "unsorted" })).toEqual(deletion);
+    expect(commandFrom({ ...archiveIt, createdBy: "someone else", state: "unsorted" })).toEqual(archiveIt);
   });
 
   test.each<[string, unknown]>([
-    ["an unknown type", { ...deletion, type: "promoteIdea" }],
-    ["a command id that isn't a UUIDv7", { ...deletion, id: "not-a-uuid" }],
-    ["a Circle id that isn't a UUIDv7", { ...deletion, circleId: 7 }],
-    ["an Idea id that isn't a UUIDv7", { ...deletion, ideaId: "IDEA#1" }],
+    ["an unknown type", { ...archiveIt, type: "promoteIdea" }],
+    ["a command id that isn't a UUIDv7", { ...archiveIt, id: "not-a-uuid" }],
+    ["a Circle id that isn't a UUIDv7", { ...archiveIt, circleId: 7 }],
+    ["an Idea id that isn't a UUIDv7", { ...archiveIt, ideaId: "IDEA#1" }],
     ["a capture with no words", { ...capture, text: undefined }],
     ["a capture whose words aren't a string", { ...capture, text: ["Fix", "the gate"] }],
     ["a take-back with no activity id", { ...takeBack, activityId: undefined }],

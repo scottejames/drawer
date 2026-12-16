@@ -4,7 +4,7 @@ import type { ActivityId, CircleId, Command, IdeaId } from "../domain";
 import { saveWatcher } from "./save-watcher";
 
 const command = (n: number): Command => ({
-  type: "deleteIdea",
+  type: "archiveIdea",
   id: `0193c5a0-0000-7000-8000-00000000000${n}` as ActivityId,
   circleId: "0193c5a0-0000-7000-8000-000000000000" as CircleId,
   ideaId: "0193c5a0-0000-7000-8000-0000000000aa" as IdeaId,
@@ -28,7 +28,7 @@ function scriptedApi() {
   };
 }
 
-test("sends one command at a time, in order, so an Undo never overtakes its Delete", async () => {
+test("sends one command at a time, in order, so an Undo never overtakes its Archive", async () => {
   const api = scriptedApi();
   const watcher = saveWatcher(api, () => {});
 

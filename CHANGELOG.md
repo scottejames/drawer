@@ -10,6 +10,7 @@ Scott's decisions of 16 Dec ([`docs/rounds/slice-2-line-rules-and-links.md`](doc
 - Decisions recorded; ADR 0005's cues amended.
 - **The line rules:** "-- " or "—" makes a Tick, only "- " a list item, and any line ending in ":" a heading (no word limit; a tap on the label never blocks it). A line with no marker is like the line above where it lands ("Tick (like the line above)"). The verb list, the section rule, the held tap and the "- " the box started with are gone. The editor opens a Tick as "-- …", so its kind stays; changed words are read again.
 - **Blank lines:** Enter on an empty box adds one, stored as a Plain line with no words; the next line starts Plain.
+- **One word, Archive** (Scott, 16 Dec): an Idea's choices are Make it a project and **Archive**; the Deleted row is **Archived (n)**, with **Bring back**. Toasts say "Archived …" and "Brought back …". In code and the API the Idea state is `archived` (`archiveIdea`, `idea.archived`, `archivedIn`: a schema change); the table still reads items stored as `deleted`.
 
 ## Slice 2: Ideas become Projects; Archive (16 Dec 2026)
 Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2-proposal.md), "Scott's decisions, 16 Dec"). Tested with the in-memory fake; nothing has touched AWS. **The GraphQL schema changed (`archived` on a Project and in an action's fields): the sandbox needs a redeploy.**

@@ -6,7 +6,7 @@ import { ideaSeenBy, isCurrentMember } from "./visibility";
 import { checkIdeaWords } from "./words";
 
 /** Every command a Member can send. The command id becomes the Activity's id. */
-export type Command = CaptureIdea | DeleteIdea | TakeBack | MakeInvite | PageCommand;
+export type Command = CaptureIdea | ArchiveIdea | TakeBack | MakeInvite | PageCommand;
 
 export interface CaptureIdea {
   type: "captureIdea";
@@ -17,8 +17,8 @@ export interface CaptureIdea {
   text: string;
 }
 
-export interface DeleteIdea {
-  type: "deleteIdea";
+export interface ArchiveIdea {
+  type: "archiveIdea";
   id: ActivityId;
   circleId: CircleId;
   ideaId: IdeaId;
@@ -124,7 +124,7 @@ function isRetry(command: Command, actor: PersonId, done: Activity): boolean {
     case "invite":
       return done.verb === "member.invited" && done.invite === command.tokenHash;
     case "captureIdea":
-    case "deleteIdea":
+    case "archiveIdea":
       return "ideaId" in done && done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
     default:
       return isPageRetry(command, done);
@@ -135,8 +135,8 @@ function decideByRules(command: Command, recorded: Recorded, snapshot: CircleSna
   switch (command.type) {
     case "captureIdea":
       return captureIdea(command, recorded, snapshot);
-    case "deleteIdea":
-      return deleteIdea(command, recorded, snapshot);
+    case "archiveIdea":
+      return archiveIdea(command, recorded, snapshot);
     case "takeBack":
       return takeBack(command, recorded, snapshot);
     case "invite":
@@ -146,7 +146,7 @@ function decideByRules(command: Command, recorded: Recorded, snapshot: CircleSna
   }
 }
 
-const verbOf = { captureIdea: "idea.captured", deleteIdea: "idea.deleted" } as const;
+const verbOf = { captureIdea: "idea.captured", archiveIdea: "idea.archived" } as const;
 
 /** Keeps activity in order: the server refuses ids made on a clock this far off its own (ADR 0006 D8). */
 const clockWindowMs = 10 * 60_000;
@@ -184,12 +184,12 @@ function captureIdea(command: CaptureIdea, recorded: Recorded, snapshot: CircleS
   };
 }
 
-function deleteIdea(command: DeleteIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+function archiveIdea(command: ArchiveIdea, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const idea = ideaSeenBy(recorded.by, command.ideaId, snapshot);
   if (idea === undefined) return refused("notFound");
-  if (idea.state === "deleted") return refused("changedSince");
-  const after: IdeaFields = { state: "deleted", deletedIn: recorded.id };
-  return updateIdea(idea, valuesNow(idea, after), after, { ...recorded, verb: "idea.deleted" });
+  if (idea.state === "archived") return refused("changedSince");
+  const after: IdeaFields = { state: "archived", archivedIn: recorded.id };
+  return updateIdea(idea, valuesNow(idea, after), after, { ...recorded, verb: "idea.archived" });
 }
 
 /** Applies the earlier activity's `before`, only if what it wrote is still there (ADR 0006 D2). */

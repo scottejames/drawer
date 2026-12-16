@@ -29,7 +29,7 @@ export function commandFrom(sent: unknown): Command | undefined {
   switch (type) {
     case "captureIdea":
       return idea !== undefined && typeof text === "string" ? { type, ...envelope, ideaId: idea, text } : undefined;
-    case "deleteIdea":
+    case "archiveIdea":
       return idea !== undefined ? { type, ...envelope, ideaId: idea } : undefined;
     case "takeBack": {
       const earlier = idFrom<ActivityId>(activityId);

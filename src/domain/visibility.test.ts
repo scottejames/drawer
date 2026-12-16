@@ -10,7 +10,7 @@ describe("the Ideas a person sees", () => {
   test("are only their own, in every state, newest first", () => {
     const oldest = ideaBy(sam, 1, "unsorted");
     const middle = ideaBy(sam, 2, "later");
-    const newest = ideaBy(sam, 3, "deleted");
+    const newest = ideaBy(sam, 3, "archived");
     const josIdea = ideaBy(jo, 4);
 
     const view = visibleIdeas(sam.personId, homeWith({ ideas: [middle, josIdea, oldest, newest] }));
@@ -19,7 +19,7 @@ describe("the Ideas a person sees", () => {
   });
 
   test("never include another Member's Idea, whatever its state", () => {
-    const samsIdeas = (["unsorted", "later", "deleted", "promoted", "added"] as const).map((state, n) =>
+    const samsIdeas = (["unsorted", "later", "archived", "promoted", "added"] as const).map((state, n) =>
       ideaBy(sam, n, state),
     );
 
@@ -36,7 +36,7 @@ describe("the Ideas a person sees", () => {
   });
 });
 
-const states: IdeaState[] = ["unsorted", "later", "deleted", "promoted", "added"];
+const states: IdeaState[] = ["unsorted", "later", "archived", "promoted", "added"];
 
 /** Any Circle of 1 to 6 people, some of whom have left, with up to 30 Ideas between them. */
 const circles = fc
@@ -81,18 +81,18 @@ describe("in any Circle (property)", () => {
     );
   });
 
-  test("another Member's Idea answers a Delete exactly as a missing one does", () => {
+  test("another Member's Idea answers an Archive exactly as a missing one does", () => {
     fc.assert(
       fc.property(circles, (circle) => {
         for (const { personId: person } of circle.members) {
           const missing = decide(
-            { type: "deleteIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(999) },
+            { type: "archiveIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(999) },
             person,
             circle,
             now,
           );
           for (const idea of circle.ideas.filter((other) => other.createdBy !== person)) {
-            const command = { type: "deleteIdea", id: commandId(1), circleId: home.id, ideaId: idea.id } as const;
+            const command = { type: "archiveIdea", id: commandId(1), circleId: home.id, ideaId: idea.id } as const;
             expect(decide(command, person, circle, now)).toEqual(missing);
           }
         }
