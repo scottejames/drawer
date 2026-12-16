@@ -177,7 +177,11 @@ test("to keep it Plain, tap the label first: Save then leaves it as it was (Scot
   fireEvent.click(screen.getByRole("button", { name: "Book a van:" }));
   expect(label().textContent).toBe("Heading · make it Plain");
   fireEvent.click(label());
-  expect(label().textContent).toBe("Plain · make it a Tick");
+  expect(label().textContent).toBe("Plain · make it a Heading");
+  // Tapped twice, it's a Heading again; three times, Plain (review 6, finding 1).
+  fireEvent.click(label());
+  expect(label().textContent).toBe("Heading · make it Plain");
+  fireEvent.click(label());
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(screen.queryByLabelText("Words")).toBeNull();

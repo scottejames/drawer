@@ -370,3 +370,17 @@ test("a tap on the Heading label keeps the line Plain, ':' and all (Scott, 16 De
   add();
   await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([["plain", "Ring the van people at 10:"]]));
 });
+
+test("a second tap, after 'make it Plain', offers the Heading back and gives it, so the label is always what's saved (review 6, finding 1)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Moving", []);
+  await open(sam, "Moving");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Book a van:");
+  fireEvent.click(label());
+  expect(label().textContent).toBe("Plain · make it a Heading");
+  fireEvent.click(label());
+  expect(label().textContent).toBe("Heading · make it Plain");
+  add();
+  await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([["heading", "Book a van"]]));
+});

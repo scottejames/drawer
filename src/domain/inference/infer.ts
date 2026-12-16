@@ -14,6 +14,8 @@ export interface Inferred {
   listItem?: true;
   words: string;
   label: string;
+  /** A heading the label's tap keeps Plain: the label offers the Heading back. */
+  keptPlain?: true;
 }
 
 /** "-- " or a long dash at the start: phones turn "--" into "—". Alone, it's a blank line. */
@@ -40,7 +42,7 @@ export function infer(typed: string, above: Pick<Line, "kind" | "listItem" | "wo
   if (rest === "") return { kind: "plain", words: "", label: "Blank line" };
   // A marker at the start wins over the ':'.
   const headed = ticked || listed ? null : heading.exec(words);
-  if (headed?.[1] !== undefined && !atName.test(words) && escape !== "keepPlain") return shown("heading", headed[1]);
+  if (headed?.[1] !== undefined && !atName.test(words)) return escape === "keepPlain" ? { ...shown("plain", words), keptPlain: true } : shown("heading", headed[1]);
   if (escape !== undefined) return shown(escape === "tick" ? "tick" : "plain", rest);
   if (ticked) return shown("tick", rest);
   if (listed) return shown("plain", rest, { listItem: true });

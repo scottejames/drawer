@@ -186,16 +186,17 @@ export function AddBox({
 }
 
 /**
- * The label under a box: what will be saved. A tap offers Plain or Tick for this line; a heading and a blank line
- * have no other choice, since a ":" at the end or an empty box always means them (Scott, 16 Dec).
+ * The label under a box: what will be saved. A tap offers Plain or Tick for this line, or Plain for a heading; a
+ * heading kept Plain offers the Heading back, by clearing the tap (review 6). A blank line has no other choice.
  */
-export function KindLabel({ shown, onTap }: { shown: Inferred; onTap: (escape: Escape) => void }) {
-  const other = shown.words === "" ? undefined : switchTo[shown.kind];
+export function KindLabel({ shown, onTap }: { shown: Inferred; onTap: (escape: Escape | undefined) => void }) {
+  const other = shown.words === "" || shown.keptPlain ? undefined : switchTo[shown.kind];
+  const offer = shown.keptPlain ? "a Heading" : other === undefined ? undefined : other === "tick" ? "a Tick" : "Plain";
   return (
     // The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3).
-    <button type="button" className="kind-label" disabled={other === undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => other && onTap(other)}>
+    <button type="button" className="kind-label" disabled={offer === undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => offer && onTap(other)}>
       {shown.label}
-      {other && <span className="quiet"> · make it {other === "tick" ? "a Tick" : "Plain"}</span>}
+      {offer && <span className="quiet"> · make it {offer}</span>}
     </button>
   );
 }

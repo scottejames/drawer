@@ -37,7 +37,9 @@ describe("a heading: any line ending in ':'", () => {
   });
 
   test("a tap on the Heading label keeps it Plain, ':' and all (Scott, 16 Dec, Q14)", () => {
-    expect(infer("These are key features:", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features:", label: "Plain" });
+    expect(infer("These are key features:", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features:", label: "Plain", keptPlain: true });
+    // Once the ':' is gone there's no heading to keep Plain, so nothing to offer back.
+    expect(infer("These are key features", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features", label: "Plain" });
   });
 
   test("- Things to pack: a marker at the start wins over the ':' at the end (Scott, 16 Dec, Q16)", () => {
