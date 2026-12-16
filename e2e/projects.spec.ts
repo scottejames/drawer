@@ -196,3 +196,38 @@ test("Sam and Jo on one page from two phones: both lines kept, and Sam's Undo af
   await expect(sam.getByRole("button", { name: "Tick Ring Smiths Garage" })).toHaveAttribute("aria-pressed", "false");
   expect(errors).toEqual([]);
 });
+
+test("the Ideas | Projects tabs stay at the top, under the header, on a long page scrolled to the bottom, and nothing sits under them", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Moving house");
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  await paste(page, Array.from({ length: 30 }, (_, n) => `Box ${n + 1}`).join("\n"));
+  await expect(lines(page)).toHaveCount(30);
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.evaluate("window.scrollTo(0, document.body.scrollHeight)");
+
+  const tabs = page.getByRole("tablist", { name: "Drawer" });
+  const shown = await tabs.boundingBox();
+  expect(shown?.y).toBeGreaterThanOrEqual(0);
+  expect(shown?.y).toBeLessThan(120);
+  await expect(tabs).toBeInViewport();
+  const clear = async (what: ReturnType<Page["locator"]>) => {
+    const box = await what.boundingBox();
+    const bar = await tabs.boundingBox();
+    expect(box && bar && box.y >= bar.y + bar.height - 1).toBe(true);
+  };
+
+  // The toast (from a tick far down the page) and the add box (opened at the top, scrolled into view) both clear the tabs.
+  await page.getByRole("button", { name: "Box 30", exact: true }).click();
+  await page.getByRole("button", { name: "Drop" }).click();
+  await clear(page.getByRole("status"));
+  await page.evaluate("window.scrollTo(0, document.body.scrollHeight)");
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  await clear(page.getByLabel("Add a line"));
+
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await expect(page.getByRole("tab", { name: "Ideas" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Projects" }).click();
+  await expect(page.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
+});
