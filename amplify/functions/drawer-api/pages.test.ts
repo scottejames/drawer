@@ -295,9 +295,27 @@ describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
 
   test("a page with no title is stored as none found, so it isn't fetched again either", async () => {
     const repository = fakeRepository(people, [page([bare()])]);
-    titleOf.mockResolvedValueOnce(undefined);
+    titleOf.mockResolvedValueOnce("");
     expect(await name(repository, "sub-sam")).toBeNull();
     expect(linesOf(repository)[0]?.link).toEqual({ url, title: "" });
+  });
+
+  test("a site that couldn't be reached stores nothing, so it's asked again later (review 5, finding 6)", async () => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    titleOf.mockResolvedValueOnce(undefined);
+    expect(await name(repository, "sub-sam")).toBeNull();
+    expect(linesOf(repository)[0]?.link).toEqual({ url });
+    expect(await name(repository, "sub-sam")).toBe("Eastwick Farm Camping");
+  });
+
+  test("archived while it was fetched: nothing is written on the read-only page (review 5, finding 9)", async () => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    titleOf.mockImplementationOnce(async () => {
+      repository.land(acceptedOf(decide({ type: "archiveProject", id: commandId(31), ...on }, jo.personId, repository.stored(home.id), now)));
+      return "Eastwick Farm Camping";
+    });
+    await name(repository, "sub-sam");
+    expect(linesOf(repository)[0]?.link).toEqual({ url });
   });
 
   test("never for a link with a name someone typed or renamed, nor fetched over one given meanwhile", async () => {
@@ -320,10 +338,24 @@ describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
     ["Kit, who never joined", "sub-kit", { ...on, lineId: lineId(1) }],
     ["a line on another page", "sub-sam", { ...on, projectId: projectId(9), lineId: lineId(1) }],
     ["a line that isn't there", "sub-sam", { ...on, lineId: lineId(9) }],
+    ["Izzy, who has left", "sub-izzy", { ...on, lineId: lineId(1) }],
   ])("%s: nothing is fetched", async (_what, sub, args) => {
     const repository = fakeRepository(people, [page([bare()])]);
     titleOf.mockClear();
     expect(await name(repository, sub, args)).toBeNull();
     expect(titleOf).not.toHaveBeenCalled();
+  });
+
+  // Review 5, finding 11.
+  test.each([
+    ["a hidden page", page([bare()], { projects: [{ ...samsProject, removedAt: now }] })],
+    ["a line taken back", page([bare({ removedAt: now })])],
+    ["an archived page", page([bare()], { projects: [{ ...samsProject, archived: { by: sam.personId, at: now } }] })],
+  ])("on %s: nothing is fetched or stored", async (_what, snapshot) => {
+    const repository = fakeRepository(people, [snapshot]);
+    titleOf.mockClear();
+    expect(await name(repository, "sub-jo")).toBeNull();
+    expect(titleOf).not.toHaveBeenCalled();
+    expect(linesOf(repository)[0]?.link).toEqual({ url });
   });
 });

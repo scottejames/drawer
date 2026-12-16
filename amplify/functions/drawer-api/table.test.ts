@@ -1,5 +1,5 @@
-import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
 import { decide, decideJoin, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
 import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
@@ -623,23 +623,27 @@ function applied(snapshot: CircleSnapshot, { changes, activity }: Accepted): Cir
 describe("a bare link's title in the table (Scott, 16 Dec)", () => {
   const key = keys.line(home.id, projectId(5), lineId(1));
 
-  test("is set only while the line has no words and its link no title, so a name typed meanwhile stays", async () => {
+  const line = { circleId: home.id, projectId: projectId(5), id: lineId(1), link: { url: "https://eastwickfarm.example.com" } };
+
+  // Review 5, finding 9: the same conditions as any write.
+  test("is set only on a live page, by a current Member, while the line has the same address, no words and no title", async () => {
     const { client, send } = clientAnswering(() => ({}));
-    await tableRepository(client, table).nameLink(home.id, projectId(5), lineId(1), "Eastwick Farm");
-    expect((send.mock.calls[0]?.[0] as UpdateCommand | undefined)?.input).toEqual({
-      TableName: table,
+    await tableRepository(client, table).nameLink(sam.personId, line, "Eastwick Farm");
+    const items = (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
+    expect(items?.[0]?.Update).toMatchObject({
       Key: key,
       UpdateExpression: "SET #link.#title = :title",
-      ConditionExpression: "attribute_exists(#link.#url) AND #words = :none AND attribute_not_exists(#link.#title)",
-      ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
-      ExpressionAttributeValues: { ":title": "Eastwick Farm", ":none": "" },
+      ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
+      ExpressionAttributeValues: { ":title": "Eastwick Farm", ":url": "https://eastwickfarm.example.com", ":none": "" },
     });
+    expect(items?.[1]?.ConditionCheck).toMatchObject({ Key: keys.project(home.id, projectId(5)), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(archived) AND attribute_not_exists(removedAt)" });
+    expect(items?.[2]?.ConditionCheck).toMatchObject({ Key: keys.member(home.id, sam.personId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" });
   });
 
   test("a failed condition leaves the line as it is, and isn't an error", async () => {
     const { client } = clientAnswering(() => {
-      throw new ConditionalCheckFailedException({ message: "The conditional request failed", $metadata: {} });
+      throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "None" }, { Code: "ConditionalCheckFailed" }] });
     });
-    await expect(tableRepository(client, table).nameLink(home.id, projectId(5), lineId(1), "Eastwick Farm")).resolves.toBeUndefined();
+    await expect(tableRepository(client, table).nameLink(sam.personId, line, "Eastwick Farm")).resolves.toBeUndefined();
   });
 });

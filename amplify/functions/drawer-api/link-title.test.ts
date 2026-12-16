@@ -28,6 +28,9 @@ describe("which addresses the server may fetch from", () => {
     "::ffff:127.0.0.1",
     "::ffff:7f00:1",
     "64:ff9b::a00:1",
+    "::7f00:1",
+    "2002:7f00:1::1",
+    "2001:db8::1",
     "not an address",
   ])("%s is private, loopback, link-local or not an address, so it's refused", (ip) => {
     expect(isPublicAddress(ip)).toBe(false);
@@ -35,18 +38,30 @@ describe("which addresses the server may fetch from", () => {
 });
 
 describe("the title in a page", () => {
+  const utf8 = (html: string) => Buffer.from(html, "utf8");
   test.each([
     ["<html><head><title>Eastwick Farm | Pitchup</title></head>", "Eastwick Farm | Pitchup"],
     ['<TITLE lang="en">\n  Fish &amp; Chips &#8211; Millbrook &lt;3 &#x2019;s\n</TITLE>', "Fish & Chips – Millbrook <3 ’s"],
-    ["<title></title>", undefined],
-    ["<title>cut off before it ends", undefined],
-    ["<p>no title</p>", undefined],
+    // Every named entity, not just a few (review 5, finding 13).
+    ["<title>Pitchup &ndash; Caf&eacute; &rsquo;n&rsquo; sites</title>", "Pitchup – Café ’n’ sites"],
+    // A code point that can't be one is dropped, not the whole title.
+    ["<title>Eastwick &#99999999;Farm&#xD800;</title>", "Eastwick Farm"],
+    ["<title></title>", ""],
+    ["<title>cut off before it ends", ""],
+    ["<p>no title</p>", ""],
   ])("%j", (html, title) => {
-    expect(titleIn(html)).toBe(title);
+    expect(titleIn(utf8(html), undefined)).toBe(title);
   });
 
   test("a long title is cut to 200 characters", () => {
-    expect(titleIn(`<title>${"a".repeat(500)}</title>`)).toHaveLength(200);
+    expect(titleIn(utf8(`<title>${"a".repeat(500)}</title>`), undefined)).toHaveLength(200);
+  });
+
+  test("the character set from the header, or a meta tag, else UTF-8", () => {
+    const latin1 = Buffer.from("<title>Caf\xe9 Millbrook</title>", "latin1");
+    expect(titleIn(latin1, "text/html; charset=ISO-8859-1")).toBe("Café Millbrook");
+    expect(titleIn(Buffer.concat([Buffer.from('<meta charset="windows-1252">'), latin1]), "text/html")).toBe("Café Millbrook");
+    expect(titleIn(utf8("<title>Café</title>"), "text/html; charset=no-such-set")).toBe("Café");
   });
 });
 
@@ -59,8 +74,10 @@ describe("fetching it", () => {
     server = createServer(answer);
     await new Promise<void>((listening) => server?.listen(0, "127.0.0.1", listening));
     const { port } = server.address() as AddressInfo;
-    const resolve = async (host: string) => ({ "site.test": ["127.0.0.1"], "router.test": ["192.168.1.1"], "mixed.test": ["127.0.0.1", "10.0.0.1"] })[host] ?? [];
-    const publicAddress = (ip: string) => ip === "127.0.0.1" || isPublicAddress(ip);
+    // "router.test" is private, but this machine answers it, so a missed check would reach the server.
+    const resolve = async (host: string) =>
+      ({ "site.test": ["127.0.0.1"], "router.test": ["::ffff:127.0.0.1"], "mixed.test": ["127.0.0.1", "10.0.0.1"], "dual.test": ["2001:4860::1", "127.0.0.3", "127.0.0.1"] })[host] ?? [];
+    const publicAddress = (ip: string) => ["127.0.0.1", "127.0.0.3"].includes(ip) || isPublicAddress(ip);
     return { url: `http://site.test:${port}`, port, options: { resolve, publicAddress, limits: { ms: 500 } } };
   }
 
@@ -69,41 +86,59 @@ describe("fetching it", () => {
     expect(await fetchTitle(`${url}/camping`, options)).toBe("Eastwick Farm");
   });
 
+  // A refusal is an answer, stored as "" so it's never asked again; only an unreachable site (undefined) is.
   test("a private address, typed or found by name, is never fetched", async () => {
     let asked = 0;
     const { port, options } = await site((_request, response) => (asked++, response.end("<title>Inside</title>")));
-    expect(await fetchTitle(`http://127.0.0.1:${port}/`, { ...options, publicAddress: isPublicAddress })).toBeUndefined();
-    expect(await fetchTitle(`http://router.test:${port}/`, options)).toBeUndefined();
+    expect(await fetchTitle(`http://127.0.0.1:${port}/`, { ...options, publicAddress: isPublicAddress })).toBe("");
+    expect(await fetchTitle(`http://router.test:${port}/`, options)).toBe("");
     // Any private address among a name's addresses is enough to refuse it.
-    expect(await fetchTitle(`http://mixed.test:${port}/`, options)).toBeUndefined();
-    expect(await fetchTitle(`http://[::1]:${port}/`, options)).toBeUndefined();
+    expect(await fetchTitle(`http://mixed.test:${port}/`, options)).toBe("");
+    expect(await fetchTitle(`http://[::1]:${port}/`, options)).toBe("");
     expect(asked).toBe(0);
   });
 
   test("only http and https", async () => {
     const { options } = await site((_request, response) => response.end());
-    expect(await fetchTitle("ftp://site.test/", options)).toBeUndefined();
-    expect(await fetchTitle("file:///etc/passwd", options)).toBeUndefined();
+    expect(await fetchTitle("ftp://site.test/", options)).toBe("");
+    expect(await fetchTitle("file:///etc/passwd", options)).toBe("");
   });
 
   test("a redirect is followed only to a public address", async () => {
+    let inside = 0;
     const { url, port, options } = await site((request, response) => {
       if (request.url === "/moved") return response.writeHead(301, { location: "/here" }).end();
       if (request.url === "/inside") return response.writeHead(302, { location: `http://router.test:${port}/admin` }).end();
       if (request.url === "/loop") return response.writeHead(302, { location: "/loop" }).end();
+      if (request.url === "/admin") inside++;
       response.writeHead(200, { "content-type": "text/html" }).end("<title>Here</title>");
     });
     expect(await fetchTitle(`${url}/moved`, options)).toBe("Here");
-    expect(await fetchTitle(`${url}/inside`, options)).toBeUndefined();
-    expect(await fetchTitle(`${url}/loop`, options)).toBeUndefined();
+    expect(await fetchTitle(`${url}/inside`, options)).toBe("");
+    expect(inside).toBe(0);
+    expect(await fetchTitle(`${url}/loop`, options)).toBe("");
   });
 
-  test("gives up at the time limit", async () => {
+  // IPv4 first (the sort) only saves time where IPv6 hangs, which this machine can't show: a live check.
+  test("each address in turn: one that doesn't answer isn't the end", async () => {
+    const { port, options } = await site((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end("<title>Dual</title>"));
+    expect(await fetchTitle(`http://dual.test:${port}/`, { ...options, limits: { ms: 2000 } })).toBe("Dual");
+  });
+
+  test("gives up at the time limit, and that can be tried again later", async () => {
     const { url, options } = await site(() => {
       // Never answers.
     });
     const started = Date.now();
     expect(await fetchTitle(url, options)).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(1500);
+  });
+
+  test("the time limit covers looking the name up", async () => {
+    const { port, options } = await site((_request, response) => response.end());
+    const slow = () => new Promise<string[]>((found) => setTimeout(() => found(["127.0.0.1"]), 5000));
+    const started = Date.now();
+    expect(await fetchTitle(`http://site.test:${port}/`, { ...options, resolve: slow })).toBeUndefined();
     expect(Date.now() - started).toBeLessThan(1500);
   });
 
@@ -118,12 +153,12 @@ describe("fetching it", () => {
       };
       more();
     });
-    expect(await fetchTitle(url, options)).toBeUndefined();
+    expect(await fetchTitle(url, options)).toBe("");
     expect(sent).toBeLessThan(4_000_000);
   });
 
   test("a page that isn't HTML has no title", async () => {
     const { url, options } = await site((_request, response) => response.writeHead(200, { "content-type": "application/pdf" }).end("<title>Not a page</title>"));
-    expect(await fetchTitle(url, options)).toBeUndefined();
+    expect(await fetchTitle(url, options)).toBe("");
   });
 });

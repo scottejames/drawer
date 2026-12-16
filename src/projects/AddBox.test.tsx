@@ -348,3 +348,14 @@ test("a heading can carry a link: it shows as a heading whose words can be tappe
   expect(within(heading).getByRole("link", { name: "Good sites" }).getAttribute("href")).toBe("https://pitchup.com");
   await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ kind: "heading", words: "Good sites", link: { url: "https://pitchup.com" } }));
 });
+
+test("a bare link still without its title asks for it when its page loads (review 5, finding 4)", async () => {
+  const { sam } = samAndJo();
+  // Added where the title wasn't asked for, or the answer was lost.
+  await pageBy(sam, "Camping", [["", "plain", { url: "https://www.eastwickfarm.example.com/camping" }]]);
+  expect(sam.stored().lines[0]?.link).toEqual({ url: "https://www.eastwickfarm.example.com/camping" });
+  await open(sam, "Camping");
+
+  expect((await screen.findByRole("link", { name: "Title of eastwickfarm.example.com" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
+  await vi.waitFor(() => expect(sam.stored().lines[0]?.link?.title).toBe("Title of eastwickfarm.example.com"));
+});

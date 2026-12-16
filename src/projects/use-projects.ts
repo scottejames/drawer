@@ -4,6 +4,7 @@ import {
   applyAccepted,
   changedSinceBy,
   decide,
+  needsTitle,
   serverTime,
   type CircleId,
   type CircleSnapshot,
@@ -69,6 +70,8 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
   /** What a reload would lose: changes not yet answered, and words typed but not yet sent (in the add box or editor). */
   let saving = false;
   const typing = new Set<"add" | "edit">();
+  /** Bare links whose title has been asked for. */
+  const asked = new Set<LineId>();
   const report = () => onUnsaved(saving || typing.size > 0);
   const watcher = saveWatcher(api, (state) => {
     if (state.failing !== held.failing) change((now) => ({ ...now, failing: state.failing }));
@@ -128,6 +131,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
         activity: [...snapshot.activity.filter((action) => !("projectId" in action) || action.projectId !== projectId), ...answer.activity],
       },
     }));
+    for (const line of answer.lines) if (needsTitle(line)) void titleFor(projectId, line.id);
     return true;
   }
 
@@ -163,12 +167,16 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     return { text: `Already done by ${done.by === held.reader ? "you, on another device" : nameOf(done.by)}.`, quiet: true, ...at };
   }
 
-  /** A bare link's title, asked for once its add is answered, apart from the save queue (Scott, 16 Dec). */
-  async function titleFor(command: Command) {
-    if (command.type !== "addLine" || command.url === undefined || command.words !== "") return;
-    const title = await api.linkTitle(circleId, command.projectId, command.lineId);
+  /**
+   * A bare link's title, apart from the save queue (Scott, 16 Dec): asked for once its add is answered, and when a
+   * page read finds one still without it. Once each while the app is open; the server fetches it only once.
+   */
+  async function titleFor(projectId: ProjectId, lineId: LineId) {
+    if (asked.has(lineId)) return;
+    asked.add(lineId);
+    const title = await api.linkTitle(circleId, projectId, lineId);
     if (title === undefined) return;
-    const named = (line: Line) => (line.id === command.lineId && line.link ? { ...line, link: { ...line.link, title } } : line);
+    const named = (line: Line) => (line.id === lineId && line.link ? { ...line, link: { ...line.link, title } } : line);
     change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, lines: snapshot.lines.map(named) } }));
   }
 
@@ -190,7 +198,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     waiting(1);
     const saved = await watcher.save(command);
     waiting(-1);
-    if (saved.outcome === "accepted") void titleFor(command);
+    if (saved.outcome === "accepted" && command.type === "addLine" && command.url !== undefined) void titleFor(command.projectId, command.lineId);
     // The server and this phone agree, so the screen is right. (The phone may not hold what the server does, such
     // as a hidden Project an Undo brings back.)
     if (saved.outcome === "accepted" && shown?.outcome === "accepted") return saved;

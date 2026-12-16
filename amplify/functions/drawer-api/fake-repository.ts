@@ -103,10 +103,14 @@ export function fakeRepository(
         ids,
         (store.get(circleId)?.lines ?? []).filter((line) => line.projectId === projectId && (ids === "all" || ids.includes(line.id))),
       ),
-    // As the table's condition: only while the line has no words and no title.
-    nameLink: async (circleId, projectId, lineId, title) => {
-      const line = storedIn(circleId).lines.find((each) => each.id === lineId && each.projectId === projectId);
-      if (line?.link !== undefined && line.words === "" && line.link.title === undefined) line.link.title = title;
+    // As the table's conditions.
+    nameLink: async (by, { circleId, projectId, id, link }, title) => {
+      const stored = storedIn(circleId);
+      const member = stored.members.some((each) => each.personId === by && each.leftAt === undefined);
+      const project = stored.projects.find((each) => each.id === projectId);
+      const line = stored.lines.find((each) => each.id === id && each.projectId === projectId);
+      const live = project !== undefined && project.archived === undefined && project.removedAt === undefined;
+      if (member && live && line?.link !== undefined && line.removedAt === undefined && line.link.url === link?.url && line.words === "" && line.link.title === undefined) line.link.title = title;
     },
     activityOn: async (circleId, projectId) =>
       contentRead("activityOn", "all", (store.get(circleId)?.activity ?? []).filter((action) => "projectId" in action && action.projectId === projectId)),

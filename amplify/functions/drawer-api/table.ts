@@ -1,10 +1,8 @@
-import { ConditionalCheckFailedException, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
+import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import {
   GetCommand,
   QueryCommand,
   TransactWriteCommand,
-  UpdateCommand,
-  type UpdateCommandInput,
   type DynamoDBDocumentClient,
   type TransactWriteCommandInput,
 } from "@aws-sdk/lib-dynamodb";
@@ -135,14 +133,8 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
     activityOn: async (circleId, projectId) =>
       (await query(`C#${circleId}`, "ACT#")).filter((item) => item["projectId"] === projectId).map(activityFrom),
     write: (accepted) => transact(transactionFor(table, accepted)),
-    nameLink: async (circleId, projectId, lineId, title) => {
-      try {
-        await client.send(new UpdateCommand(linkNamed(table, keys.line(circleId, projectId, lineId), title)));
-      } catch (error) {
-        // A name typed meanwhile, or a title already there: it stays.
-        if (!(error instanceof ConditionalCheckFailedException)) throw error;
-      }
-    },
+    // A name typed meanwhile, a title already there, or the page or person gone: nothing is written.
+    nameLink: async (by, line, title) => void (await transact(linkNamed(table, by, line, title))),
     invite: async (tokenHash) => {
       const item = await get(keys.invite(tokenHash));
       return item && inviteFrom(item);
@@ -439,15 +431,26 @@ function lineFrom(item: Item): Line {
   };
 }
 
-/** A bare link's title, set only while its line has no words and its link no title (`nameLink`). */
-function linkNamed(table: string, key: Record<string, string>, title: string): UpdateCommandInput {
+/**
+ * A bare link's title (`nameLink`), with the conditions of any write: the line still there, with the same address, no
+ * words and no title; its page live; and `by` still a Member.
+ */
+export function linkNamed(table: string, by: PersonId, { circleId, projectId, id, link }: Pick<Line, "circleId" | "projectId" | "id" | "link">, title: string): TransactWriteCommandInput {
   return {
-    TableName: table,
-    Key: key,
-    UpdateExpression: "SET #link.#title = :title",
-    ConditionExpression: "attribute_exists(#link.#url) AND #words = :none AND attribute_not_exists(#link.#title)",
-    ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
-    ExpressionAttributeValues: { ":title": title, ":none": "" },
+    TransactItems: [
+      {
+        Update: {
+          TableName: table,
+          Key: keys.line(circleId, projectId, id),
+          UpdateExpression: "SET #link.#title = :title",
+          ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
+          ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
+          ExpressionAttributeValues: { ":title": title, ":url": link?.url ?? "", ":none": "" },
+        },
+      },
+      { ConditionCheck: { TableName: table, Key: keys.project(circleId, projectId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(archived) AND attribute_not_exists(removedAt)" } },
+      { ConditionCheck: { TableName: table, Key: keys.member(circleId, by), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" } },
+    ],
   };
 }
 

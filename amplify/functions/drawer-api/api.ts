@@ -62,8 +62,11 @@ export interface Repository {
   lines(circleId: CircleId, projectId: ProjectId, ids: readonly LineId[] | "all"): Promise<Line[]>;
   /** Every action on this Project and its lines. */
   activityOn(circleId: CircleId, projectId: ProjectId): Promise<Activity[]>;
-  /** Stores a bare link's title, only while its line still has no words and its link no title: never over a name. */
-  nameLink(circleId: CircleId, projectId: ProjectId, lineId: LineId, title: string): Promise<void>;
+  /**
+   * Stores a bare link's title, under the same conditions as any write: `by` is still a Member, the page is live
+   * (not archived or hidden), the line is still there with the same address, no words and no title. Never over a name.
+   */
+  nameLink(by: PersonId, line: Pick<Line, "circleId" | "projectId" | "id" | "link">, title: string): Promise<void>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
   invite(tokenHash: InviteHash): Promise<Invite | undefined>;
@@ -187,17 +190,17 @@ async function linkTitle(repository: Repository, person: PersonId | undefined, a
   const circleId = idFrom<CircleId>(args?.["circleId"]);
   const projectId = idFrom<ProjectId>(args?.["projectId"]);
   const lineId = idFrom<LineId>(args?.["lineId"]);
-  const found = circleId && projectId && lineId && (await membershipOf(repository, person, circleId));
-  if (person === undefined || circleId === undefined || projectId === undefined || lineId === undefined || !found) return null;
+  const found = person && circleId && projectId && lineId && (await membershipOf(repository, person, circleId));
+  if (!found) return null;
   const named = await repository.projects(circleId, [projectId]);
   const lines = await repository.lines(circleId, projectId, [lineId]);
   const page = projectPage(person, projectId, { ...found, ideas: [], projects: named, lines, activity: [] });
-  const line = page.outcome === "found" ? page.lines.find((each) => each.id === lineId) : undefined;
+  const line = page.outcome === "found" && page.project.archived === undefined ? page.lines.find((each) => each.id === lineId) : undefined;
   if (line?.link === undefined) return null;
   if (!needsTitle(line)) return line.words === "" ? line.link.title || null : null;
-  // "" when none was found, so it isn't fetched again.
-  const title = (await titleOf(line.link.url)) ?? "";
-  await repository.nameLink(circleId, projectId, lineId, title);
+  // "" when the site answered with none, so it isn't fetched again; nothing when it couldn't be reached.
+  const title = await titleOf(line.link.url);
+  if (title !== undefined) await repository.nameLink(person, line, title);
   return title || null;
 }
 
