@@ -20,13 +20,29 @@ test("Archive, from the page: back to the list without it, in a quiet Archived r
   expect(screen.getByRole("status").textContent).toBe("Archived Winter tyres.Undo");
   expect(listed()).toEqual(["Gate"]);
   fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
-  expect(within(screen.getByRole("list", { name: "Archived projects" })).getByRole("listitem").textContent).toBe("Winter tyresarchived by you, today");
+  expect(within(screen.getByRole("list", { name: "Archived projects" })).getByRole("listitem").textContent).toBe("Winter tyresarchived by you, todayBring back");
   await vi.waitFor(() => expect(sam.stored().projects.find((project) => project.title === "Winter tyres")?.archived).toBeDefined());
 
   fireEvent.click(toastButton("Undo"));
   expect(listed()).toEqual(["Winter tyres", "Gate"]);
   expect(screen.queryByRole("button", { name: /Archived/ })).toBeNull();
   await vi.waitFor(() => expect(sam.stored().projects.find((project) => project.title === "Winter tyres")?.archived).toBeUndefined());
+});
+
+test("Bring back on the Archived row, as Ideas have it, with Undo (ui test 4, #8)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Gate", []);
+  await open(sam, "Gate");
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await vi.waitFor(() => expect(sam.stored().projects[0]?.archived).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
+
+  fireEvent.click(within(screen.getByRole("list", { name: "Archived projects" })).getByRole("button", { name: "Bring back Gate" }));
+  expect(screen.getByRole("status").textContent).toBe("Brought back Gate.Undo");
+  expect(listed()).toEqual(["Gate"]);
+  await vi.waitFor(() => expect(sam.stored().projects[0]?.archived).toBeUndefined());
+  fireEvent.click(toastButton("Undo"));
+  await vi.waitFor(() => expect(sam.stored().projects[0]?.archived).toBeDefined());
 });
 
 test("an archived page is read-only: its lines and who did what, and one button, Bring back; nothing is lost", async () => {

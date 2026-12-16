@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { visibleProjects, type PersonId, type ProjectId } from "../domain";
+import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { ProjectPage } from "./ProjectPage";
 import type { useUndoable } from "./undoable";
@@ -77,10 +78,19 @@ export function ProjectsTab({
               {showArchived && (
                 <ul className="rows" aria-label="Archived projects">
                   {archived.map((project) => (
-                    <li key={project.id}>
+                    <li key={project.id} className="side-row">
                       <button type="button" className="row" onClick={() => onOpen({ projectId: project.id })}>
                         {project.title}
                         {project.archived && <span className="meta">archived by {who(project.archived.by)}, {dayWord(project.archived.at, now)}</span>}
+                      </button>
+                      {/* On the row, as for Ideas (ui test 4). */}
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={`Bring back ${project.title}`}
+                        onClick={() => void undoable.perform(`Brought back ${project.title}.`, [{ type: "bringBackProject", id: freshId(), circleId: project.circleId, projectId: project.id }])}
+                      >
+                        Bring back
                       </button>
                     </li>
                   ))}

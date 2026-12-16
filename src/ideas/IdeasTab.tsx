@@ -41,8 +41,8 @@ export function IdeasTab({
   const box = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<IdeaId>();
   const [tooLong, setTooLong] = useState(false);
-  /** What the toast says, and the Archive it offers to undo, if any. */
-  const [toast, setToast] = useToast<{ text: string; archive?: { ideaId: IdeaId; archiveId: ActivityId } }>();
+  /** What the toast says, and what its Undo does: take back an Archive, or archive again what Bring back brought back. */
+  const [toast, setToast] = useToast<{ text: string; archive?: { ideaId: IdeaId; archiveId: ActivityId }; broughtBack?: IdeaShown }>();
   const [showArchived, setShowArchived] = useState(false);
   /** Refused words that didn't fit back in the box: kept on screen, never lost. */
   const [notSaved, setNotSaved] = useState<{ key: number; text: string }[]>([]);
@@ -91,16 +91,17 @@ export function IdeasTab({
     });
   }
 
-  /** Takes back the Archive `archiveId`: the toast's Undo, or Bring back in the Archived row, which says so. */
-  function undo(ideaId: IdeaId, archiveId: ActivityId, said?: string) {
+  /** Takes back the Archive `archiveId`: the toast's Undo, or Bring back in the Archived row, which says so and offers Undo. */
+  function undo(ideaId: IdeaId, archiveId: ActivityId, broughtBack?: IdeaShown) {
     if (undone.current.has(archiveId)) return;
     undone.current.add(archiveId);
     archiving.current.delete(ideaId);
-    setToast((shown) => (said !== undefined ? { text: said } : shown?.archive?.archiveId === archiveId ? undefined : shown));
+    setToast((shown) => (broughtBack !== undefined ? { text: `Brought back ${broughtBack.text}.`, broughtBack } : shown?.archive?.archiveId === archiveId ? undefined : shown));
     ideas.undo(ideaId, archiveId);
   }
 
   const undoable = toast?.archive;
+  const broughtBack = toast?.broughtBack;
   if (ideas.list === "notMember") return <p>Ask someone for an invite.</p>;
   const unsorted = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "unsorted" && !making.has(idea.id));
   const archivedIdeas = typeof ideas.list === "string" ? [] : ideas.list.filter((idea) => idea.state === "archived");
@@ -175,12 +176,12 @@ export function IdeasTab({
               </button>
               {showArchived && (
                 <ul className="rows" aria-label="Archived ideas">
-                  {archivedIdeas.map(({ id, text, archivedIn }) => (
+                  {archivedIdeas.map(({ id, text, archivedIn, ...idea }) => (
                     <li key={id} className="side-row">
                       <span>{text}</span>
                       {/* Shown on screen before the server refused its Archive: nothing to take back. */}
                       {archivedIn && (
-                        <button type="button" className="link" onClick={() => undo(id, archivedIn, `Brought back ${text}.`)}>
+                        <button type="button" className="link" onClick={() => undo(id, archivedIn, { ...idea, id, text, state: "unsorted" })}>
                           Bring back
                         </button>
                       )}
@@ -196,7 +197,7 @@ export function IdeasTab({
         <RetryAlert onRetry={ideas.tryAgain}>Not saved yet. Check your connection.</RetryAlert>
       )}
       {ideas.problem && <p role="alert">{ideas.problem}</p>}
-      {toast && <Toast text={toast.text} onUndo={undoable && (() => undo(undoable.ideaId, undoable.archiveId))} />}
+      {toast && <Toast text={toast.text} onUndo={undoable ? () => undo(undoable.ideaId, undoable.archiveId) : broughtBack && (() => archiveIdea(broughtBack))} />}
     </>
   );
 }

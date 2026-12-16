@@ -393,11 +393,17 @@ test("the Archived row lists your archived Ideas, and Bring back there takes tha
   fireEvent.click(archivedRow().getAllByRole("button", { name: "Bring back" })[1] as HTMLElement);
 
   expect(shownIdeas()).toEqual(["call the council", "repeat prescription"]);
-  expect(screen.getByRole("status").textContent).toBe("Brought back repeat prescription.");
+  expect(screen.getByRole("status").textContent).toBe("Brought back repeat prescription.Undo");
   await vi.waitFor(() => expect(backend.stored().ideas.find((i) => i.id === prescription.id)?.state).toBe("unsorted"));
   expect(sent[0]).toMatchObject({ type: "takeBack", activityId: prescription.archivedIn });
   expect(sent[0]?.id).not.toBe(prescription.archivedIn);
   expect(backend.stored().ideas.find((i) => i.id === prescription.id)).not.toHaveProperty("archivedIn");
+
+  // Its Undo archives it again, as a Project's Bring back does (ui test 4, #3).
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  expect(screen.getByRole("status").textContent).toBe("Archived repeat prescription.Undo");
+  await vi.waitFor(() => expect(backend.stored().ideas.find((i) => i.id === prescription.id)?.state).toBe("archived"));
+  expect(shownIdeas()).toEqual(["call the council"]);
 });
 
 test("with nothing archived there's no Archived row", async () => {
