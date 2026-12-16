@@ -372,3 +372,32 @@ test("Jo archives the page Sam has open: Sam's next tick says so, and his page t
   await expect(sam.getByRole("button", { name: /Tick Ring Smiths Garage/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("on a 60-line page the toast covers neither the add box nor a line just ticked at the foot of the screen", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Moving house");
+  await paste(page, Array.from({ length: 60 }, (_, n) => `Box ${n + 1}`).join("\n"));
+  const overlaps = (a: { y: number; height: number } | null, b: { y: number; height: number } | null) =>
+    a !== null && b !== null && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  await page.getByLabel("Add a line").fill("Ring the removal firm");
+  await page.getByLabel("Add a line").press("Enter");
+  await expect(page.getByRole("status")).toBeVisible();
+  expect(overlaps(await page.getByRole("status").boundingBox(), await page.locator(".add-box").boundingBox())).toBe(false);
+
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("Add a line").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Ring the removal firm" }).click();
+  await page.getByRole("button", { name: /make it a Tick/ }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  const tick = page.getByRole("button", { name: "Tick Ring the removal firm" });
+  // Its line at the foot of the screen, as in the ui check (line at y 646-719, toast at 708-768).
+  await tick.evaluate((button) => button.scrollIntoView({ block: "end" }));
+  await tick.click();
+  await expect(page.getByRole("status")).toHaveText("Ticked.Undo");
+  const line = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Untick Ring the removal firm" }) });
+  expect(overlaps(await page.getByRole("status").boundingBox(), await line.boundingBox())).toBe(false);
+  expect(errors).toEqual([]);
+});
