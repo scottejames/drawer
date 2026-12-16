@@ -37,11 +37,11 @@ _Avoid_: Hide from, Hidden from (the old deny-list), restricted, secret
 ## Work
 
 **Idea**:
-A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project or adding it to one copies its words there, so sorting it is when the author chooses who sees them. In code: `Idea`.
+A single sentence describing a need, waiting in the Ideas list. It has no structure. An Idea is visible only to its author, in every state (round 3, Scott's Q1). Making it into a Project copies its words there as the title, so that is when the author chooses who sees them. Tapping one offers **Make it a project** and **Delete** (Scott, 16 Dec; Later comes with slice 3). In code: `Idea`.
 _Avoid_: Note (the plain word used briefly after UX review 1), Task, todo
 
 **Ideas**:
-The tab and list where Ideas land when captured, until they're made into a Project, added to one, put off with Later, or deleted. Each Member sees only their own.
+The tab and list where Ideas land when captured: a private inbox that you empty, by making each into a Project or deleting it (and from slice 3, putting it off with Later). Each Member sees only their own.
 _Avoid_: To sort (UX review 1's word), Inbox (the original word)
 
 **Later**:
@@ -49,8 +49,12 @@ Putting an Idea out of the way until a chosen day: a week or a month on the phon
 _Avoid_: Snooze (the old word), postpone
 
 **Project**:
-An Idea that has been made into something to work on. It's a light, structured record of what needs doing, what has been done and the context needed to do it. Most Projects have no due date. A Project with nothing left to do falls quiet and drops out of lists; there is no finish action. In code: `Project` (`projectId`, `PROJECT#` keys, `project.combined` and so on).
+An Idea that has been made into something to work on. It's a light, structured record of what needs doing, what has been done and the context needed to do it. Most Projects have no due date. A Project with nothing left to do falls quiet and drops out of lists; there is no finish action. Every Project starts as an Idea (Scott, 16 Dec): there's no other way to make one. The whole Circle sees it, and its page says nothing of the Idea it came from. In code: `Project` (`projectId`, `PROJECT#` keys, `project.combined` and so on).
 _Avoid_: Topic (UX review 1's word), Task, ticket
+
+**Archive**:
+Putting a whole Project away, from its page, with Undo (Scott, 16 Dec). It leaves the Projects list for a quiet **Archived (n)** row at the bottom, which says who archived it. An archived Project keeps everything and is read-only, with one button, **Bring back**. Anyone who can change the Project can archive it or bring it back. In code: `archiveProject`, `bringBackProject`, `Project.archived`.
+_Avoid_: Delete (nothing is lost), Close, Finish, Put back (as an Idea: dropped for good)
 
 **Step**:
 The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's optional and never chosen automatically.
@@ -150,7 +154,7 @@ Where a line sits on its page: a short string that sorts between its neighbours'
 _Avoid_: order, index, rank
 
 **Sorted Idea** *(internal)*:
-The Idea an action on a page sorted (Make a Project, Add to a Project): its id and its state before and after (`SortedIdea` in the API). Only that Idea's author is told which Idea it was.
+The Idea an action on a page sorted (Make it a project): its id and its state before and after (`SortedIdea` in the API). Only that Idea's author is told which Idea it was.
 
 **new**:
 A quiet mark on a Project, line, note or reply that someone else added since you last opened that Project. It clears once you've looked. Never a count. For a run of lines one person added together, it shows once, with "added by Sam, today (3 lines)"; a line someone else changed shows "changed by Jo".

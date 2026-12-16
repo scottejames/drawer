@@ -10,6 +10,7 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
 - **Every Project starts as an Idea.** Tap an Idea: **Make it a project** or **Delete**. Making one takes the Idea's words as the title, takes it off the Ideas list, and opens the new, empty page with the add box ready. The toast's Undo puts the Idea back and returns to Ideas. The Projects tab has no box to make one from a title; when it's empty it says how, with **Go to Ideas**. "Undo making this project" has gone.
 - **Archive** on a Project's page, with Undo: it leaves the list for a quiet **Archived (n)** row at the bottom, which says who archived it. An archived page keeps every line and who did what, read-only, with one button, **Bring back**. If Jo archives a page Sam has open, Sam's next change says "Jo archived this project, so nothing was changed." and the page turns read-only.
 - **Add to a Project** is gone, until it comes back with AI ([`docs/LATER.md`](docs/LATER.md)).
+- **The Ideas | Projects tabs sit at the top,** under the header, and stay there as a long page scrolls, as in the round-10 prototype (they were at the bottom).
 - **Switching tabs reads the tab again,** as coming back to the app does.
 - **Adding lines** (fixes from the ui check and the household check on the test site):
   - "+ Add a line" opens at the end of the page, not in the first section.
@@ -23,7 +24,8 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
   - Ticking a line Jo had already ticked says quietly "Already done by Jo." by the line.
   - A line's editor opens ready to type.
 - **Getting around:** the browser's Back on a page goes back to the list (a plain History API step, no router), and the list keeps its scroll position when you come back to it.
-- Decisions 34 (revised) and 55 in [`src/domain/README.md`](src/domain/README.md).
+- **Docs and process:** Scott's decisions of 16 Dec are in the slice 2 proposal, and the glossary (Idea, Ideas, Project, Archive), the spec and [`docs/LATER.md`](docs/LATER.md) follow them. The reviewer now traces every scope item to a PR and compares the layout with the round-10 prototype; the builder checks its "not in this PR" list against the proposal.
+- Decisions 34 (revised), 49, 51 and 55 in [`src/domain/README.md`](src/domain/README.md).
 
 ## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)
 Slice 2 PR 3e. Tested with the in-memory fake (component tests, and Playwright on the phone at 390x844: the main journey, 30 lines and a paste of 10, offline then Try again, and Sam and Jo on one page from two phones); nothing has touched AWS.

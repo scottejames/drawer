@@ -270,3 +270,105 @@ test("the Ideas | Projects tabs stay at the top, under the header, on a long pag
   await page.getByRole("tab", { name: "Projects" }).click();
   await expect(page.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
 });
+
+test("Ideas to a Project and back out: capture, make, add and paste, Undo and Redo, archive, Bring back, delete, on the phone", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  // No Projects yet: the tab says how one starts.
+  await expect(page.getByText("Projects start as Ideas. Capture one, then tap it and choose Make it a project.")).toBeVisible();
+  await page.getByRole("button", { name: "Go to Ideas" }).click();
+  await expect(page.getByRole("tab", { name: "Ideas" })).toHaveAttribute("aria-selected", "true");
+
+  for (const idea of ["Winter tyres", "Fix the gate", "Book the van"]) {
+    await page.getByLabel("New idea").fill(idea);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Winter tyres" }).click();
+  await expect(page.getByRole("button", { name: "Winter tyres", expanded: true }).locator("xpath=following-sibling::div[1]").getByRole("button")).toHaveText(["Make it a project", "Delete"]);
+  await page.getByRole("button", { name: "Make it a project" }).click();
+
+  // The new, empty page, ready to add to; the Idea has left the Ideas list.
+  await expect(page.getByRole("heading", { name: "Winter tyres" })).toBeVisible();
+  await expect(page.getByLabel("Add a line")).toBeFocused();
+  await expect(page.getByRole("status")).toHaveText("Made Winter tyres a project.Undo");
+  const box = page.getByLabel("Add a line");
+  for (const line of ["Tyres:", "Ring Smiths Garage", "Check the spare", "Pressure 32 psi", "Locking wheel nut"]) {
+    await box.fill(line);
+    await box.press("Enter");
+  }
+  await pasteOnly(page, "Jack\n- chains\nTorch");
+  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["JackPlain", "• chainsList item", "TorchPlain"]);
+  await page.getByRole("button", { name: "Add 3 lines" }).click();
+  await expect(lines(page)).toHaveCount(8);
+  await expect(page.getByRole("status")).toHaveText("Added 3 lines under Tyres.Undo");
+
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("status")).toHaveText("Undone.Redo");
+  await expect(lines(page)).toHaveCount(5);
+  await page.getByRole("status").getByRole("button", { name: "Redo" }).click();
+  await expect(page.getByRole("status")).toHaveText("Redone.Undo");
+  await expect(lines(page)).toHaveCount(8);
+  await page.getByRole("button", { name: "Close" }).click();
+
+  // Archive: off the list, into the quiet row at the bottom, read-only, and back.
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("status")).toHaveText("Archived Winter tyres.Undo");
+  await expect(page.getByText(/Projects start as Ideas/)).toBeVisible();
+  await page.getByRole("button", { name: "Archived (1)" }).click();
+  await page.getByRole("button", { name: /^Winter tyres/ }).click();
+  await expect(page.getByText("Archived by you, today. Bring it back to change it.")).toBeVisible();
+  await expect(lines(page)).toHaveCount(8);
+  await expect(page.getByRole("button", { name: "+ Add a line" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Tick / })).toHaveCount(0);
+  // The phone's own Back goes to the list.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Archived (1)" })).toBeVisible();
+  await page.getByRole("button", { name: /^Winter tyres/ }).click();
+  await page.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("button", { name: "+ Add a line" })).toBeVisible();
+  await page.getByRole("button", { name: "‹ Projects" }).click();
+  await expect(page.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText(["Winter tyres"]);
+
+  // Delete an Idea: the inbox empties.
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await expect(page.getByRole("list", { name: "Your ideas" }).getByRole("listitem")).toHaveText(["Book the van", "Fix the gate"]);
+  await page.getByRole("button", { name: "Fix the gate" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("list", { name: "Your ideas" }).getByRole("listitem")).toHaveText(["Book the van"]);
+  await tapTargetsAndWidth(page);
+  expect(errors).toEqual([]);
+});
+
+test("Jo archives the page Sam has open: Sam's next tick says so, and his page turns read-only", async ({ page: sam, context }) => {
+  const errors = watchErrors(sam);
+  await sam.goto("/");
+  await signIn(sam, "sam@example.com");
+  await sam.getByRole("button", { name: "Invite" }).click();
+  await sam.getByLabel("Their email").fill("jo@example.com");
+  await sam.getByRole("button", { name: "Make an invite link" }).click();
+  const link = await sam.getByLabel("Invite link").inputValue();
+  await sam.getByRole("button", { name: "Done" }).click();
+  await makeProject(sam, "Winter tyres");
+  await sam.getByLabel("Add a line").fill("Ring Smiths Garage");
+  await sam.getByLabel("Add a line").press("Enter");
+  await sam.getByRole("button", { name: "Close" }).click();
+  await serverHas(sam, "Ring Smiths Garage");
+
+  const jo = await context.newPage();
+  errors.push(...watchErrors(jo));
+  await jo.goto(link);
+  await signIn(jo, "jo@example.com");
+  await jo.getByLabel("Your name").fill("Jo");
+  await jo.getByRole("button", { name: "Join" }).click();
+  await jo.getByRole("button", { name: "Winter tyres" }).click();
+  await jo.getByRole("button", { name: "Archive" }).click();
+  await expect(jo.getByRole("button", { name: "Archived (1)" })).toBeVisible();
+
+  await sam.getByRole("button", { name: "Tick Ring Smiths Garage" }).click();
+
+  await expect(sam.getByRole("alert")).toHaveText("Jo archived this project, so nothing was changed.");
+  await expect(sam.getByText("Archived by Jo, today. Bring it back to change it.")).toBeVisible();
+  await expect(sam.getByRole("button", { name: /Tick Ring Smiths Garage/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

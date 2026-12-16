@@ -62,6 +62,20 @@ Then: one redeploy and test-site upload (your word), the **live check** (househo
 ## Scott's answers (15 Dec 2026)
 All seven as recommended: the Idea's words become the title; Add to infers a line with the label shown; Ideas and Projects tabs, opening on Projects; slice 2 cues are list item, heading, section and verbs; refresh on open, return or pull; fractional position keys; one go-ahead for the slice.
 
+## Scott's decisions, 16 Dec 2026
+Scott tried slice 2 on the test site and settled how Ideas and Projects relate. This replaces scope item 4 and the parts of question 2 about Add to a Project.
+1. **Ideas is a private inbox that you empty.** Tapping an Idea offers exactly **Make it a project** and **Delete**. Later comes in slice 3.
+2. **Make it a project:** the Idea's words become the title only. The Idea leaves the list, and you land on the new, empty page with the add box open. The toast offers Undo, which works while the page is as it was made.
+3. **Every Project comes from an Idea.** The Projects tab has no box to make one from a title. An empty Projects tab says "Projects start as Ideas. Capture one, then tap it and choose Make it a project", with a button to the Ideas tab.
+4. **The whole Circle sees the Project.** Its page says nothing about the Idea it came from.
+5. **Archive:** anyone who can change a Project can **Archive** it from its page, with Undo on the toast. Archived Projects leave the list for a quiet **Archived (n)** row at the bottom, which says who archived each ("archived by Jo"). An archived Project is read-only (its lines and who did what) with one button, **Bring back**. Nothing is lost.
+6. **Out of scope:**
+   - **Add to a Project:** removed from the domain, the server and the fake. It comes back later with AI ([`LATER.md`](../LATER.md)).
+   - **Put back as an Idea:** dropped for good. "Undo making this project" is no longer a lasting way back; Archive replaces it.
+   - **Later** (slice 3), and **removing things from the Archive for good** ([`LATER.md`](../LATER.md)).
+
+The real moments above that named Add to a Project ("an Idea added to a Project whose words would become a Heading or a list item") no longer apply.
+
 ## Calls I made without you
 - Split stage 2 into slices 2 to 4 as above, with Projects first because it's the core of the app.
 - Left the desk view to slice 4; this slice is phone-first like the mock-up.

@@ -20,10 +20,13 @@
 - **Blocked by between Ticks:** dropped by ADR 0006 (a page isn't a sequence, and no round since round 5 needed it). Blocked by between Projects stays.
 - **Times on Dates:** a Date line stores only the day; a time stays in the words as typed (ADR 0006). Add a time field if a heads-up ever needs one.
 - **Limits on invites:** any Member can invite any email, uncapped, and each invite makes a Cognito account that stays after the invite expires. Accepted at friends-only scale (Scott, 15 Dec; ADR 0003 §4.3). If Drawer goes beyond friends: cap pending invites per Member, and remove accounts from invites never used.
-- **A page's own address** (slice 2 PR 3): the app has no routes, so a reload or a shared link lands on Projects, not the page. Add one when someone wants to send a page.
+- **A page's own address** (slice 2 PR 3): the app has no routes, so a reload or a shared link lands on Projects, not the page. The phone's Back from a page returns to the list (one History API step, 16 Dec), but the address doesn't change. Add one when someone wants to send a page.
 - **Folding dropped lines away** (slice 2 PR 3): dropped lines stay struck through where they were. A long page may want them folded ("3 dropped") once real pages grow.
-- **One save queue per phone, not per tab** (slice 2 PR 3 review): the Ideas and Projects tabs each send one at a time, so a phone can send an Idea write and a page write at once. Harmless now; PR 4 sends page writes from the Ideas tab, so decide there.
+- **One save queue per phone, not per tab** (slice 2 PR 3 review): the Ideas and Projects tabs each send one at a time, so a phone can send an Idea write and a page write at once. Harmless now. Decided in slice 2 (16 Dec): Make it a project, tapped on the Ideas tab, goes through the Projects tab's queue, so a page's writes stay one at a time, and the Ideas tab reads itself again once that queue is idle.
 - **Protections on changing or undoing other people's changes** (Scott, 15 Dec): anyone who can change a Project can change or undo anything on it, so he can tidy up after others (domain decision 33). Ideas to consider then: Undo of someone else's add leaves a trace (a Drop) instead of hiding the line; telling the person whose change it was; viewer and editor roles.
+- **Add to a Project** (Scott, 16 Dec: "not really a thing here"): an Idea's words added to an existing Project as a line. Removed from the domain, server and fake in slice 2; bring it back with AI, which can suggest which Project an Idea belongs to.
+- **Removing things from the Archive for good** (Scott, 16 Dec): an archived Project is kept whole, with Bring back. Add a way to remove one for good, as Ideas have Delete.
+- **Clearing out deleted Ideas** (Scott, 16 Dec): the Deleted row keeps every deleted Idea, with Undo. Add a way to clear it out.
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
 ## Inference gaps: test cases for the real build (round 10, Scott 15 Dec)

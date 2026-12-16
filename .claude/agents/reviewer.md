@@ -25,9 +25,14 @@ Check in this order:
 - **Fakes are guesses:** for every fake or mock that stands in for AWS (Cognito, AppSync, DynamoDB), what real behaviour is it copying, and has that been seen on the live sandbox? List each one not yet seen as a live check owed, and say it blocks handing the change to the owner.
 - **Real moments, not the designed path:** for each journey the change touches, what happens when people do it in another order, on another device, without the link, or with an email that has no account? Is each one tested?
 - **After a fix to one auth step, check the next step's answers too:** for each state the fix handles (an email with no account, an expired session), follow it to the step after and compare that step's answers, their count and their timing, with a real account's. Anything that differs tells which emails have accounts.
+- **Scope trace:** list every scope item in the slice proposal and name the PR (merged, open or this one) that delivers each one, the UI as well as the rules. Flag any item with no owner, or one that only has its rules built.
+- **Layout matches the round-10 prototype** (where the tabs, header and add box sit); any difference is listed as deliberate in the PR.
 
 ## Missed findings
 When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
+- 16 Dec 2026, slice 2 (the owner, on the test site): the Idea → Project UI was in the proposal but split between a domain-only PR and a phone PR that excluded it, and no review checked scope across PRs.
+- 16 Dec 2026, slice 2 (the owner): the Ideas | Projects tabs ended up at the bottom of the screen, unlike the round-10 prototype, and no review compared the layout.
+- 16 Dec 2026, slice 2 (the owner): the Ideas → Projects relationship was split across PRs and never checked against the spec's flow; Scott found it on the test site.
 - 15 Dec 2026, PR #4 (core rules): a command reusing another Member's activity id gets `notFound`, but a missing id gets `invalid`, so the answer reveals the id exists. Check that *every* refusal reason (not just notFound) is the same whether the thing is missing or someone else's.
 - 15 Dec 2026, live try of PR #11 (the owner): signing in with an email that has no account showed "Check your connection", because real Cognito answers with a choice of sign-in, which the fake never did. And an invitee who signed in without the link was stuck at "Ask someone for an invite". Both reviews passed them.
 - 16 Dec 2026, household live check: for an email with no account, a wrong code said "Something went wrong" where a real account's says "That code isn't right", which is untrue and tells which emails have accounts. PR #12 fixed `sendCode` for Cognito's choice-of-sign-in answer but no review asked what the *next* step (`confirmCode`) does in that state. For every state a fix handles, follow it to the step after.
