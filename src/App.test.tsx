@@ -167,6 +167,31 @@ test("the start-up error reads again by itself on coming back online (household 
   expect(screen.queryByText(/Couldn't reach the Drawer/u)).toBeNull();
 });
 
+test("the start-up error is tried once more by itself after 30 s, and only once (ui re-check 5, #4)", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  // A second to answer, as a real network takes: "Loading…" shows in between, so the error is shown anew.
+  const answer = backend.api.circles;
+  const circles = vi.spyOn(backend.api, "circles").mockImplementation(() => new Promise((wait) => setTimeout(wait, 1000)).then(answer));
+  backend.failNext(3);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    render(<App backend={backend} />);
+    await act(async () => {});
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
+    expect(circles).toHaveBeenCalledTimes(1);
+    await act(async () => void vi.advanceTimersByTime(30_000));
+    expect(circles).toHaveBeenCalledTimes(2);
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
+    await act(async () => void vi.advanceTimersByTime(120_000));
+    expect(circles).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    circles.mockRestore();
+  }
+});
+
 test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam's", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   render(<App backend={backend} />);

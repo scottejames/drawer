@@ -36,6 +36,7 @@ export function App({ backend }: { backend: Backend }) {
     return () => removeEventListener("beforeunload", warn);
   }, []);
 
+  const [triedLater, setTriedLater] = useState(false);
   const findCircles = useCallback(async () => {
     setWhere("loading");
     const answer = await backend.api.circles();
@@ -108,7 +109,8 @@ export function App({ backend }: { backend: Backend }) {
       {joining && <JoinScreen api={backend.api} invite={joinBy} onJoined={() => (leaveInvite(), void findCircles())} onNotNow={notNow} />}
       {!joining && (where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
       {!joining && where === "failed" && (
-        <LoadFailed onRetry={() => void findCircles()}>Couldn't reach the Drawer. Check your connection.</LoadFailed>
+        // Tried once more by itself after 30 s, once (ui re-check 5).
+        <LoadFailed onRetry={() => void findCircles()} retryAfterMs={triedLater ? undefined : 30_000} onRetryLater={() => (setTriedLater(true), void findCircles())}>Couldn't reach the Drawer. Check your connection.</LoadFailed>
       )}
       {circle && inviting && !joining && <InvitePanel api={backend.api} circleId={circle.id} onClose={() => setInviting(false)} />}
       {/* Hidden, not unmounted, while joining: unmounting would drop Ideas still waiting to save. */}

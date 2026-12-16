@@ -18,6 +18,43 @@ test("something that couldn't load is tried again on coming back online, or back
   expect(onRetry).toHaveBeenCalledTimes(3);
 });
 
+test("it's tried again on the window's focus too (ui re-check 5, #4)", () => {
+  const onRetry = vi.fn();
+  render(<LoadFailed onRetry={onRetry}>Couldn't load.</LoadFailed>);
+  dispatchEvent(new Event("focus"));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+test("asked to, it's tried once more by itself after a while, only while it's showing (ui re-check 5, #4)", () => {
+  vi.useFakeTimers();
+  try {
+    const onRetry = vi.fn();
+    const { unmount } = render(
+      <LoadFailed onRetry={onRetry} retryAfterMs={30_000}>
+        Couldn't load.
+      </LoadFailed>,
+    );
+    vi.advanceTimersByTime(29_000);
+    expect(onRetry).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const gone = vi.fn();
+    render(
+      <LoadFailed onRetry={gone} retryAfterMs={30_000}>
+        Couldn't load.
+      </LoadFailed>,
+    ).unmount();
+    vi.advanceTimersByTime(30_000);
+    expect(gone).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 /** Puts each element with this class at `top` px down a 768 px screen (jsdom's). */
 function placed(at: Record<string, number>) {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
