@@ -1,0 +1,71 @@
+import { describe, expect, test } from "vitest";
+import { placesFor, whereAfter } from "./adding";
+import { lineOn, projectBy, sam } from "./fixtures";
+import { byPosition } from "./position";
+import type { Line } from "./records";
+
+const project = projectBy(sam, 1);
+/** A page: an intro line, "Tyres:" with two lines, then "Garage:" with one. */
+const intro = lineOn(project, 1, { words: "Intro" });
+const tyres = lineOn(project, 2, { kind: "heading", words: "Tyres" });
+const nut = lineOn(project, 3, { words: "Nut" });
+const pressure = lineOn(project, 4, { words: "Pressure" });
+const garage = lineOn(project, 5, { kind: "heading", words: "Garage" });
+const ring = lineOn(project, 6, { kind: "tick", words: "Ring" });
+const page = [intro, tyres, nut, pressure, garage, ring];
+
+/** The page's words in order once lines with these keys are added. */
+function wordsWith(lines: readonly Line[], keys: readonly string[]): string[] {
+  const added = keys.map((position, n) => lineOn(project, 20 + n, { words: `New ${n + 1}`, position: position as Line["position"] }));
+  return [...lines, ...added].toSorted(byPosition).map((line) => line.words);
+}
+
+describe("where a new line goes", () => {
+  test.each([
+    ["the top of the page", "top" as const, ["New 1", "Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring"]],
+    ["under a heading: the end of its section", tyres.id, ["Intro", "Tyres", "Nut", "Pressure", "New 1", "Garage", "Ring"]],
+    ["the end", "end" as const, ["Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring", "New 1"]],
+  ])("%s", (_where, where, words) => {
+    expect(wordsWith(page, placesFor(page, where))).toEqual(words);
+  });
+
+  test("after the line just added, so lines typed one after another keep their order", () => {
+    expect(wordsWith(page, placesFor(page, tyres.id, nut.id))).toEqual(["Intro", "Tyres", "Nut", "New 1", "Pressure", "Garage", "Ring"]);
+  });
+
+  test("a paste of several lines keeps its order, all in the one place, each with a key of its own", () => {
+    const keys = placesFor(page, "top", undefined, 3);
+    expect(keys.toSorted()).toEqual(keys);
+    expect(new Set(keys).size).toBe(3);
+    expect(wordsWith(page, placesFor(page, "top", undefined, 3))).toEqual(["New 1", "New 2", "New 3", "Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring"]);
+  });
+
+  test("after a line that shares its key with another, the new line goes after both", () => {
+    const twin = { ...lineOn(project, 7, { words: "Twin" }), position: nut.position };
+    const tied = [...page, twin].toSorted(byPosition);
+    expect(wordsWith(tied, placesFor(tied, tyres.id, nut.id))).toEqual(["Intro", "Tyres", "Nut", "Twin", "New 1", "Pressure", "Garage", "Ring"]);
+  });
+
+  test("under a heading with nothing under it, or one that's dropped (its lines are the section above's), and on an empty page", () => {
+    const empty = [tyres, garage, ring];
+    expect(wordsWith(empty, placesFor(empty, tyres.id))).toEqual(["Tyres", "New 1", "Garage", "Ring"]);
+    const dropped = page.map((line) => (line.id === garage.id ? { ...garage, dropped: { by: sam.personId, at: garage.createdAt } } : line));
+    expect(wordsWith(dropped, placesFor(dropped, tyres.id))).toEqual(["Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring", "New 1"]);
+    expect(wordsWith([], placesFor([], "top"))).toEqual(["New 1"]);
+  });
+});
+
+describe("where the add box opens", () => {
+  test.each([
+    ["the section of the last line you added or changed, after it", pressure, { where: tyres.id, after: pressure.id }],
+    ["under a heading you added, after it", garage, { where: garage.id, after: garage.id }],
+    ["the top, after a line above every heading", intro, { where: "top", after: intro.id }],
+    ["otherwise the first section", undefined, { where: tyres.id }],
+  ])("%s", (_case, touched, opens) => {
+    expect(whereAfter(page, touched?.id)).toEqual(opens);
+  });
+
+  test("the top of a page with no headings", () => {
+    expect(whereAfter([intro, nut], undefined)).toEqual({ where: "top" });
+  });
+});

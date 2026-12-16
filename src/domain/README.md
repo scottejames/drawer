@@ -79,6 +79,9 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 
 50. **On the page, each line with a change not yet answered says "Not saved yet"**, and stops saying it as soon as its own answer comes, not when the whole queue is done (on the real table a 10-line paste takes about 3.6 s). An empty page made here offers "Undo making this project" for as long as making it is its newest action, as "Undo that change" does for a line's words: the lasting way back (P16). A page opened while a change waits for Try again says "Waiting for your last change to save first.", not "Loading…".
 
+51. **Where a line goes** (`placesFor`, `whereAfter`): "+ Add a line" opens under the line you last touched, in its section; a heading you add goes at the end of the page (as in the prototype) and becomes where the next line goes; a paste of several lines takes one place each, one after another, with Plain chosen for every line (ADR 0005), so a pasted "Tyres:" doesn't become a heading by itself. A place named after a line sharing its key with another goes after both, never between.
+52. **Leaving or reloading warns about words typed and not yet sent**, as well as changes not yet saved (Scott, 15 Dec: "there should be a warning"): words in the add box (a "- " alone doesn't count) or in a line's editor. Closing the box or going back to the list lets them go without asking.
+
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Project, Line, Activity, and the Circle snapshot `decide` reads. `ideaStates`, `lineKinds`, `verbs` and `pageVerbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.

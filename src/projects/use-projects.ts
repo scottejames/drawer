@@ -57,9 +57,14 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     held = update(held);
     listeners.forEach((listener) => listener());
   };
+  /** What a reload would lose: changes not yet answered, and words typed but not yet sent (in the add box or editor). */
+  let saving = false;
+  const typing = new Set<"add" | "edit">();
+  const report = () => onUnsaved(saving || typing.size > 0);
   const watcher = saveWatcher(api, (state) => {
     if (state.failing !== held.failing) change((now) => ({ ...now, failing: state.failing }));
-    onUnsaved(state.unsaved);
+    saving = state.unsaved;
+    report();
   });
   /** Counts changes made on screen, so a read that crossed one can tell. */
   const edits = { current: 0 };
@@ -193,6 +198,11 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     },
     act,
     nameOf,
+    typed(box: "add" | "edit", words: boolean) {
+      if (words) typing.add(box);
+      else typing.delete(box);
+      report();
+    },
     clearProblem: () => change((now) => ({ ...now, problem: undefined })),
   };
 }

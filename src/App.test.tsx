@@ -77,6 +77,30 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
 
     expect(leaving()).toBe(true);
   });
+
+  test("words typed in the add box and not yet added (Scott: there should be a warning)", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    render(<App backend={backend} />);
+    fireEvent.change(await screen.findByLabelText("New project"), { target: { value: "Winter tyres" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make" }));
+    await vi.waitFor(() => expect(backend.stored().projects).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    const box = screen.getByLabelText("Add a line");
+    expect(leaving()).toBe(false);
+
+    fireEvent.change(box, { target: { value: "Ring Smiths Garage" } });
+    expect(leaving()).toBe(true);
+    fireEvent.change(box, { target: { value: "- " } });
+    expect(leaving()).toBe(false);
+    fireEvent.change(box, { target: { value: "Ring Smiths Garage" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(leaving()).toBe(false);
+    // Typed, then back to the list: the box has gone, and its words with it.
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    fireEvent.change(screen.getByLabelText("Add a line"), { target: { value: "Ring Smiths Garage" } });
+    fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
+    expect(leaving()).toBe(false);
+  });
 });
 
 test("someone signed in with no Circle is asked to get an invite, and can sign out", async () => {

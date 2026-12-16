@@ -1,20 +1,30 @@
 import { useEffect, useState } from "react";
-import { lastActionOnPage, projectPage, type Line, type PersonId, type ProjectId } from "../domain";
+import { lastActionOnPage, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { RetryAlert } from "../notices";
+import { AddBox, type Adding } from "./AddBox";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
 import { addedRuns, dayWord } from "./who-when";
 
 /** One Project's page: its lines in order, with who added them, ticks, and a way back from every change (P16). */
 export function ProjectPage({ projects, undoable, projectId, onBack }: { projects: Projects; undoable: ReturnType<typeof useUndoable>; projectId: ProjectId; onBack: () => void }) {
-  const { openPage } = projects;
+  const { openPage, typed } = projects;
   const { perform } = undoable;
   const circleId = projects.snapshot.circle.id;
   /** "today" is the day the page was opened. */
   const [now] = useState(() => new Date());
+  const [adding, setAdding] = useState<Adding>();
+  /** The line last added or changed here in this visit: the add box opens in its section. */
+  const [touched, setTouched] = useState<LineId>();
 
   useEffect(() => openPage(projectId), [openPage, projectId]);
+  // Words in the box that aren't a line yet ("- " alone is only the start of one).
+  const typing = adding !== undefined && adding.text.replace(/^\s*-\s*/, "").trim() !== "";
+  useEffect(() => {
+    typed("add", typing);
+    return () => typed("add", false);
+  }, [typed, typing]);
 
   function mark(line: Line, type: "tickLine" | "untickLine" | "bringBackLine", text: string) {
     perform(text, [{ type, id: freshId(), circleId, projectId, lineId: line.id }]);
@@ -28,6 +38,22 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
   // While nothing else has happened on it, making the Project can still be taken back (decision 31).
   const newest = page?.outcome === "found" && page.lines.length === 0 ? lastActionOnPage(projectId, projects.snapshot.activity) : undefined;
   const made = newest?.verb === "project.created" ? newest : undefined;
+  const lines = page?.outcome === "found" ? page.lines : [];
+  const anchor = adding?.after !== undefined && lines.some((line) => line.id === adding.after && line.dropped === undefined) ? adding.after : undefined;
+  const addBox = adding && (
+    <AddBox
+      page={lines}
+      adding={adding}
+      onChange={setAdding}
+      onAdd={(text, commands) => {
+        perform(text, commands);
+        const last = commands.at(-1);
+        if (last && "lineId" in last) setTouched(last.lineId);
+      }}
+      onClose={() => setAdding(undefined)}
+      ids={{ circleId, projectId }}
+    />
+  );
   return (
     <section aria-labelledby="project-title-shown">
       <button type="button" className="link back" onClick={onBack}>
@@ -37,6 +63,12 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
       {status === "loading" && <p className="quiet">{projects.failing ? "Waiting for your last change to save first." : "Loading…"}</p>}
       {(status === "notFound" || (status === "ready" && page?.outcome !== "found")) && <p>That isn't in the Drawer any more.</p>}
       {status === "failed" && <RetryAlert onRetry={() => openPage(projectId)}>Couldn't load this project. Check your connection.</RetryAlert>}
+      {status === "ready" && page?.outcome === "found" && !adding && (
+        <button type="button" className="link" onClick={() => setAdding({ ...whereAfter(lines, touched), text: "" })}>
+          + Add a line
+        </button>
+      )}
+      {anchor === undefined && addBox}
       {status === "ready" && page?.outcome === "found" && (
         <ul className="page" aria-label="Lines">
           {page.lines.map((line) => {
@@ -46,7 +78,7 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
               run && `added by ${who(line.createdBy)}, ${dayWord(line.createdAt, now)}${run > 1 ? ` (${run} lines)` : ""}`,
               projects.unsaved[line.id] && "Not saved yet",
             ].filter(Boolean);
-            return (
+            return [
               <li key={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
                 {line.dropped ? (
                   <>
@@ -77,8 +109,13 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
                     </span>
                   </>
                 )}
-              </li>
-            );
+              </li>,
+              line.id === anchor && (
+                <li key={`add-${line.id}`} className="add-inline">
+                  {addBox}
+                </li>
+              ),
+            ];
           })}
         </ul>
       )}
