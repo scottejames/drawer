@@ -104,8 +104,8 @@ export function AddBox({
     }
     if (checkIdeaWords(shown.words) === "tooLong") return onChange({ ...adding, tooLong: true });
     const text = shown.listItem ? "- " : "";
-    // A new heading goes at the end, and the next lines go under it.
-    if (shown.kind === "heading") return addLines([shown], "end", undefined, () => `Added a heading at the end: ${shown.words}.`, (lineId) => ({ where: lineId, escape: undefined, text }));
+    // A heading goes where the box is, like any line, and the next lines go under it (review 4, Q1).
+    if (shown.kind === "heading") return addLines([shown], adding.where, adding.after, () => `Added a heading: ${shown.words}.`, (lineId) => ({ where: lineId, escape: undefined, text }));
     addLines([shown], adding.where, adding.after, (place) => `Added${place}: ${shown.label}.`, () => ({ text }));
   }
 

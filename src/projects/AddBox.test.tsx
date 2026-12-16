@@ -58,7 +58,7 @@ test("after a list item the box starts the next with '- ', and an empty '- ' end
   await vi.waitFor(() => expect(storedWords(sam)).toEqual(["milk", "eggs"]));
 });
 
-test("the box follows what you add: it sits under the new line, with the focus; a heading goes at the end and the next line under it", async () => {
+test("the box follows what you add: it sits under the new line, with the focus; a heading goes there too, and the next line under it", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Winter tyres", [["Intro", "plain"], ["Tyres", "heading"], ["Nut", "plain"], ["Garage", "heading"], ["Ring", "tick"]]);
   await open(sam, "Winter tyres");
@@ -76,7 +76,8 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   add();
   type("Jack");
   add();
-  await vi.waitFor(() => expect(lines().filter((line) => !line?.includes("Add"))).toEqual(["First things", "Intro", "Tyres", "Nut", "Garage", "Ring", "Spare wheel", "Jack"]));
+  // Review 4, Q1: a heading went to the end of the page, and the page jumped there.
+  await vi.waitFor(() => expect(lines().filter((line) => !line?.includes("Add"))).toEqual(["First things", "Spare wheel", "Jack", "Intro", "Tyres", "Nut", "Garage", "Ring"]));
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Under Spare wheel");
 });
 
@@ -191,17 +192,19 @@ test("the toast says where the line went, truly, and a heading by its own words"
   await open(sam, "Christmas");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
 
-  // Opens in the first section, and Where says so (Scott, 16 Dec); the box sits where the line will go.
+  // Opens right under the first heading, and Where says so (Scott, 16 Dec; review 4, Q2); the box sits where the
+  // line will go.
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Under Izzy");
-  expect(lines().slice(0, 3)).toEqual(["Izzy", "Scarf", expect.stringContaining("Add")]);
+  expect(lines().slice(0, 3)).toEqual(["Izzy", expect.stringContaining("Add"), "Scarf"]);
   type("Batteries");
   add();
   expect(screen.getByRole("status").textContent).toBe("Added under Izzy: Plain.Undo");
-  expect(lines().slice(0, 4)).toEqual(["Izzy", "Scarf", expect.stringMatching(/^Batteries/), expect.stringContaining("Add")]);
+  expect(lines().slice(0, 4)).toEqual(["Izzy", expect.stringMatching(/^Batteries/), expect.stringContaining("Add"), "Scarf"]);
 
   type("Sam:");
   add();
-  expect(screen.getByRole("status").textContent).toBe("Added a heading at the end: Sam.Undo");
+  expect(screen.getByRole("status").textContent).toBe("Added a heading: Sam.Undo");
+  expect(lines().slice(0, 4)).toEqual(["Izzy", expect.stringMatching(/^Batteries/), expect.stringMatching(/^Sam/), expect.stringContaining("Add")]);
 });
 
 test("adding keeps the box where the finger is: the page scrolls by as much as the box moved down", async () => {

@@ -53,13 +53,15 @@ function startsSection(line: Line): boolean {
 
 /**
  * Where the add box opens: the section of the line last added or changed on this page in this visit, right after
- * it; otherwise the first section, or the top of a page with no headings (round 10). Never the end by default
+ * it; otherwise right under the first heading, or the top of a page with no headings (round 10). Never the end by default
  * (Scott, 16 Dec): a line added at the end of a long page is either out of sight, or seen only by a jump the person
  * didn't ask for (P20). Picking "At the end" in Where is asking.
  */
 export function whereAfter(page: readonly Line[], touched: LineId | undefined): { where: Where; after?: LineId } {
   const at = page.findIndex((line) => line.id === touched);
-  if (touched === undefined || at === -1) return { where: page.find(startsSection)?.id ?? "top" };
+  // Right under the first heading, not at the end of its section, which on a long page is out of sight (review 4, Q2).
+  const first = page.find(startsSection);
+  if (touched === undefined || at === -1) return first ? { where: first.id, after: first.id } : { where: "top" };
   const heading = page.slice(0, at + 1).findLast(startsSection);
   return { where: heading?.id ?? "top", after: touched };
 }

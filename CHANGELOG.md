@@ -14,11 +14,11 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
 - **The Ideas | Projects tabs sit at the top,** under the header, and stay there as a long page scrolls, as in the round-10 prototype (they were at the bottom).
 - **Switching tabs reads the tab again,** as coming back to the app does.
 - **Adding lines** (fixes from the ui check and the household check on the test site):
-  - "+ Add a line" opens under the first heading, as in round 10, and the box sits where the line will go, so the new line appears next to it, in sight. **Where** always shows its choice ("Under Izzy"), on a page with no headings too ("Top of the page"). At the end only when you pick it (Scott, 16 Dec).
+  - "+ Add a line" opens right under the first heading, as in round 10, and the box sits where the line will go, so the new line appears next to it, in sight. **Where** always shows its choice ("Under Izzy"), on a page with no headings too ("Top of the page"). At the end only when you pick it (Scott, 16 Dec).
   - A line added after others on a page with no headings is labelled by the whole page, as at the end (it was shown as a Tick after 60 Plain lines).
   - The box stays where your finger is as lines are added above it, so quick taps on Add keep landing on Add, and its Add button fits its card.
   - A paste of several lines shows them with their labels first; **Add N lines** or **Cancel**.
-  - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading at the end: Sam.").
+  - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading: Sam."). A heading goes where the box is, like any line, not to the end of the page.
   - The toast moves to the top when the add box, an editor or the line you just tapped is in the lower half of the screen, so it never covers them (as in the round-10 prototype).
 - **Make it a project waits for the server** (review, 16 Dec): it's sent once the Idea itself is saved, and the page opens once the Project is made; until then Ideas says "Making … a project…". A refused Make leaves you on Ideas, told why once. Undo of a Make goes back to Ideas once the server has taken it back; refused, you stay on the page. A Delete straight after an Undo waits for the Undo. **Not saved yet** shows on either tab.
 - **Coming back to the app, or a pull down, on Ideas reads Ideas** (it read the Projects list).

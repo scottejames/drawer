@@ -61,7 +61,8 @@ describe("where the add box opens", () => {
     ["under a heading you added, after it", garage, { where: garage.id, after: garage.id }],
     ["the top, after a line above every heading", intro, { where: "top", after: intro.id }],
     // Scott, 16 Dec: where you can see it, next to the box; the end only when someone picks it in Where.
-    ["otherwise the first section", undefined, { where: tyres.id }],
+    // Review 4, Q2: at the end of a long first section, the box opened out of sight.
+    ["otherwise right under the first heading", undefined, { where: tyres.id, after: tyres.id }],
   ])("%s", (_case, touched, opens) => {
     expect(whereAfter(page, touched?.id)).toEqual(opens);
   });

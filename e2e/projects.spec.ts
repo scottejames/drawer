@@ -427,9 +427,46 @@ test("on a 60-line page, a line added from a fresh open lands next to the box, i
 
   const added = lines(page).filter({ hasText: "Batteries" });
   await expect(added).toBeInViewport();
-  await expect(lines(page).nth(6)).toContainText("Batteries");
+  await expect(lines(page).nth(1)).toContainText("Batteries");
   // No jump: the box stays under the finger (the page moves by the new line only, as it grows above the box).
   expect(Math.abs(((await box.boundingBox())?.y ?? 0) - (boxAt ?? 0))).toBeLessThan(1);
-  expect(await page.evaluate("scrollY")).toBeLessThanOrEqual(((await added.boundingBox())?.height ?? 0) + 1);
+  const lineHeight = (await added.boundingBox())?.height ?? 0;
+  expect(await page.evaluate("scrollY")).toBeLessThanOrEqual(lineHeight + 1);
+
+  // A heading goes where the box is too, not to the end of the page (review 4, Q1: the page jumped 2962 px).
+  await box.fill("Kit:");
+  await box.press("Enter");
+  const heading = lines(page).filter({ hasText: /^Kit/ });
+  await expect(heading).toBeInViewport();
+  await expect(lines(page).nth(2)).toContainText("Kit");
+  expect(await page.evaluate("scrollY")).toBeLessThanOrEqual(2 * lineHeight + 20);
+  expect(errors).toEqual([]);
+});
+
+test("with a long first section (53 lines), + Add a line opens the box in view, right under the first heading (review 4, Q2)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Christmas");
+  const box = page.getByLabel("Add a line");
+  await box.fill("Jo:");
+  await box.press("Enter");
+  await paste(page, Array.from({ length: 53 }, (_, n) => `For Jo ${n + 1}`).join("\n"));
+  await box.fill("Izzy:");
+  await box.press("Enter");
+  await paste(page, Array.from({ length: 5 }, (_, n) => `For Izzy ${n + 1}`).join("\n"));
+  await expect(lines(page)).toHaveCount(60);
+  await page.getByRole("button", { name: "‹ Projects" }).click();
+  await page.getByRole("button", { name: "Christmas" }).click();
+  await expect(lines(page)).toHaveCount(60);
+
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+
+  await expect(page.getByLabel("Where").locator("option:checked")).toHaveText("Under Jo");
+  await expect(box).toBeInViewport();
+  await box.fill("Wrapping paper");
+  await box.press("Enter");
+  await expect(lines(page).filter({ hasText: "Wrapping paper" })).toBeInViewport();
+  await expect(lines(page).nth(1)).toContainText("Wrapping paper");
   expect(errors).toEqual([]);
 });
