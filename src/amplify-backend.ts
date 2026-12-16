@@ -39,6 +39,33 @@ function answerFor<A>(error: unknown, known: Record<string, A>): A | "failed" {
   return known[name] ?? "failed";
 }
 
+// An email with no account must look like one with an account on screen (review B1, 16 Dec): its codes are wrong,
+// then expire, as a real account's do, and every code's answer takes at least the same time. Seen on the test site
+// (household check, 16 Dec, 3 runs): a real account's 2nd wrong code says expired (once, in fast repeats, its 1st).
+// The 800 ms floor held on both (800 to 803 ms). The session's lifetime is still a guess: a live check owed.
+const expiresOnWrongCode = 2;
+const sessionMs = 3 * 60_000;
+/** No answer to a code comes sooner, so a quick "wrong" doesn't give away an email with no account. */
+const answerFloorMs = 800;
+
+/** Set when the last code was "sent" to an email with no account: when, and the codes typed since. */
+let noAccount: { since: number; codes: number } | undefined;
+
+/** What Cognito would answer a real account's wrong code, for an email with no account. Cognito isn't asked. */
+function noAccountAnswer(since: number, codes: number): ConfirmCodeAnswer {
+  return codes >= expiresOnWrongCode || Date.now() - since >= sessionMs ? "expired" : "wrongCode";
+}
+
+async function askCognito(code: string): Promise<ConfirmCodeAnswer> {
+  try {
+    const { nextStep } = await confirmSignIn({ challengeResponse: code });
+    if (nextStep.signInStep === "DONE") return "signedIn";
+    return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep} after the code`), confirmCodeErrors);
+  } catch (error) {
+    return answerFor(error, confirmCodeErrors);
+  }
+}
+
 const cognitoSignIn: SignIn = {
   isSignedIn: async () => {
     try {
@@ -50,24 +77,26 @@ const cognitoSignIn: SignIn = {
     }
   },
   sendCode: async (email) => {
+    noAccount = undefined;
     try {
       const { nextStep } = await signIn({ username: email, options: { authFlowType: "USER_AUTH", preferredChallenge: "EMAIL_OTP" } });
       if (nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_EMAIL_CODE") return "codeSent";
-      // Cognito's answer for an email with no account: answered like a sent code, so the screen never says which emails have one.
-      if (nextStep.signInStep === "CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION") return "codeSent";
+      // Cognito's answer for an email with no account (it then waits for a choice of sign-in, not a code): answered
+      // like a sent code, so the screen never says which emails have one.
+      if (nextStep.signInStep === "CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION") {
+        noAccount = { since: Date.now(), codes: 0 };
+        return "codeSent";
+      }
       return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep}, not an emailed code`), sendCodeErrors);
     } catch (error) {
       return answerFor(error, sendCodeErrors);
     }
   },
   confirmCode: async (code) => {
-    try {
-      const { nextStep } = await confirmSignIn({ challengeResponse: code });
-      if (nextStep.signInStep === "DONE") return "signedIn";
-      return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep} after the code`), confirmCodeErrors);
-    } catch (error) {
-      return answerFor(error, confirmCodeErrors);
-    }
+    const floor = new Promise((settle) => setTimeout(settle, answerFloorMs));
+    const answer = noAccount ? noAccountAnswer(noAccount.since, ++noAccount.codes) : await askCognito(code);
+    await floor;
+    return answer;
   },
   signOut: async () => {
     try {

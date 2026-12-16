@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { amplifyBackend } from "./amplify-backend";
 import type { ActivityId, CircleId, Command, IdeaId } from "./domain";
 
@@ -20,6 +20,15 @@ beforeEach(() => {
 });
 
 describe("sign-in by emailed code", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  /** A code typed, answered no sooner than every answer is. */
+  const confirm = async (code: string) => {
+    const answer = signIn.confirmCode(code);
+    await vi.advanceTimersByTimeAsync(800);
+    return answer;
+  };
+
   test("asks Cognito for the choice-based flow with an emailed code, never a password", async () => {
     auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_EMAIL_CODE"));
 
@@ -37,6 +46,52 @@ describe("sign-in by emailed code", () => {
 
     expect(await signIn.sendCode("kit@example.com")).toBe("codeSent");
     expect(auth.confirmSignIn).not.toHaveBeenCalled();
+  });
+
+  // Checked against the live pool (16 Dec): in that state Amplify takes the code as the choice of sign-in and throws
+  // InvalidParameterException ("The selected challenge must be one of the supported challenges"), every time, which
+  // said "Something went wrong" where a real account's wrong code says "That code isn't right".
+  test("a code typed after that is a wrong code, without asking Cognito, and the second has expired: the same as for a real account", async () => {
+    auth.signIn.mockResolvedValue(step("CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION"));
+    auth.confirmSignIn.mockRejectedValue(cognitoError("InvalidParameterException"));
+    await signIn.sendCode("nobody@example.com");
+
+    // Review B1, 16 Dec: "wrong code" for ever told the two apart. Live, a real account expires on the 2nd.
+    expect(await confirm("12345678")).toBe("wrongCode");
+    expect(await confirm("87654321")).toBe("expired");
+    expect(auth.confirmSignIn).not.toHaveBeenCalled();
+
+    // A new code for an email with an account is checked as usual.
+    auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_EMAIL_CODE"));
+    auth.confirmSignIn.mockResolvedValue(step("DONE"));
+    await signIn.sendCode("sam@example.com");
+    expect(await confirm("12345678")).toBe("signedIn");
+  });
+
+  test("with no account, a code typed once the sign-in session's 3 minutes are up has expired, as for a real account", async () => {
+    auth.signIn.mockResolvedValue(step("CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION"));
+    await signIn.sendCode("nobody@example.com");
+
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+
+    expect(await confirm("12345678")).toBe("expired");
+  });
+
+  // Review B1, 16 Dec: with no account the answer came at once, with a real one after a round trip to Cognito.
+  test.each([
+    ["no account", "CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION"],
+    ["an account", "CONFIRM_SIGN_IN_WITH_EMAIL_CODE"],
+  ])("with %s, a code is answered no sooner than 800 ms after it's typed", async (_who, signInStep) => {
+    auth.signIn.mockResolvedValue(step(signInStep));
+    auth.confirmSignIn.mockRejectedValue(cognitoError("CodeMismatchException"));
+    await signIn.sendCode("someone@example.com");
+    let answered: string | undefined;
+
+    void signIn.confirmCode("12345678").then((answer) => (answered = answer));
+    await vi.advanceTimersByTimeAsync(799);
+    expect(answered).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answered).toBe("wrongCode");
   });
 
   test("any other next step, such as a password, is a failure", async () => {
@@ -61,7 +116,7 @@ describe("sign-in by emailed code", () => {
   test("the right code signs you in", async () => {
     auth.confirmSignIn.mockResolvedValue(step("DONE"));
 
-    expect(await signIn.confirmCode("12345678")).toBe("signedIn");
+    expect(await confirm("12345678")).toBe("signedIn");
     expect(auth.confirmSignIn).toHaveBeenCalledWith({ challengeResponse: "12345678" });
   });
 
@@ -74,7 +129,7 @@ describe("sign-in by emailed code", () => {
   ])("a code that fails with %s answers %s", async (name, answer) => {
     auth.confirmSignIn.mockRejectedValue(cognitoError(name));
 
-    expect(await signIn.confirmCode("12345678")).toBe(answer);
+    expect(await confirm("12345678")).toBe(answer);
   });
 
   test("a sign-out that fails is logged, not thrown: the screen has already gone", async () => {
