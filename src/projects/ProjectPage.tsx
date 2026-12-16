@@ -183,7 +183,7 @@ export function ProjectPage({
                     {line.link ? (
                       // A link opens its page; Change opens the editor (Scott, 16 Dec). A heading's stays a heading.
                       <>
-                        <span className="words">
+                        <span className="words linked">
                           {line.listItem && <span aria-hidden="true">• </span>}
                           {line.kind === "heading" ? <h3>{linkTo(line.link.url, name)}</h3> : linkTo(line.link.url, name)}
                           {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}

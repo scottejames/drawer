@@ -753,3 +753,81 @@ test("an archived Idea's Bring back is an outlined button, on one row (Scott, 16
   const button = await page.getByRole("button", { name: "Bring back" }).boundingBox();
   expect(row && button && button.x + button.width <= row.x + row.width + 1).toBe(true);
 });
+
+/** The contrast between two "rgb(…)" colours, as WCAG works it out. */
+function contrast(one: string, two: string): number {
+  const light = (colour: string) => {
+    const [r, g, b] = (colour.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((part) => {
+      const c = Number(part) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+  };
+  const [high, low] = [light(one), light(two)].sort((a, b) => b - a);
+  return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+}
+
+const box = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).first().boundingBox();
+
+test("the outlined buttons sit calmly: a border that shows, rows that don't grow, room round them (ui check 6)", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  const long = "Ring the council about the broken fence at the end of the garden before the weekend, and the gate";
+  await makeProject(page, long);
+  const add = page.getByLabel("Add a line");
+  for (const words of ["Docs: https://example.com/docs", "Hinges", "Old gate"]) {
+    await add.fill(words);
+    await add.press("Enter");
+  }
+  await page.getByRole("button", { name: "Close" }).click();
+
+  // 1: the border reaches 3:1 against the card.
+  const colours = await page.getByRole("button", { name: "+ Add a line" }).evaluate((element) => {
+    const style = (globalThis as unknown as { getComputedStyle(e: unknown): { borderTopColor: string; backgroundColor: string } }).getComputedStyle(element);
+    return [style.borderTopColor, style.backgroundColor] as const;
+  });
+  expect(contrast(...colours)).toBeGreaterThanOrEqual(3);
+  // 6: a gap between "+ Add a line" and the lines' card.
+  const addLine = await box(page, "+ Add a line");
+  const card = await page.getByRole("list", { name: "Lines" }).boundingBox();
+  expect(addLine && card && card.y - (addLine.y + addLine.height)).toBeGreaterThanOrEqual(8);
+  // 3: a link line is no taller than a plain one.
+  const linkRow = await page.locator("li.line", { has: page.getByRole("link", { name: "Docs:" }) }).boundingBox();
+  const plainRow = await page.locator("li.line", { has: page.getByRole("button", { name: "Hinges" }) }).boundingBox();
+  expect(linkRow && plainRow && linkRow.height).toBeLessThanOrEqual((plainRow?.height ?? 0) + 2);
+  // 5: room between "Dropped" and Bring back.
+  await page.getByRole("button", { name: "Old gate" }).click();
+  await page.getByRole("button", { name: "Drop" }).click();
+  const dropped = await page.getByText("Dropped", { exact: true }).boundingBox();
+  const bringBack = await box(page, "Bring back");
+  expect(dropped && bringBack && bringBack.x - (dropped.x + dropped.width)).toBeGreaterThanOrEqual(12);
+
+  // 2: an archived row keeps room for its title, and 12 px between the button and the card's edge.
+  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: "Archived (1)" }).click();
+  const row = await page.getByRole("list", { name: "Archived projects" }).getByRole("listitem").first().boundingBox();
+  const rowButton = await box(page, /^Bring back /);
+  expect(row && rowButton && row.x + row.width - (rowButton.x + rowButton.width)).toBeGreaterThanOrEqual(12);
+  expect(rowButton?.width).toBeLessThanOrEqual(100);
+
+  // 4: Try again stands apart from the end of the error.
+  // A page not read since the app opened, so its load fails.
+  await page.reload();
+  await signIn(page, "sam@example.com");
+  await page.getByRole("button", { name: "Archived (1)" }).click();
+  await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.failNext(1));
+  await page.getByRole("button", { name: new RegExp(`^${long}`) }).click();
+  await expect(page.getByText(/Couldn't load this project/)).toBeVisible();
+  const gap = await page.getByRole("button", { name: "Try again" }).evaluate((element) => {
+    const sentence = (element as unknown as { previousSibling: unknown }).previousSibling;
+    type Rect = { left: number; right: number; top: number; bottom: number };
+    const document = (globalThis as unknown as { document: { createRange(): { selectNodeContents(node: unknown): void; getClientRects(): Rect[] } } }).document;
+    const range = document.createRange();
+    range.selectNodeContents(sentence);
+    // The sentence's last line: Try again either starts a line of its own or stands apart from it.
+    const last = [...range.getClientRects()].at(-1);
+    const button = (element as unknown as { getBoundingClientRect(): Rect }).getBoundingClientRect();
+    return last === undefined || button.top >= last.bottom - 2 ? Infinity : button.left - last.right;
+  });
+  expect(gap).toBeGreaterThanOrEqual(8);
+});
