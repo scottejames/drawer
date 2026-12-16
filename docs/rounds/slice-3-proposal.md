@@ -1,6 +1,6 @@
 # Proposal: slice 3, meaning on the page (for Scott's decision)
 
-**Status:** **draft, 16 Dec 2026.** Not reviewed yet; for discussion with Scott, then the paper review (ux-reviewer, principles-critic), then his go-ahead. No code until then.
+**Status:** **Scott answered all ten questions as recommended (16 Dec 2026).** Next: the paper review (ux-reviewer, principles-critic), then his go-ahead to build. No code until then.
 **Builds on:** slice 2 (on main), [`MODEL.md`](../MODEL.md), [ADR 0005](../adr/0005-meaning-inferred-at-entry.md), [`slice-2-line-rules-and-links.md`](slice-2-line-rules-and-links.md), the round-10 prototype.
 **Part of:** parity with the round-10 mock-up (spec §11 stage 2, no AI): slice 2 Projects (done), **slice 3 meaning**, slice 4 privacy and desk. Then Scott and Jo use it for real.
 
@@ -51,6 +51,9 @@ Builders in parallel where files don't overlap (0 and 1 first, then 2 and 4). Ea
 8. **Moved dates:** **"was 12 Jan" shown for a day**, worked out from the line's earlier words (no new field). Or always shown?
 9. **Notes photos:** **later** (with Things, St4). Or in 3b?
 10. **Later on Ideas:** the tracker has it in slice 4, your 16 Dec notes say slice 3. **Slice 4**, with the other Ideas changes. Or here?
+
+## Scott's answers (16 Dec 2026)
+All ten as recommended: two halves, 3a (PRs 0 to 3) then a try, then 3b (PRs 4 and 5); one time zone per Circle, Europe/London for Home; one person per ask; a line ending "?" stays Plain; Undo for Fine by me; two "waiting on Dan" lines both show; a dropped pinned line leaves no next step; "was 12 Jan" shown for a day, from the earlier words; Notes photos later; Later on Ideas in slice 4.
 
 ## Calls I made without you
 - Put the Projects index first, because "for you" makes the slow read slower.
