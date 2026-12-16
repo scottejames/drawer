@@ -151,6 +151,7 @@ export function ProjectPage({
                     perform={perform}
                     toast={(text, ids) => undoable.offer({ text, undo: ids })}
                     typed={typed}
+                    said={byLine && notice?.lineId === line.id ? said : undefined}
                     onClose={(saved) => {
                       closedEditor.current = line.id;
                       setEditing(undefined);
@@ -207,7 +208,7 @@ export function ProjectPage({
                     )}
                   </>
                 )}
-                {byLine && notice?.lineId === line.id && said}
+                {byLine && notice?.lineId === line.id && editing !== line.id && said}
               </li>,
               editable && line.id === anchor && (
                 <li key={`add-${line.id}`} className="add-inline">

@@ -326,10 +326,18 @@ test("renaming a link: the editor shows the name and the address apart, and a ne
   add();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
+  // The name box shows the link's name as it's shown, never an empty "Blank line" (household live check 4).
   fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
-  expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("");
+  expect(screen.getByLabelText<HTMLInputElement>("Link name").value).toBe("Title of eastwickfarm.example.com");
+  expect(screen.getByRole("button", { name: /^Plain/u })).toBeDefined();
   expect(screen.getByText("https://www.eastwickfarm.example.com/camping")).toBeDefined();
-  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Eastwick Farm campsite" } });
+  // Saved as it was, nothing changes: the title stays the server's.
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.queryByLabelText("Link name")).toBeNull();
+  expect(sam.stored().lines[0]).toMatchObject({ words: "", link: { title: "Title of eastwickfarm.example.com" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
+  fireEvent.change(screen.getByLabelText("Link name"), { target: { value: "Eastwick Farm campsite" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect((await screen.findByRole("link", { name: "Eastwick Farm campsite" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
@@ -383,4 +391,26 @@ test("a second tap, after 'make it Plain', offers the Heading back and gives it,
   expect(label().textContent).toBe("Heading · make it Plain");
   add();
   await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([["heading", "Book a van"]]));
+});
+
+test.each([
+  ["Read this: https://example.com/a", "Read this:", "plain"],
+  ["-- https://example.com/b", "", "tick"],
+  ["Good sites https://pitchup.com:", "Good sites", "heading"],
+])("%j: Change then Save with no edit changes nothing, the kind judged with the address in, as typing did (ui test 4, 1 and 2)", async (typed, words, kind) => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Reading", []);
+  await open(sam, "Reading");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type(typed);
+  add();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words, kind }));
+
+  fireEvent.click(await screen.findByRole("button", { name: /^Change / }));
+  expect(screen.queryByRole("button", { name: /^Blank line/u })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.queryByLabelText("Link name")).toBeNull();
+  expect(sam.stored().lines[0]).toMatchObject({ words, kind });
+  expect(sam.stored().lines[0]?.earlier).toEqual([]);
 });

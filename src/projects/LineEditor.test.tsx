@@ -71,6 +71,10 @@ test("Jo changes the words while Sam has the line open: Sam's Save says so and k
   expect(refused.textContent).toBe("Jo has changed this since, so nothing was changed.");
   // Said by the editor, not at the foot of a long page (ui and household checks, 16 Dec).
   expect(words().closest("li")?.contains(refused)).toBe(true);
+  // Above Save, Drop and Cancel, by the words, so it's on screen on a phone (household live check 4).
+  const saveButton = screen.getByRole("button", { name: "Save" });
+  expect(refused.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(words().closest("form")?.contains(refused)).toBe(true);
   expect(words().value).toBe("-- Ring Smiths Garage");
   expect(stored(sam)?.words).toBe("Ring the garage before 5");
   save();

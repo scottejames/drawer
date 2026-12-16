@@ -151,6 +151,18 @@ test("if the Drawer can't be reached, says so plainly, and Try again carries on"
   expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
 });
 
+test("the start-up error reads again by itself on coming back online (household live check 4)", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  backend.failNext(1);
+  render(<App backend={backend} />);
+  await screen.findByText(/Couldn't reach the Drawer/u);
+
+  act(() => void dispatchEvent(new Event("online")));
+
+  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
+  expect(screen.queryByText(/Couldn't reach the Drawer/u)).toBeNull();
+});
+
 test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam's", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   render(<App backend={backend} />);

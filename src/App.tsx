@@ -6,6 +6,7 @@ import { inviteTokenIn } from "./invites/invite-link";
 import { InvitedTo } from "./invites/InvitedTo";
 import { InvitePanel } from "./invites/InvitePanel";
 import { JoinScreen } from "./invites/JoinScreen";
+import { LoadFailed } from "./notices";
 import { useRefresh } from "./projects/refresh";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
@@ -107,12 +108,7 @@ export function App({ backend }: { backend: Backend }) {
       {joining && <JoinScreen api={backend.api} invite={joinBy} onJoined={() => (leaveInvite(), void findCircles())} onNotNow={notNow} />}
       {!joining && (where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
       {!joining && where === "failed" && (
-        <p role="alert">
-          Couldn't reach the Drawer. Check your connection.
-          <button type="button" className="link" onClick={findCircles}>
-            Try again
-          </button>
-        </p>
+        <LoadFailed onRetry={() => void findCircles()}>Couldn't reach the Drawer. Check your connection.</LoadFailed>
       )}
       {circle && inviting && !joining && <InvitePanel api={backend.api} circleId={circle.id} onClose={() => setInviting(false)} />}
       {/* Hidden, not unmounted, while joining: unmounting would drop Ideas still waiting to save. */}

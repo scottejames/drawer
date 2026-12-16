@@ -606,7 +606,7 @@ test("links: one with words, a bare one that gets its title, and a rename; each 
 
   await page.getByRole("button", { name: "Change Title of eastwickfarm.example.com" }).click();
   await expect(page.getByText("https://www.eastwickfarm.example.com/camping", { exact: true })).toBeVisible();
-  await page.getByLabel("Words").fill("Eastwick Farm");
+  await page.getByLabel("Link name").fill("Eastwick Farm");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "Eastwick Farm" })).toHaveAttribute("href", "https://www.eastwickfarm.example.com/camping");
   expect(errors).toEqual([]);

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Saved } from "../ideas/save-watcher";
-import { checkIdeaWords, infer, wordsToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
+import { checkIdeaWords, infer, linkIn, linkName, wordsToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
 import { KindLabel } from "./AddBox";
 import { freshId } from "../fresh-id";
 
@@ -18,6 +18,7 @@ export function LineEditor({
   perform,
   toast,
   typed,
+  said,
   onClose,
 }: {
   line: Line;
@@ -33,9 +34,13 @@ export function LineEditor({
   toast: (text: string, undo: ActivityId[]) => void;
   /** Tells the page there are words here a reload would lose. */
   typed: (box: "edit", words: boolean) => void;
+  /** Why the last Save didn't happen: said by the words, above the buttons, so it's on screen on a phone. */
+  said?: ReactNode;
   onClose: (saved?: boolean) => void;
 }) {
-  const [opened] = useState(() => wordsToEdit(line));
+  // A link's name box shows its name as the page does (title or site), so a bare link never opens as a blank line.
+  const name = line.link ? linkName({ ...line, link: line.link }) : line.words;
+  const [opened] = useState(() => wordsToEdit({ ...line, words: name }));
   const [text, setText] = useState(opened);
   const typing = text !== opened;
   useEffect(() => {
@@ -55,8 +60,12 @@ export function LineEditor({
   // Ready to type (ui check, 16 Dec).
   useEffect(() => input.current?.focus(), []);
 
-  // Read under the rules of the day, and Save does what the label shows (Scott, 16 Dec, Q14).
-  const shown = infer(text, undefined, escape);
+  // Read under the rules of the day, and Save does what the label shows (Scott, 16 Dec, Q14). A link's kind is judged
+  // with its address back in, as typing did, so "Read this: https://…" stays Plain (ui test 4); the name is then the
+  // words without it.
+  const url = line.link?.url;
+  const read = infer(url === undefined ? text : withAddress(text, url, line.kind), undefined, escape);
+  const shown = url === undefined ? read : { ...read, words: linkIn(read.words).words };
   const unticks = line.done !== undefined && shown.kind !== "tick";
   const label = unticks && line.done ? `${shown.label} · no longer ticked (was done by ${who(line.done.by)})` : shown.label;
 
@@ -64,7 +73,7 @@ export function LineEditor({
     event.preventDefault();
     if (busy.current || shown.words === "") return;
     if (checkIdeaWords(shown.words) === "tooLong") return setTooLong(true);
-    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
+    if (shown.words === name && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
     busy.current = true;
     const id = freshId<ActivityId>();
     const saved = await send({
@@ -91,7 +100,7 @@ export function LineEditor({
   return (
     <form className="line-editor" onSubmit={save}>
       <label className="visually-hidden" htmlFor="line-words">
-        Words
+        {line.link ? "Link name" : "Words"}
       </label>
       <input id="line-words" ref={input} autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
       <KindLabel shown={{ ...shown, label }} onTap={(tapped) => (setEscape(tapped), input.current?.focus({ preventScroll: true }))} />
@@ -102,6 +111,7 @@ export function LineEditor({
         </p>
       )}
       {tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
+      {said}
       {changed && (
         <p className="meta">
           Changed by {who(changed.by)}, {when(changed.at)}
@@ -123,4 +133,9 @@ export function LineEditor({
       </div>
     </form>
   );
+}
+
+/** The name box's words with the address put back where typing had it: before a heading's ":", otherwise at the end. */
+function withAddress(text: string, url: string, kind: Line["kind"]): string {
+  return kind === "heading" && /:\s*$/u.test(text) ? text.replace(/\s*:\s*$/u, ` ${url}:`) : `${text} ${url}`;
 }
