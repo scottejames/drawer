@@ -134,7 +134,7 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
       (await query(`C#${circleId}`, "ACT#")).filter((item) => item["projectId"] === projectId).map(activityFrom),
     write: (accepted) => transact(transactionFor(table, accepted)),
     // A name typed meanwhile, a title already there, or the page or person gone: nothing is written.
-    nameLink: async (by, line, title) => void (await transact(linkNamed(table, by, line, title))),
+    nameLink: async (by, line, change) => void (await transact(linkNamed(table, by, line, change))),
     invite: async (tokenHash) => {
       const item = await get(keys.invite(tokenHash));
       return item && inviteFrom(item);
@@ -432,20 +432,21 @@ function lineFrom(item: Item): Line {
 }
 
 /**
- * A bare link's title (`nameLink`), with the conditions of any write: the line still there, with the same address, no
- * words and no title; its page live; and `by` still a Member.
+ * A bare link's title, or a try that couldn't reach its site (`nameLink`), with the conditions of any write: the line
+ * still there, with the same address, no words and no title; its page live; and `by` still a Member.
  */
-export function linkNamed(table: string, by: PersonId, { circleId, projectId, id, link }: Pick<Line, "circleId" | "projectId" | "id" | "link">, title: string): TransactWriteCommandInput {
+export function linkNamed(table: string, by: PersonId, { circleId, projectId, id, link }: Pick<Line, "circleId" | "projectId" | "id" | "link">, change: Omit<Link, "url">): TransactWriteCommandInput {
+  const set = Object.entries(change);
   return {
     TransactItems: [
       {
         Update: {
           TableName: table,
           Key: keys.line(circleId, projectId, id),
-          UpdateExpression: "SET #link.#title = :title",
+          UpdateExpression: `SET ${set.map(([name]) => `#link.#${name} = :${name}`).join(", ")}`,
           ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
-          ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
-          ExpressionAttributeValues: { ":title": title, ":url": link?.url ?? "", ":none": "" },
+          ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words", ...("tries" in change && { "#tries": "tries" }) },
+          ExpressionAttributeValues: { ...Object.fromEntries(set.map(([name, value]) => [`:${name}`, value])), ":url": link?.url ?? "", ":none": "" },
         },
       },
       { ConditionCheck: { TableName: table, Key: keys.project(circleId, projectId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(archived) AND attribute_not_exists(removedAt)" } },
@@ -458,8 +459,9 @@ const linkFrom = (value: unknown): Link | undefined => {
   const stored = value as Item | null | undefined;
   const url = text(stored?.["url"]);
   const title = stored?.["title"] === undefined ? undefined : text(stored["title"]);
+  const tries = stored?.["tries"];
   if (url === undefined || (stored?.["title"] !== undefined && title === undefined)) return undefined;
-  return title === undefined ? { url } : { url, title };
+  return { url, ...present({ title, tries: typeof tries === "number" ? tries : undefined }) };
 };
 
 const isTrue = (value: unknown) => (value === true ? (true as const) : undefined);

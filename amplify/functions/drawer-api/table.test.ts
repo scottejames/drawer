@@ -628,7 +628,7 @@ describe("a bare link's title in the table (Scott, 16 Dec)", () => {
   // Review 5, finding 9: the same conditions as any write.
   test("is set only on a live page, by a current Member, while the line has the same address, no words and no title", async () => {
     const { client, send } = clientAnswering(() => ({}));
-    await tableRepository(client, table).nameLink(sam.personId, line, "Eastwick Farm");
+    await tableRepository(client, table).nameLink(sam.personId, line, { title: "Eastwick Farm" });
     const items = (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
     expect(items?.[0]?.Update).toMatchObject({
       Key: key,
@@ -640,10 +640,29 @@ describe("a bare link's title in the table (Scott, 16 Dec)", () => {
     expect(items?.[2]?.ConditionCheck).toMatchObject({ Key: keys.member(home.id, sam.personId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" });
   });
 
+  test("a try that couldn't reach the site is counted, under the same conditions (review 6)", async () => {
+    const { client, send } = clientAnswering(() => ({}));
+    await tableRepository(client, table).nameLink(sam.personId, line, { tries: 2 });
+    const items = (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
+    expect(items?.[0]?.Update).toMatchObject({
+      Key: key,
+      UpdateExpression: "SET #link.#tries = :tries",
+      ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
+      ExpressionAttributeValues: { ":tries": 2, ":url": "https://eastwickfarm.example.com", ":none": "" },
+    });
+    expect(items).toHaveLength(3);
+  });
+
+  test("a link's tries are read back", async () => {
+    const stored = { ...keys.line(home.id, projectId(5), lineId(1)), id: lineId(1), circleId: home.id, projectId: projectId(5), kind: "plain", words: "", position: positions[0], earlier: [], createdBy: sam.personId, createdAt: now, link: { url: "https://eastwickfarm.example.com", tries: 2 } };
+    const { client } = clientAnswering(() => ({ Items: [stored] }));
+    expect((await tableRepository(client, table).lines(home.id, projectId(5), "all"))[0]?.link).toStrictEqual({ url: "https://eastwickfarm.example.com", tries: 2 });
+  });
+
   test("a failed condition leaves the line as it is, and isn't an error", async () => {
     const { client } = clientAnswering(() => {
       throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "None" }, { Code: "ConditionalCheckFailed" }] });
     });
-    await expect(tableRepository(client, table).nameLink(sam.personId, line, "Eastwick Farm")).resolves.toBeUndefined();
+    await expect(tableRepository(client, table).nameLink(sam.personId, line, { title: "Eastwick Farm" })).resolves.toBeUndefined();
   });
 });

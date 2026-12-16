@@ -304,18 +304,32 @@ describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
     const repository = fakeRepository(people, [page([bare()])]);
     titleOf.mockResolvedValueOnce(undefined);
     expect(await name(repository, "sub-sam")).toBeNull();
-    expect(linesOf(repository)[0]?.link).toEqual({ url });
+    expect(linesOf(repository)[0]?.link).toStrictEqual({ url, tries: 1 });
     expect(await name(repository, "sub-sam")).toBe("Eastwick Farm Camping");
+    expect(linesOf(repository)[0]?.link).toStrictEqual({ url, title: "Eastwick Farm Camping", tries: 1 });
   });
 
-  test("archived while it was fetched: nothing is written on the read-only page (review 5, finding 9)", async () => {
+  test("after 3 tries that couldn't reach the site, it's stored as none found and never asked again (review 6)", async () => {
     const repository = fakeRepository(people, [page([bare()])]);
-    titleOf.mockImplementationOnce(async () => {
-      repository.land(acceptedOf(decide({ type: "archiveProject", id: commandId(31), ...on }, jo.personId, repository.stored(home.id), now)));
-      return "Eastwick Farm Camping";
-    });
+    titleOf.mockClear();
+    titleOf.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+    for (const sub of ["sub-sam", "sub-jo", "sub-sam"]) expect(await name(repository, sub)).toBeNull();
+    expect(linesOf(repository)[0]?.link).toStrictEqual({ url, title: "", tries: 3 });
+    expect(await name(repository, "sub-jo")).toBeNull();
+    expect(titleOf).toHaveBeenCalledTimes(3);
+  });
+
+  // Review 5 finding 9, review 6 finding 4: whatever lands during the fetch, nothing is written over it.
+  test.each([
+    ["archived", (repository: FakeRepository) => repository.land(acceptedOf(decide({ type: "archiveProject", id: commandId(31), ...on }, jo.personId, repository.stored(home.id), now)))],
+    ["renamed", (repository: FakeRepository) => repository.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "Our campsite", kind: "plain" }, jo.personId, repository.stored(home.id), now)))],
+    ["the asker left the Circle", (repository: FakeRepository) => repository.meanwhile(home.id, (stored) => void (stored.members = stored.members.map((member) => (member.personId === sam.personId ? { ...member, leftAt: now } : member))))],
+    ["the line taken back", (repository: FakeRepository) => repository.meanwhile(home.id, (stored) => void (stored.lines = stored.lines.map((line) => ({ ...line, removedAt: now }))))],
+  ])("%s while it was fetched: no title is written", async (_what, meanwhile) => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    titleOf.mockImplementationOnce(async () => (meanwhile(repository), "Eastwick Farm Camping"));
     await name(repository, "sub-sam");
-    expect(linesOf(repository)[0]?.link).toEqual({ url });
+    expect(linesOf(repository)[0]?.link).toStrictEqual({ url });
   });
 
   test("never for a link with a name someone typed or renamed, nor fetched over one given meanwhile", async () => {
@@ -346,16 +360,56 @@ describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
     expect(titleOf).not.toHaveBeenCalled();
   });
 
-  // Review 5, finding 11.
-  test.each([
+  test("Izzy, who has left, does the same reads as Kit, who never joined", async () => {
+    const left = fakeRepository(people, [page([bare()])]);
+    const never = fakeRepository(people, [page([bare()])]);
+    await name(left, "sub-izzy");
+    await name(never, "sub-kit");
+    expect(left.reads).toEqual(never.reads);
+  });
+
+  // Review 5, finding 11. A page "Only for" others is hidden the same way, but can't be made until slice 4.
+  const refused = [
     ["a hidden page", page([bare()], { projects: [{ ...samsProject, removedAt: now }] })],
     ["a line taken back", page([bare({ removedAt: now })])],
     ["an archived page", page([bare()], { projects: [{ ...samsProject, archived: { by: sam.personId, at: now } }] })],
-  ])("on %s: nothing is fetched or stored", async (_what, snapshot) => {
+  ] as const;
+  test.each(refused)("on %s: nothing is fetched or stored, after the same reads as for a missing line", async (_what, snapshot) => {
     const repository = fakeRepository(people, [snapshot]);
+    // A live page, where only the line is missing.
+    const missing = fakeRepository(people, [page([bare()])]);
     titleOf.mockClear();
     expect(await name(repository, "sub-jo")).toBeNull();
     expect(titleOf).not.toHaveBeenCalled();
-    expect(linesOf(repository)[0]?.link).toEqual({ url });
+    expect(linesOf(repository)[0]?.link).toStrictEqual({ url });
+    await name(missing, "sub-jo", { ...on, lineId: lineId(9) });
+    expect(repository.reads).toEqual(missing.reads);
+  });
+});
+
+// The fake stands in for the table's conditions (`linkNamed`), so each is pinned here.
+describe("the fake's title write", () => {
+  const url = "https://www.eastwickfarm.example.com/camping";
+  const bare = (fields: Partial<Line> = {}) => lineOn(samsProject, 1, { words: "", link: { url }, ...fields });
+  const asked = bare();
+
+  test("writes the title on a live page's bare link, for a current Member", async () => {
+    const repository = fakeRepository(people, [page([bare()])]);
+    await repository.nameLink(jo.personId, asked, { title: "Eastwick Farm" });
+    expect(linesOf(repository)[0]?.link).toStrictEqual({ url, title: "Eastwick Farm" });
+  });
+
+  test.each([
+    ["by someone who has left the Circle", izzy.personId, page([bare()]), { url }],
+    ["on a line taken back", jo.personId, page([bare({ removedAt: now })]), { url }],
+    ["on a line whose address changed", jo.personId, page([bare({ link: { url: "https://pitchup.com" } })]), { url: "https://pitchup.com" }],
+    ["on a hidden page", jo.personId, page([bare()], { projects: [{ ...samsProject, removedAt: now }] }), { url }],
+    ["on an archived page", jo.personId, page([bare()], { projects: [{ ...samsProject, archived: { by: sam.personId, at: now } }] }), { url }],
+    ["over a name", jo.personId, page([bare({ words: "Campsite" })]), { url }],
+    ["over a title", jo.personId, page([bare({ link: { url, title: "Old" } })]), { url, title: "Old" }],
+  ])("writes nothing %s", async (_what, by, snapshot, link) => {
+    const repository = fakeRepository(people, [snapshot]);
+    await repository.nameLink(by, asked, { title: "Eastwick Farm" });
+    expect(linesOf(repository)[0]?.link).toStrictEqual(link);
   });
 });

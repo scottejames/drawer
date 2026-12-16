@@ -7,6 +7,8 @@ export interface Link {
   url: string;
   /** Set once by the server; "" when it found none, so it's never fetched again. */
   title?: string;
+  /** The server's tries that couldn't reach the site; after the third, the title is "" (review 6). */
+  tries?: number;
 }
 
 /** Longer than any address a person would type or paste, and short enough to store. */

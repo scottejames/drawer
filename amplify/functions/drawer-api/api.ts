@@ -28,6 +28,7 @@ import {
   type Joining,
   type JoinRefusal,
   type Line,
+  type Link,
   type LineId,
   type Member,
   type PageView,
@@ -66,7 +67,7 @@ export interface Repository {
    * Stores a bare link's title, under the same conditions as any write: `by` is still a Member, the page is live
    * (not archived or hidden), the line is still there with the same address, no words and no title. Never over a name.
    */
-  nameLink(by: PersonId, line: Pick<Line, "circleId" | "projectId" | "id" | "link">, title: string): Promise<void>;
+  nameLink(by: PersonId, line: Pick<Line, "circleId" | "projectId" | "id" | "link">, change: Omit<Link, "url">): Promise<void>;
   /** The changes and the activity in one transaction, each with its condition, and only while the actor is still a Member. */
   write(accepted: Accepted): Promise<Written>;
   invite(tokenHash: InviteHash): Promise<Invite | undefined>;
@@ -186,6 +187,9 @@ async function project(repository: Repository, person: PersonId | undefined, sen
  * A bare link's title (Scott, 16 Dec): fetched once, after the line's add was answered, so it never holds up a save.
  * Only for a line the caller can see. The title, or null: none found, or a name was typed.
  */
+/** How many times the server tries to reach a site for a bare link's title before it gives up. */
+const titleTries = 3;
+
 async function linkTitle(repository: Repository, person: PersonId | undefined, args: Record<string, unknown> | undefined, titleOf: typeof fetchTitle): Promise<string | null> {
   const circleId = idFrom<CircleId>(args?.["circleId"]);
   const projectId = idFrom<ProjectId>(args?.["projectId"]);
@@ -198,9 +202,11 @@ async function linkTitle(repository: Repository, person: PersonId | undefined, a
   const line = page.outcome === "found" && page.project.archived === undefined ? page.lines.find((each) => each.id === lineId) : undefined;
   if (line?.link === undefined) return null;
   if (!needsTitle(line)) return line.words === "" ? line.link.title || null : null;
-  // "" when the site answered with none, so it isn't fetched again; nothing when it couldn't be reached.
+  // "" when the site answered with none, so it isn't fetched again. When it couldn't be reached, the try is counted,
+  // and after the third it's "" too.
   const title = await titleOf(line.link.url);
-  if (title !== undefined) await repository.nameLink(person, line, title);
+  const tries = (line.link.tries ?? 0) + 1;
+  await repository.nameLink(person, line, title !== undefined ? { title } : tries >= titleTries ? { title: "", tries } : { tries });
   return title || null;
 }
 

@@ -31,13 +31,15 @@ export interface FakeRepository extends Repository {
   beforeNextWrite?: () => void;
   /** Writes another request's transaction straight away. */
   land(accepted: Accepted): void;
+  /** Changes what's stored straight away, for what no command here does (a Member leaving). */
+  meanwhile(circleId: CircleId, change: (stored: Stored) => void): void;
   /** The Invites still stored. */
   invites(): Invite[];
   /** The person each Cognito sub is, including people created by joining. */
   people(): Record<string, PersonId>;
 }
 
-type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
+export type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
 
 export function fakeRepository(
   startPeople: Record<string, PersonId>,
@@ -69,6 +71,7 @@ export function fakeRepository(
     land: (accepted) => {
       applied(storedIn(accepted.activity.circleId), accepted, invites);
     },
+    meanwhile: (circleId, change) => change(storedIn(circleId)),
     invites: () => structuredClone([...invites.values()]),
     people: () => ({ ...people }),
     personFor: async (sub) => people[sub],
@@ -104,13 +107,13 @@ export function fakeRepository(
         (store.get(circleId)?.lines ?? []).filter((line) => line.projectId === projectId && (ids === "all" || ids.includes(line.id))),
       ),
     // As the table's conditions.
-    nameLink: async (by, { circleId, projectId, id, link }, title) => {
+    nameLink: async (by, { circleId, projectId, id, link }, change) => {
       const stored = storedIn(circleId);
       const member = stored.members.some((each) => each.personId === by && each.leftAt === undefined);
       const project = stored.projects.find((each) => each.id === projectId);
       const line = stored.lines.find((each) => each.id === id && each.projectId === projectId);
       const live = project !== undefined && project.archived === undefined && project.removedAt === undefined;
-      if (member && live && line?.link !== undefined && line.removedAt === undefined && line.link.url === link?.url && line.words === "" && line.link.title === undefined) line.link.title = title;
+      if (member && live && line?.link !== undefined && line.removedAt === undefined && line.link.url === link?.url && line.words === "" && line.link.title === undefined) Object.assign(line.link, change);
     },
     activityOn: async (circleId, projectId) =>
       contentRead("activityOn", "all", (store.get(circleId)?.activity ?? []).filter((action) => "projectId" in action && action.projectId === projectId)),

@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
-import { fetchTitle, isPublicAddress, titleIn } from "./link-title";
+import { fetchTitle, isPublicAddress, ipv4First, titleIn } from "./link-title";
 
 // The server fetches a bare link's title once (Scott, 16 Dec, Q11): public http and https only, at most 3 s, the
 // start of the page only, never to a private address, even by a redirect. Plain code.
@@ -35,6 +35,15 @@ describe("which addresses the server may fetch from", () => {
   ])("%s is private, loopback, link-local or not an address, so it's refused", (ip) => {
     expect(isPublicAddress(ip)).toBe(false);
   });
+});
+
+test("a name's addresses, IPv4 first, each with its family", () => {
+  expect(ipv4First(["2001:4860::1", "8.8.8.8", "2001:4860::2", "8.8.4.4"])).toEqual([
+    { address: "8.8.8.8", family: 4 },
+    { address: "8.8.4.4", family: 4 },
+    { address: "2001:4860::1", family: 6 },
+    { address: "2001:4860::2", family: 6 },
+  ]);
 });
 
 describe("the title in a page", () => {
@@ -76,8 +85,8 @@ describe("fetching it", () => {
     const { port } = server.address() as AddressInfo;
     // "router.test" is private, but this machine answers it, so a missed check would reach the server.
     const resolve = async (host: string) =>
-      ({ "site.test": ["127.0.0.1"], "router.test": ["::ffff:127.0.0.1"], "mixed.test": ["127.0.0.1", "10.0.0.1"], "dual.test": ["2001:4860::1", "127.0.0.3", "127.0.0.1"] })[host] ?? [];
-    const publicAddress = (ip: string) => ["127.0.0.1", "127.0.0.3"].includes(ip) || isPublicAddress(ip);
+      ({ "site.test": ["127.0.0.1"], "router.test": ["::ffff:127.0.0.1"], "mixed.test": ["127.0.0.1", "10.0.0.1"], "dual.test": ["2001:db8::1", "127.0.0.3", "127.0.0.1"] })[host] ?? [];
+    const publicAddress = (ip: string) => ["127.0.0.1", "127.0.0.3", "2001:db8::1"].includes(ip) || isPublicAddress(ip);
     return { url: `http://site.test:${port}`, port, options: { resolve, publicAddress, limits: { ms: 500 } } };
   }
 
@@ -106,10 +115,11 @@ describe("fetching it", () => {
 
   test("a redirect is followed only to a public address", async () => {
     let inside = 0;
+    let loops = 0;
     const { url, port, options } = await site((request, response) => {
       if (request.url === "/moved") return response.writeHead(301, { location: "/here" }).end();
       if (request.url === "/inside") return response.writeHead(302, { location: `http://router.test:${port}/admin` }).end();
-      if (request.url === "/loop") return response.writeHead(302, { location: "/loop" }).end();
+      if (request.url === "/loop") return (loops++, response.writeHead(302, { location: "/loop" }).end());
       if (request.url === "/admin") inside++;
       response.writeHead(200, { "content-type": "text/html" }).end("<title>Here</title>");
     });
@@ -117,6 +127,8 @@ describe("fetching it", () => {
     expect(await fetchTitle(`${url}/inside`, options)).toBe("");
     expect(inside).toBe(0);
     expect(await fetchTitle(`${url}/loop`, options)).toBe("");
+    // The first ask and 3 redirects, then no more.
+    expect(loops).toBe(4);
   });
 
   // IPv4 first (the sort) only saves time where IPv6 hangs, which this machine can't show: a live check.
@@ -155,6 +167,16 @@ describe("fetching it", () => {
     });
     expect(await fetchTitle(url, options)).toBe("");
     expect(sent).toBeLessThan(4_000_000);
+  });
+
+  test.each([
+    [503, undefined],
+    [500, undefined],
+    [404, ""],
+    [403, ""],
+  ])("a %i answer: a server error can pass, so it's asked again later (undefined); any other is final (\"\")", async (status, title) => {
+    const { url, options } = await site((_request, response) => response.writeHead(status, { "content-type": "text/html" }).end("<title>Oops</title>"));
+    expect(await fetchTitle(url, options)).toBe(title);
   });
 
   test("a page that isn't HTML has no title", async () => {

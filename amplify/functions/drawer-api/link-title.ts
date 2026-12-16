@@ -56,6 +56,11 @@ interface Fetching {
 const everyAddress = (host: string) =>
   new Promise<string[]>((found, failed) => dnsLookup(host, { all: true }, (error, addresses) => (error ? failed(error) : found(addresses.map(({ address }) => address)))));
 
+/** A name's addresses, IPv4 first: a Lambda may have no IPv6 way out (review 5, finding 6). */
+export function ipv4First(addresses: string[]): LookupAddress[] {
+  return addresses.map((address) => ({ address, family: isIP(address) })).sort((a, b) => a.family - b.family);
+}
+
 /** Why the site said nothing: refused here, or it answered with no title. Stored as "", and never asked again. */
 class NoTitle extends Error {}
 
@@ -100,7 +105,7 @@ function get(url: string, signal: AbortSignal, resolve: (host: string) => Promis
     resolve(host).then(
       (addresses) => {
         if (addresses.length === 0 || !addresses.every(publicAddress)) return answer(new NoTitle(), "", 4);
-        const checked: LookupAddress[] = addresses.map((address) => ({ address, family: isIP(address) })).sort((a, b) => a.family - b.family);
+        const checked = ipv4First(addresses);
         const first = checked[0] as LookupAddress;
         return options.all ? answer(null, checked) : answer(null, first.address, first.family);
       },
