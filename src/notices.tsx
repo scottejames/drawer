@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** Long enough to reach Undo, short enough not to linger. */
 const toastMs = 6000;
@@ -14,9 +14,38 @@ export function useToast<T>() {
   return [toast, setToast] as const;
 }
 
+/** What was tapped last, so the toast it brings doesn't cover it. Read only when a toast is placed. */
+let lastTapped: Element | null = null;
+document.addEventListener("click", (event) => (lastTapped = event.target instanceof Element ? event.target : null), true);
+
+/**
+ * As in the round-10 prototype: at the bottom, unless an open form (the add box, a line's editor) or the line just
+ * tapped is in the lower half of the screen; then at the top, under the tabs (ui check, 16 Dec).
+ */
+function belongsAtTop(): boolean {
+  const kept = [...document.querySelectorAll(".add-box, .line-editor"), lastTapped?.closest("li, .row")];
+  return kept.some((element) => {
+    if (!element) return false;
+    const { top, bottom } = element.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight && (top + bottom) / 2 > innerHeight / 2;
+  });
+}
+
+function place(toast: HTMLOutputElement | null) {
+  toast?.classList.toggle("toast-top", belongsAtTop());
+}
+
 export function Toast({ text, onUndo }: { text: string; onUndo?: () => void }) {
+  const shown = useRef<HTMLOutputElement>(null);
+  // On every render, as a new toast follows a new tap; and as the page scrolls.
+  useLayoutEffect(() => place(shown.current));
+  useLayoutEffect(() => {
+    const scrolled = () => place(shown.current);
+    addEventListener("scroll", scrolled, { passive: true });
+    return () => removeEventListener("scroll", scrolled);
+  }, []);
   return (
-    <output className="toast">
+    <output className="toast" ref={shown}>
       {text}
       {onUndo && (
         <button type="button" className="toast-undo" onClick={onUndo}>

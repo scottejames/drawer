@@ -98,8 +98,15 @@ test("a paste of 10 lines adds each as Plain, list items kept, in order, sent on
 
   fireEvent.paste(box(), { clipboardData: { getData: () => pasted } });
 
-  expect(screen.getByRole("status").textContent).toBe("Added 10 lines as plain text at the top.Undo");
-  const expected = ["Call the vet", "passports", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
+  // Shown with their labels first (ui check, 16 Dec): nothing is added until Sam says so.
+  const preview = within(screen.getByRole("list", { name: "Pasted lines" }));
+  expect(preview.getAllByRole("listitem").slice(0, 3).map((item) => item.textContent)).toEqual(["Call the vetPlain", "• passportsList item", "Book a van:Plain"]);
+  expect(sam.stored().lines).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Add 10 lines" }));
+
+  expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("Added 10 lines at the end.Undo");
+  const expected = ["Already here", "Call the vet", "passports", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`)];
   await vi.waitFor(() => expect(sam.stored().lines.toSorted((a, b) => (a.position < b.position ? -1 : 1)).map((line) => line.words)).toEqual(expected));
   expect(most).toBe(1);
   expect(sam.stored().lines.filter((line) => line.kind !== "plain")).toEqual([]);
@@ -120,6 +127,7 @@ test("a slow paste (3.6 s for 10 on the real table): all 10 show at once, each s
   const pasted = Array.from({ length: 10 }, (_, n) => `Thing ${n + 1}`);
 
   fireEvent.paste(box(), { clipboardData: { getData: () => pasted.join("\n") } });
+  fireEvent.click(screen.getByRole("button", { name: "Add 10 lines" }));
 
   const marked = () => lines().filter((line) => line?.startsWith("Thing")).map((line) => line?.endsWith("Not saved yet"));
   expect(marked()).toEqual(pasted.map(() => true));
@@ -159,4 +167,56 @@ test("added with no signal: it shows at once, waits as Not saved yet, and saves 
   await vi.waitFor(() => expect(storedWords(sam)).toEqual(["Ring Smiths Garage"]));
   await new Promise((settle) => setTimeout(settle, 20));
   expect(sam.stored().lines).toHaveLength(1);
+});
+
+test("a paste can be put back: Cancel adds nothing and leaves the box as it was", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Packing", []);
+  await open(sam, "Packing");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Passports");
+
+  fireEvent.paste(box(), { clipboardData: { getData: () => "Call the vet\nBook a van" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
+  expect(box().value).toBe("Passports");
+  await new Promise((settle) => setTimeout(settle, 20));
+  expect(sam.stored().lines).toEqual([]);
+});
+
+test("the toast says where the line went, truly, and a heading by its own words", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Christmas", [["Izzy", "heading"], ["Scarf", "tick"], ["Jo", "heading"], ["Book", "tick"]]);
+  await open(sam, "Christmas");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+
+  // Opens at the end (household check, 16 Dec), which is under the last heading.
+  expect(screen.getByLabelText<HTMLSelectElement>("Where").value).toBe("end");
+  type("Batteries");
+  add();
+  expect(screen.getByRole("status").textContent).toBe("Added under Jo: Plain.Undo");
+
+  type("Sam:");
+  add();
+  expect(screen.getByRole("status").textContent).toBe("Added a heading at the end: Sam.Undo");
+});
+
+test("adding keeps the box where the finger is: the page scrolls by as much as the box moved down", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Packing", [["Already here", "plain"]]);
+  await open(sam, "Packing");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  const scrolled = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  // The box before the Add is 300 px down; the one made under the new line, 52 px lower.
+  const before = box();
+  vi.spyOn(HTMLInputElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLInputElement) {
+    return { top: this === before ? 300 : 352 } as DOMRect;
+  });
+
+  type("Passports");
+  add();
+
+  expect(scrolled).toHaveBeenCalledWith(0, 52);
+  vi.restoreAllMocks();
 });

@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
-import { checkIdeaWords, infer, placesFor, sectionOf, type Command, type Escape, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
+import { checkIdeaWords, infer, placedAt, placesFor, sectionOf, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -11,6 +11,10 @@ export interface Adding {
   escape?: Escape;
   text: string;
   tooLong?: boolean;
+  /** A paste of several lines, shown with their labels until Sam adds them or not (ui check, 16 Dec). */
+  pasted?: Inferred[];
+  /** How far down the screen the box was when Add was tapped: it's kept there, under the finger (ui check, 16 Dec). */
+  heldAt?: number;
 }
 
 const switchTo = { plain: "tick", tick: "plain", heading: "tick" } as const;
@@ -34,14 +38,39 @@ export function AddBox({
   const box = useRef<HTMLInputElement>(null);
   const shown = infer(adding.text, sectionOf(page, adding.where), adding.escape);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
-  const whereText = adding.where === "top" ? "at the top" : adding.where === "end" ? "at the end" : `under ${headings.find((line) => line.id === adding.where)?.words ?? "it"}`;
+  const heldAt = useRef(adding.heldAt);
 
-  // The box follows what's added: it's made again under the new line, takes the focus, and scrolls only as far
-  // as needed to be seen (P20).
-  useEffect(() => {
-    box.current?.focus({ preventScroll: true });
-    box.current?.scrollIntoView({ block: "nearest" });
+  // The box follows what's added: it's made again under the new line, with the focus. Made after an Add, the page
+  // scrolls by as much as the box moved, so the next tap lands on Add again; otherwise only as far as it must (P20).
+  // While it's open, anything above it that grows or shrinks ("Not saved yet" coming and going) is scrolled away
+  // too, so the box stays under the finger (ui check, 16 Dec).
+  useLayoutEffect(() => {
+    const input = box.current;
+    if (input === null) return;
+    input.focus({ preventScroll: true });
+    const topNow = () => input.getBoundingClientRect().top;
+    let held = heldAt.current ?? topNow();
+    if (heldAt.current === undefined) input.scrollIntoView({ block: "nearest" });
+    const keep = () => window.scrollBy(0, topNow() - held);
+    keep();
+    const scrolled = () => (held = topNow());
+    addEventListener("scroll", scrolled, { passive: true });
+    // Not in every browser (nor jsdom): without it, only the move after an Add is kept.
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(keep);
+    resized?.observe(input.closest("section") ?? document.body);
+    return () => {
+      removeEventListener("scroll", scrolled);
+      resized?.disconnect();
+    };
   }, []);
+
+  /** Where the first of these lines went, said truly or not at all. */
+  function placeText(position: Line["position"]): string {
+    const placed = placedAt(page, position);
+    if (placed === undefined) return "";
+    return "under" in placed ? ` under ${placed.under.words}` : ` at the ${placed.at}`;
+  }
+  const atNow = () => box.current?.getBoundingClientRect().top;
 
   const addLine = (lineId: LineId, line: { words: string; kind: Line["kind"]; listItem?: true }, position: Line["position"]): Command => ({
     type: "addLine",
@@ -66,27 +95,60 @@ export function AddBox({
     // A new heading goes at the end, and the next lines go under it.
     const [position] = shown.kind === "heading" ? placesFor(page, "end") : placesFor(page, adding.where, adding.after);
     if (position === undefined) return;
-    onAdd(`Added ${shown.kind === "heading" ? "a heading" : whereText}: ${shown.label}.`, [addLine(lineId, shown, position)]);
+    const said = shown.kind === "heading" ? `Added a heading at the end: ${shown.words}.` : `Added${placeText(position)}: ${shown.label}.`;
+    onAdd(said, [addLine(lineId, shown, position)]);
     const next = shown.kind === "heading" ? { where: lineId, escape: undefined } : {};
-    onChange({ ...adding, after: lineId, ...next, text: shown.listItem ? "- " : "" });
+    onChange({ ...adding, after: lineId, ...next, text: shown.listItem ? "- " : "", heldAt: atNow() });
   }
 
-  /** A paste of several lines adds each one, chosen as Plain (a list item stays one), in order. */
+  /** A paste of several lines is shown first, each chosen as Plain (a list item stays one), in order. */
   function paste(event: ClipboardEvent<HTMLInputElement>) {
-    const pasted = event.clipboardData.getData("text");
-    if (!/[\r\n]/.test(pasted)) return;
+    const text = event.clipboardData.getData("text");
+    if (!/[\r\n]/.test(text)) return;
     event.preventDefault();
-    const lines = pasted.split(/\r?\n|\r/).map((each) => infer(each, undefined, "plain")).filter((each) => each.words !== "");
-    if (lines.length === 0) return;
-    if (lines.some((each) => checkIdeaWords(each.words) === "tooLong")) return onChange({ ...adding, tooLong: true });
-    const positions = placesFor(page, adding.where, adding.after, lines.length);
-    const lineIds = lines.map(() => freshId<LineId>());
-    const commands = lines.flatMap((line, n) => {
+    const pasted = text.split(/\r?\n|\r/).map((each) => infer(each, undefined, "plain")).filter((each) => each.words !== "");
+    if (pasted.length === 0) return;
+    if (pasted.some((each) => checkIdeaWords(each.words) === "tooLong")) return onChange({ ...adding, tooLong: true });
+    onChange({ ...adding, pasted, tooLong: false });
+  }
+
+  function addPasted(pasted: Inferred[]) {
+    const positions = placesFor(page, adding.where, adding.after, pasted.length);
+    const lineIds = pasted.map(() => freshId<LineId>());
+    const commands = pasted.flatMap((line, n) => {
       const [lineId, position] = [lineIds[n], positions[n]];
       return lineId && position ? [addLine(lineId, line, position)] : [];
     });
-    onAdd(`Added ${commands.length} lines as plain text ${whereText}.`, commands);
-    onChange({ ...adding, after: lineIds.at(-1), tooLong: false });
+    if (positions[0] === undefined) return;
+    onAdd(`Added ${commands.length} lines${placeText(positions[0])}.`, commands);
+    onChange({ ...adding, after: lineIds.at(-1), pasted: undefined, heldAt: atNow() });
+  }
+
+  if (adding.pasted) {
+    const { pasted } = adding;
+    return (
+      <div className="add-box">
+        <ul className="pasted" aria-label="Pasted lines">
+          {pasted.map((line, n) => (
+            // A pasted line has no id yet, and the list doesn't change while it's shown.
+            // oxlint-disable-next-line react/no-array-index-key
+            <li key={n}>
+              {line.listItem && <span aria-hidden="true">• </span>}
+              {line.words}
+              <span className="meta">{line.label}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="field-row">
+          <button type="button" className="btn btn-primary" onClick={() => addPasted(pasted)}>
+            Add {pasted.length} lines
+          </button>
+          <button type="button" className="btn" onClick={() => onChange({ ...adding, pasted: undefined })}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (

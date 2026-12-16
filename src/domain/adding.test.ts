@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { placesFor, whereAfter } from "./adding";
+import { placedAt, placesFor, whereAfter } from "./adding";
 import { lineOn, projectBy, sam } from "./fixtures";
 import { byPosition } from "./position";
 import type { Line } from "./records";
@@ -60,12 +60,33 @@ describe("where the add box opens", () => {
     ["the section of the last line you added or changed, after it", pressure, { where: tyres.id, after: pressure.id }],
     ["under a heading you added, after it", garage, { where: garage.id, after: garage.id }],
     ["the top, after a line above every heading", intro, { where: "top", after: intro.id }],
-    ["otherwise the first section", undefined, { where: tyres.id }],
+    // Household check, 16 Dec: lines meant for the end went into the first section ("Under Izzy").
+    ["otherwise the end of the page", undefined, { where: "end" }],
   ])("%s", (_case, touched, opens) => {
     expect(whereAfter(page, touched?.id)).toEqual(opens);
   });
 
-  test("the top of a page with no headings", () => {
-    expect(whereAfter([intro, nut], undefined)).toEqual({ where: "top" });
+  test("the end of a page with no headings, or none at all", () => {
+    expect(whereAfter([intro, nut], undefined)).toEqual({ where: "end" });
+    expect(whereAfter([], undefined)).toEqual({ where: "end" });
+  });
+});
+
+describe("where a line went, for the toast (ui check, 16 Dec: it said 'at the top' of a line that wasn't)", () => {
+  test.each([
+    ["at the top, above everything", "top" as const, undefined, { at: "top" }],
+    ["under the heading whose section it's in", tyres.id, undefined, { under: tyres }],
+    ["at the end, under the last heading", "end" as const, undefined, { under: garage }],
+    ["after a line above every heading: neither top nor end, so nothing", "top" as const, intro.id, undefined],
+  ])("%s", (_case, where, after, said) => {
+    const [position] = placesFor(page, where, after);
+    expect(placedAt(page, position as Line["position"])).toEqual(said);
+  });
+
+  test("the end of a page with no headings, and the top of an empty one", () => {
+    const [last] = placesFor([intro, nut], "end");
+    expect(placedAt([intro, nut], last as Line["position"])).toEqual({ at: "end" });
+    const [first] = placesFor([], "end");
+    expect(placedAt([], first as Line["position"])).toEqual({ at: "top" });
   });
 });

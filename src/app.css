@@ -46,7 +46,9 @@ input:focus { border-color: var(--spruce); outline: none; }
 .side-heading { font-size: 15px; color: var(--muted); margin: 12px 4px 4px; }
 .side-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 6px 4px 18px; color: var(--muted); }
 
-.toast { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+.toast { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+/* Under the sticky tabs, clear of an open form or the line just tapped low on the screen. */
+.toast.toast-top { top: 60px; bottom: auto; }
 .toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
 
 .sign-in form { display: grid; gap: 10px; }
@@ -80,6 +82,12 @@ input:focus { border-color: var(--spruce); outline: none; }
 .add-box { display: grid; gap: 4px; margin: 8px 0; }
 .add-box input { }
 .add-inline { list-style: none; padding: 0 8px; }
+.adding { padding-bottom: 60vh; }
+/* The add box keeps itself put (AddBox); Chrome's own scroll anchoring would fight it, and Safari has none. */
+html:has(.adding) { overflow-anchor: none; }
+.add-box { grid-template-columns: minmax(0, 1fr); }
+.add-box select { flex: 1; min-width: 0; }
+.pasted { margin: 0; padding: 0 0 0 4px; list-style: none; }
 .kind-label { justify-self: start; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-align: left; }
 .add-box label { align-self: center; color: var(--muted); }
 select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font: inherit; padding: 0 8px; }

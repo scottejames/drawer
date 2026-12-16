@@ -1,0 +1,67 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { Toast } from "./notices";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+/** Puts each element with this class at `top` px down a 768 px screen (jsdom's). */
+function placed(at: Record<string, number>) {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const top = Object.entries(at).find(([name]) => this.classList.contains(name))?.[1] ?? -100;
+    return { top, bottom: top + 48 } as DOMRect;
+  });
+}
+
+// As in the round-10 prototype: the toast never covers an open form, nor what was just tapped (ui check, 16 Dec).
+test("the toast sits at the bottom, unless the add box or an editor is in the lower half of the screen; then at the top", () => {
+  placed({ "add-box": 200 });
+  render(
+    <>
+      <form className="add-box" />
+      <Toast text="Added." />
+    </>,
+  );
+  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(false);
+  cleanup();
+
+  placed({ "line-editor": 600 });
+  render(
+    <>
+      <div className="line-editor" />
+      <Toast text="Changed." />
+    </>,
+  );
+  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(true);
+});
+
+test("nor the line just tapped, low on the screen", () => {
+  placed({ line: 700 });
+  render(
+    <ul>
+      <li className="line">
+        <button type="button">Tick Ring Smiths Garage</button>
+      </li>
+    </ul>,
+  );
+  fireEvent.click(screen.getByRole("button"));
+
+  render(<Toast text="Ticked." />);
+
+  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(true);
+});
+
+test("and it moves as the page scrolls", () => {
+  placed({ "add-box": 200 });
+  render(
+    <>
+      <form className="add-box" />
+      <Toast text="Added." />
+    </>,
+  );
+  placed({ "add-box": 650 });
+  fireEvent.scroll(window);
+  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(true);
+});

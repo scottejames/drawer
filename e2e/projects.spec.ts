@@ -29,8 +29,13 @@ async function makeProject(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
 
-/** A paste into the add box, as the phone's clipboard sends it. */
+/** A paste into the add box, as the phone's clipboard sends it, then Add on the lines it shows. */
 async function paste(page: Page, text: string) {
+  await pasteOnly(page, text);
+  await page.getByRole("button", { name: /^Add \d+ lines$/ }).click();
+}
+
+async function pasteOnly(page: Page, text: string) {
   await page.getByLabel("Add a line").evaluate((box, pasted) => {
     // Run in the browser, whose types this Node-side file doesn't load.
     const browser = globalThis as unknown as {
@@ -52,7 +57,7 @@ async function serverHas(page: Page, text: string) {
   await expect.poll(() => page.evaluate((wanted) => localStorage.getItem("drawer-fake")?.includes(wanted), text)).toBe(true);
 }
 
-const lines = (page: Page) => page.getByRole("list", { name: "Lines" }).locator(":scope > li:not(.add-inline)");
+const lines = (page: Page) => page.getByRole("list", { name: "Lines", exact: true }).locator(":scope > li:not(.add-inline)");
 const storedLines = (page: Page) => page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.stored().lines.filter((line) => !line.removedAt));
 
 async function tapTargetsAndWidth(page: Page) {
@@ -116,13 +121,48 @@ test("a page of 30 lines, then a paste of 10 under it: every line in order, and 
   await expect(lines(page)).toHaveCount(30);
   const ten = Array.from({ length: 10 }, (_, n) => `Room ${n + 1}`);
 
-  await paste(page, ten.join("\r\n"));
+  await pasteOnly(page, ten.join("\r\n"));
+  // Shown with their labels before anything is added (ui check, 16 Dec).
+  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveCount(10);
+  await expect(lines(page)).toHaveCount(30);
+  await page.getByRole("button", { name: "Add 10 lines" }).click();
 
   await expect(lines(page)).toHaveText([...thirty, ...ten]);
-  await expect(page.getByRole("status")).toContainText("Added 10 lines as plain text");
+  await expect(page.getByRole("status")).toHaveText("Added 10 lines at the end.Undo");
   await expect(page.getByLabel("Add a line")).toBeInViewport();
   await expect(page.getByLabel("Add a line")).toBeFocused();
   await expect.poll(async () => (await storedLines(page)).length).toBe(40);
+  expect(errors).toEqual([]);
+});
+
+test("fast taps on Add: the box and its Add button stay under the finger, inside their card, clear of the toast", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Moving house");
+  await paste(page, Array.from({ length: 12 }, (_, n) => `Box ${n + 1}`).join("\n"));
+  const box = page.getByLabel("Add a line");
+  const addButton = page.getByRole("button", { name: "Add", exact: true });
+  await box.fill("Room 1");
+  await box.press("Enter");
+  const at = await addButton.boundingBox();
+
+  for (let n = 2; n <= 6; n++) {
+    await box.fill(`Room ${n}`);
+    // A tap where the Add button was, as a quick finger does, without looking again.
+    await page.mouse.click((at?.x ?? 0) + 10, (at?.y ?? 0) + 10);
+    await expect(lines(page).last()).toContainText(`Room ${n}`);
+    const now = await addButton.boundingBox();
+    expect(Math.abs((now?.y ?? 0) - (at?.y ?? 0))).toBeLessThanOrEqual(2);
+  }
+
+  const card = await page.getByRole("list", { name: "Lines", exact: true }).boundingBox();
+  const button = await addButton.boundingBox();
+  expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0));
+  // The box is low on the screen, so the toast is at the top, clear of it.
+  const toast = await page.getByRole("status").boundingBox();
+  expect((toast?.y ?? 0) + (toast?.height ?? 0)).toBeLessThanOrEqual(button?.y ?? 0);
+  await expect.poll(async () => (await storedLines(page)).map((line) => line.words).slice(-6)).toEqual(["Room 1", "Room 2", "Room 3", "Room 4", "Room 5", "Room 6"]);
   expect(errors).toEqual([]);
 });
 

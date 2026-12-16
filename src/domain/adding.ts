@@ -36,11 +36,23 @@ function startsSection(line: Line): boolean {
 
 /**
  * Where the add box opens: the section of the line last added or changed on this page in this visit, right after
- * it; otherwise the first section, or the top of a page with no headings. Never the end by default (round 10).
+ * it; otherwise the end of the page (household check, 16 Dec, in place of round 10's first section).
  */
 export function whereAfter(page: readonly Line[], touched: LineId | undefined): { where: Where; after?: LineId } {
   const at = page.findIndex((line) => line.id === touched);
-  if (touched === undefined || at === -1) return { where: page.find(startsSection)?.id ?? "top" };
+  if (touched === undefined || at === -1) return { where: "end" };
   const heading = page.slice(0, at + 1).findLast(startsSection);
   return { where: heading?.id ?? "top", after: touched };
+}
+
+/**
+ * Where a line with this key sits, for the toast to say truly: under the heading whose section it's in, at the top
+ * (nothing above it) or the end (nothing below it); otherwise nothing, as between lines above every heading.
+ */
+export function placedAt(page: readonly Line[], position: Line["position"]): { under: Line } | { at: "top" | "end" } | undefined {
+  const above = page.filter((line) => line.position < position);
+  const heading = above.findLast(startsSection);
+  if (heading) return { under: heading };
+  if (above.length === 0) return { at: "top" };
+  return above.length === page.length ? { at: "end" } : undefined;
 }

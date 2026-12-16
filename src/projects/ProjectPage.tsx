@@ -71,7 +71,8 @@ export function ProjectPage({
     />
   );
   return (
-    <section aria-labelledby="project-title-shown">
+    // Room below while adding, so the page can scroll to keep the box under the finger (ui check, 16 Dec).
+    <section aria-labelledby="project-title-shown" className={adding ? "adding" : undefined}>
       <button type="button" className="link back" onClick={onBack}>
         ‹ Projects
       </button>

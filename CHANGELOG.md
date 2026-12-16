@@ -11,6 +11,12 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
 - **Archive** on a Project's page, with Undo: it leaves the list for a quiet **Archived (n)** row at the bottom, which says who archived it. An archived page keeps every line and who did what, read-only, with one button, **Bring back**. If Jo archives a page Sam has open, Sam's next change says "Jo archived this project, so nothing was changed." and the page turns read-only.
 - **Add to a Project** is gone, until it comes back with AI ([`docs/LATER.md`](docs/LATER.md)).
 - **Switching tabs reads the tab again,** as coming back to the app does.
+- **Adding lines** (fixes from the ui check and the household check on the test site):
+  - "+ Add a line" opens at the end of the page, not in the first section.
+  - The box stays where your finger is as lines are added above it, so quick taps on Add keep landing on Add, and its Add button fits its card.
+  - A paste of several lines shows them with their labels first; **Add N lines** or **Cancel**.
+  - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading at the end: Sam.").
+  - The toast moves to the top when the add box, an editor or the line you just tapped is in the lower half of the screen, so it never covers them (as in the round-10 prototype).
 - Decisions 34 (revised) and 55 in [`src/domain/README.md`](src/domain/README.md).
 
 ## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)
