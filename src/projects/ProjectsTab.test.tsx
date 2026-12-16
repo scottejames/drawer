@@ -82,7 +82,7 @@ test("a list that can't be read says so, and Try again reads it", async () => {
   expect(await screen.findByText(empty)).toBeDefined();
 });
 
-test("a Project made with no signal opens at once, empty and not loading, and saves on Try again", async () => {
+test("a Project made with no signal says so on Ideas, and opens, empty and not loading, once Try again saves it (review A3)", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   showTab(backend);
   await screen.findByText(empty);
@@ -90,10 +90,12 @@ test("a Project made with no signal opens at once, empty and not loading, and sa
   await makeHere(backend, "Winter tyres", { offline: true });
 
   expect(await screen.findByText(/Not saved yet/)).toBeDefined();
-  expect(screen.getByRole("heading", { name: "Winter tyres" })).toBeDefined();
-  expect(screen.queryByText("Loading…")).toBeNull();
+  expect(screen.getByText("Making Winter tyres a project…")).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "Winter tyres" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await vi.waitFor(() => expect(backend.stored().projects).toHaveLength(1));
+  expect(await screen.findByRole("heading", { name: "Winter tyres" })).toBeDefined();
+  expect(screen.queryByText("Loading…")).toBeNull();
+  expect(backend.stored().projects).toHaveLength(1);
 });
 
 test("Undo of Make after Jo has added a line: Jo has changed this since, on whichever tab Sam is, and her line stays", async () => {
@@ -107,12 +109,11 @@ test("Undo of Make after Jo has added a line: Jo has changed this since, on whic
 
   fireEvent.click(toastUndo());
 
+  // Sam stays on the page, which the server still has, with Jo's line (review A3: he was taken to Ideas on a guess).
   expect((await screen.findByRole("alert")).textContent).toBe("Jo has changed this since, so nothing was changed.");
-  // Sam's phone didn't know of Jo's line, so it took him back to Ideas: the Idea isn't there, as it's still a project.
-  await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Winter tyres" })).toBeNull());
-  fireEvent.click(screen.getByRole("tab", { name: "Projects" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+  expect(screen.getByRole("heading", { name: "Winter tyres" })).toBeDefined();
   expect(await screen.findByText("Ring Smiths Garage")).toBeDefined();
+  expect(screen.getByRole("tab", { name: "Projects" }).getAttribute("aria-selected")).toBe("true");
 });
 
 test("a refusal whose re-read fails: the screen goes back to how it was, and names no one", async () => {
@@ -132,8 +133,8 @@ test("a refusal whose re-read fails: the screen goes back to how it was, and nam
 
   fireEvent.click(toastUndo());
 
-  expect((await screen.findByRole("alert")).textContent).toBe("This has changed since, so nothing was changed.");
-  fireEvent.click(screen.getByRole("tab", { name: "Projects" }));
+  expect(await screen.findByText("This has changed since, so nothing was changed.")).toBeDefined();
+  back();
   await vi.waitFor(() => expect(rows()).toEqual(["Winter tyres"]));
 });
 
@@ -144,7 +145,7 @@ test("a page opened while a change waits for Try again says why it isn't loading
   await screen.findByText("Gate");
   await makeHere(backend, "Winter tyres", { offline: true });
   await screen.findByText(/Not saved yet/);
-  back();
+  fireEvent.click(screen.getByRole("tab", { name: "Projects" }));
 
   fireEvent.click(await screen.findByRole("button", { name: "Gate" }));
 

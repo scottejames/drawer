@@ -45,7 +45,7 @@ test("Make it a project: the Idea's words become the title, it leaves Ideas, and
   fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
   fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
 
-  expect(selected()).toBe("Projects");
+  await vi.waitFor(() => expect(selected()).toBe("Projects"));
   expect(screen.getByRole("heading", { name: "Fix the gate" })).toBeDefined();
   expect(document.activeElement).toBe(screen.getByLabelText("Add a line"));
   expect(screen.getByRole("status").textContent).toBe("Made Fix the gate a project.Undo");
@@ -65,7 +65,7 @@ test("Undo on the toast puts the Idea back in Ideas, and the Project is gone", a
 
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
 
-  expect(selected()).toBe("Ideas");
+  await vi.waitFor(() => expect(selected()).toBe("Ideas"));
   expect(ideaRows()).toEqual(["Book the van", "Fix the gate", "Winter tyres"]);
   await vi.waitFor(() => expect(sam.stored().projects[0]?.removedAt).toBeDefined());
   expect(sam.stored().ideas.find((idea) => idea.text === "Fix the gate")?.state).toBe("unsorted");
@@ -105,15 +105,81 @@ test("an Idea deleted on Sam's other phone can't be made a project: it says so, 
   fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
   fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
 
+  // Sam stays on Ideas, told once (review A3: he was taken to a dead page, told twice), and Ideas is read again:
+  // the Idea is in the Deleted row, as the other phone left it.
   expect(await screen.findByText("You've changed this since, on another device, so nothing was changed.")).toBeDefined();
+  expect(screen.getAllByText(/changed this since|isn't in the Drawer/)).toHaveLength(1);
+  expect(selected()).toBe("Ideas");
   expect(sam.stored().projects).toEqual([]);
-  // Back on the list, which has nothing in it.
-  fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
-  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
-  // Ideas, shown again, is read again: the Idea is in the Deleted row, as the other phone left it.
-  tab("Ideas");
   await vi.waitFor(() => expect(ideaRows()).toEqual(["Book the van", "Winter tyres"]));
   expect(screen.getByRole("button", { name: "Deleted" })).toBeDefined();
+});
+
+test("Make waits for its Idea's own save: in a tunnel, it's made once the Idea is saved, and only then opens (review A1)", async () => {
+  const { sam } = samAndJo();
+  show(sam);
+  await screen.findByText(/Projects start as Ideas/);
+  tab("Ideas");
+  sam.failNext(1);
+  await capture("Fix the gate");
+  expect(await screen.findByText(/Not saved yet/)).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
+
+  expect(await screen.findByText("Making Fix the gate a project…")).toBeDefined();
+  expect(selected()).toBe("Ideas");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await vi.waitFor(() => expect(selected()).toBe("Projects"));
+  expect(screen.getByRole("heading", { name: "Fix the gate" })).toBeDefined();
+  expect(screen.queryByText(/isn't in the Drawer|changed this since/)).toBeNull();
+  await vi.waitFor(() => expect(sam.stored().projects.map((project) => project.title)).toEqual(["Fix the gate"]));
+  expect(sam.stored().ideas.map((idea) => idea.state)).toEqual(["promoted"]);
+});
+
+test("Make it a project twice on an Idea still saving makes one Project", async () => {
+  const { sam } = samAndJo();
+  show(sam);
+  await screen.findByText(/Projects start as Ideas/);
+  tab("Ideas");
+  sam.failNext(1);
+  await capture("Fix the gate");
+  fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  await vi.waitFor(() => expect(selected()).toBe("Projects"));
+  await vi.waitFor(() => expect(sam.stored().projects).toHaveLength(1));
+});
+
+test("Delete straight after Undo of a Make waits for the Undo to save: the Project goes and the Idea is deleted (review A1)", async () => {
+  const { sam } = samAndJo();
+  await threeIdeas(sam);
+  fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
+  await screen.findByRole("heading", { name: "Fix the gate" });
+  // The Undo is slow to reach the server.
+  const { act: send } = sam.api;
+  let arrive = () => {};
+  const slow = new Promise<void>((settle) => (arrive = settle));
+  vi.spyOn(sam.api, "act").mockImplementation(async (command) => {
+    if (command.type === "takeBack") await slow;
+    return send(command);
+  });
+
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  tab("Ideas");
+  fireEvent.click(await screen.findByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await new Promise((settle) => setTimeout(settle, 20));
+  arrive();
+
+  // Both happen, in the order tapped: the Project is gone and the Idea deleted (the Undo was refused, the Project kept).
+  await vi.waitFor(() => expect(sam.stored().ideas.find((idea) => idea.text === "Fix the gate")?.state).toBe("deleted"));
+  expect(sam.stored().projects[0]?.removedAt).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("switching to the Projects tab reads the list again, as coming back to the app does", async () => {
@@ -126,4 +192,14 @@ test("switching to the Projects tab reads the list again, as coming back to the 
   act(() => tab("Projects"));
 
   expect(await screen.findByRole("button", { name: "Christmas" })).toBeDefined();
+});
+
+test("coming back to the app on the Ideas tab reads Ideas: one captured on Sam's other phone appears (review A5)", async () => {
+  const { sam } = samAndJo();
+  await threeIdeas(sam);
+  await sam.api.act({ type: "captureIdea", id: freshId(), circleId: fakeHome.id, ideaId: freshId(), text: "Ring the vet" });
+
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+  await vi.waitFor(() => expect(ideaRows()).toContain("Ring the vet"));
 });

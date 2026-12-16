@@ -21,30 +21,33 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
   /**
    * Sends the commands in order, with a toast to take them back. A command that isn't `accepted` (refused, or
    * `unchanged` because someone got there first) has nothing to take back, so it leaves the toast's Undo.
+   * Settles with the server's answers, in order.
    */
-  function perform(text: string, commands: readonly Command[], undoing = false) {
+  function perform(text: string, commands: readonly Command[], undoing = false): Promise<Saved[]> {
     offer({ text, undo: commands.map((command) => command.id), ...(undoing && { undone: true as const }) });
-    for (const command of commands) {
-      void act(command).then((saved) => {
-        if (saved.outcome === "accepted") return;
-        offer((shown) => {
-          const left = shown?.undo.filter((id) => id !== command.id) ?? [];
-          return shown && left.length > 0 ? { ...shown, undo: left } : undefined;
-        });
-      });
-    }
+    return Promise.all(
+      commands.map(async (command) => {
+        const saved = await act(command);
+        if (saved.outcome !== "accepted")
+          offer((shown) => {
+            const left = shown?.undo.filter((id) => id !== command.id) ?? [];
+            return shown && left.length > 0 ? { ...shown, undo: left } : undefined;
+          });
+        return saved;
+      }),
+    );
   }
 
   /**
    * Taking back is itself an action, so "Undone." offers Redo, which takes the Undo back, and "Redone." offers Undo
    * again (decisions 29 and 31; ui check, 16 Dec: "Undone. Undo" read as nonsense).
    */
-  function undo(ids: readonly ActivityId[]) {
+  function undo(ids: readonly ActivityId[]): Promise<Saved[]> | undefined {
     if (ids.some((id) => undone.current.has(id))) return;
     ids.forEach((id) => undone.current.add(id));
     const redoing = toast?.undone === true;
     // Newest first, so a paste is taken back from its last line up.
-    perform(redoing ? "Redone." : "Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })), !redoing);
+    return perform(redoing ? "Redone." : "Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })), !redoing);
   }
 
   return { toast, offer, perform, undo };

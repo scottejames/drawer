@@ -20,6 +20,8 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
   - A paste of several lines shows them with their labels first; **Add N lines** or **Cancel**.
   - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading at the end: Sam.").
   - The toast moves to the top when the add box, an editor or the line you just tapped is in the lower half of the screen, so it never covers them (as in the round-10 prototype).
+- **Make it a project waits for the server** (review, 16 Dec): it's sent once the Idea itself is saved, and the page opens once the Project is made; until then Ideas says "Making … a project…". A refused Make leaves you on Ideas, told why once. Undo of a Make goes back to Ideas once the server has taken it back; refused, you stay on the page. A Delete straight after an Undo waits for the Undo. **Not saved yet** shows on either tab.
+- **Coming back to the app, or a pull down, on Ideas reads Ideas** (it read the Projects list).
 - **Saying what happened:**
   - After an Undo the toast says "Undone." with **Redo**; after a Redo, "Redone." with Undo.
   - A refusal ("Jo has changed this since…") is said by the line it's about, or under the title, not at the foot of a long page.

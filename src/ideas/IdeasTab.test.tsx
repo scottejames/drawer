@@ -11,6 +11,8 @@ afterEach(() => {
 });
 
 const sam = "01900000-0000-7000-8000-000000000002" as PersonId;
+/** The tab on its own, with no Projects tab beside it. */
+const alone = { onUnsaved: () => {}, making: new Set<IdeaId>(), onMake: () => {}, readAgain: 0, settled: () => Promise.resolve() };
 
 function idea(n: number, text: string, state: IdeaState = "unsorted"): Idea {
   const createdAt = Date.UTC(2026, 11, 14, 9, n);
@@ -36,7 +38,7 @@ function openIdeas(ideas: Idea[] = [], changes: Partial<DrawerApi> = {}) {
     },
     ...changes,
   };
-  render(<IdeasTab api={api} circleId={fakeHome.id} />);
+  render(<IdeasTab api={api} circleId={fakeHome.id} {...alone} />);
   return { backend, sent };
 }
 
@@ -71,7 +73,7 @@ test("with no Ideas, says so once loaded", async () => {
 test("if the list can't load, says so plainly and Try again loads it", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com", ideas: [idea(1, "repeat prescription")] });
   backend.failNext(1);
-  render(<IdeasTab api={backend.api} circleId={fakeHome.id} />);
+  render(<IdeasTab api={backend.api} circleId={fakeHome.id} {...alone} />);
 
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Couldn't load your ideas. Check your connection.Try again");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -267,7 +269,7 @@ test("a refused change reloads only once the changes queued behind it are saved,
       return command.type === "deleteIdea" ? { outcome: "refused", reason: "changedSince" } : backend.api.act(command);
     },
   };
-  render(<IdeasTab api={api} circleId={fakeHome.id} />);
+  render(<IdeasTab api={api} circleId={fakeHome.id} {...alone} />);
   await screen.findByRole("list", { name: "Your ideas" });
   fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -295,7 +297,7 @@ test("a change made while the list reloads isn't undone by that reload", async (
     },
     act: async (command) => (command.type === "deleteIdea" ? { outcome: "refused", reason: "changedSince" } : backend.api.act(command)),
   };
-  render(<IdeasTab api={api} circleId={fakeHome.id} />);
+  render(<IdeasTab api={api} circleId={fakeHome.id} {...alone} />);
   await screen.findByRole("list", { name: "Your ideas" });
   fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -322,7 +324,7 @@ test("a refused Delete takes its toast away, and the Idea can be deleted again",
   await vi.waitFor(() => expect(shownIdeas()).toEqual(["fence blew down"]));
   fireEvent.click(screen.getByRole("button", { name: "fence blew down" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  expect(refuse).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(refuse).toHaveBeenCalledTimes(2));
 });
 
 test("two taps on Delete, or on Undo, before React re-renders send one command each", async () => {

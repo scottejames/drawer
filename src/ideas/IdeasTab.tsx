@@ -11,28 +11,29 @@ import { useIdeas } from "./use-ideas";
 export function IdeasTab({
   api,
   circleId,
-  onUnsaved = () => {},
-  making = new Set(),
-  onMake = () => {},
-  readAgain = 0,
+  onUnsaved,
+  making,
+  onMake,
+  readAgain,
   settled,
 }: {
   api: DrawerApi;
   circleId: CircleId;
   /** Told whenever there start or stop being changes the server hasn't answered, so Sign out can warn. */
-  onUnsaved?: (unsaved: boolean) => void;
+  onUnsaved: (unsaved: boolean) => void;
   /** Ideas being made into a Project: off the list unless that's undone. */
-  making?: ReadonlySet<IdeaId>;
-  onMake?: (idea: IdeaShown) => void;
+  making: ReadonlySet<IdeaId>;
+  /** Make it a project, once this tab's changes, the Idea's capture among them, are saved (`saved`). */
+  onMake: (idea: IdeaShown, saved: Promise<void>) => void;
   /** Counts the times the tab was shown again, each of which reads the list again. */
-  readAgain?: number;
+  readAgain: number;
   /** Settles once the Projects tab's changes are saved: a Make or its Undo changes an Idea too. */
-  settled?: () => Promise<void>;
+  settled: () => Promise<void>;
 }) {
   const ideas = useIdeas(api, circleId, onUnsaved);
   const { reload } = ideas;
   useEffect(() => {
-    if (readAgain > 0) void (settled ? settled() : Promise.resolve()).then(reload);
+    if (readAgain > 0) void settled().then(reload);
   }, [readAgain, reload, settled]);
   // Double-tap guards (ENGINEERING §4): the Ideas deleted on screen, and the Deletes already undone.
   const deleting = useRef(new Set<IdeaId>());
@@ -80,7 +81,7 @@ export function IdeasTab({
     if (deleting.current.has(idea.id)) return;
     deleting.current.add(idea.id);
     setOpen(undefined);
-    const { deleteId, saved } = ideas.deleteIdea(idea.id);
+    const { deleteId, saved } = ideas.deleteIdea(idea.id, settled());
     setDeleted({ ideaId: idea.id, deleteId });
     void saved.then((done) => {
       if (done) return;
@@ -153,7 +154,7 @@ export function IdeasTab({
                   </button>
                   {open === idea.id && (
                     <div className="choices">
-                      <button type="button" className="btn btn-primary" onClick={() => (setOpen(undefined), onMake(idea))}>
+                      <button type="button" className="btn btn-primary" onClick={() => (setOpen(undefined), onMake(idea, ideas.idle()))}>
                         Make it a project
                       </button>
                       <button type="button" className="btn btn-secondary" onClick={() => deleteIdea(idea)}>

@@ -36,6 +36,8 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   );
   /** Counts changes made on screen, so a reload that crossed one can tell. */
   const edits = useRef(0);
+  /** What every send waits for first: a Delete waits for the Projects tab, whose Undo of a Make changes its Idea. */
+  const first = useRef<Promise<unknown>>(undefined);
 
   useEffect(() => {
     void api.ideas(circleId).then((answer) => setList(listFrom(answer)));
@@ -65,8 +67,11 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   };
 
   /** False as soon as the server refuses the command; the list then reloads as the server has it. */
-  async function save(command: Command): Promise<boolean> {
+  async function save(command: Command, after?: Promise<unknown>): Promise<boolean> {
     setProblem(undefined);
+    // Each waits for the same or a later promise than the send before it, so they stay in order.
+    const wait = after ? (first.current = Promise.all([first.current, after])) : first.current;
+    if (wait) await wait;
     const saved = await watcher.save(command);
     // `unchanged` comes only from a tick or untick on a page, never from an Idea command.
     if (saved.outcome !== "refused") return true;
@@ -84,6 +89,11 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
     failing,
     problem,
     tryAgain: watcher.tryAgain,
+    /** Settles once every change made here has its answer: a Make waits for its Idea's capture (review A1). */
+    async idle() {
+      await first.current;
+      await watcher.idle();
+    },
     retryLoad: () => {
       setList("loading");
       void api.ideas(circleId).then((answer) => setList(listFrom(answer)));
@@ -95,10 +105,10 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
       return save({ type: "captureIdea", id: freshId(), circleId, ideaId, text });
     },
     /** Moves the Idea to the Deleted row. Returns the Delete's id, which Undo names, and whether the server took it. */
-    deleteIdea(ideaId: IdeaId): { deleteId: ActivityId; saved: Promise<boolean> } {
+    deleteIdea(ideaId: IdeaId, after: Promise<unknown>): { deleteId: ActivityId; saved: Promise<boolean> } {
       const deleteId = freshId<ActivityId>();
       change((ideas) => ideas.map((idea) => (idea.id === ideaId ? { ...idea, state: "deleted", deletedIn: deleteId } : idea)));
-      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId }) };
+      return { deleteId, saved: save({ type: "deleteIdea", id: deleteId, circleId, ideaId }, after) };
     },
     /** Takes back the Delete `deleteId`, under a new command id; slice 1 only deletes unsorted Ideas. */
     undo(ideaId: IdeaId, deleteId: ActivityId) {

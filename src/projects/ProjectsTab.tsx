@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { visibleProjects, type ActivityId, type PersonId, type ProjectId } from "../domain";
 import { RetryAlert, Toast } from "../notices";
 import { ProjectPage } from "./ProjectPage";
-import { useRefresh } from "./refresh";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
 import { dayWord } from "./who-when";
@@ -27,12 +26,11 @@ export function ProjectsTab({
   onUndo: (ids: readonly ActivityId[]) => void;
   onToIdeas: () => void;
 }) {
-  const { readList, readPage } = projects;
+  const { readList } = projects;
   const [showArchived, setShowArchived] = useState(false);
 
   // The list is read once here, then only when asked: opening it again, coming back, or a pull down.
   useEffect(() => void readList(), [readList]);
-  useRefresh(() => void (open ? readPage(open.projectId) : readList()));
 
   const who = (person: PersonId) => (person === projects.reader ? "you" : projects.nameOf(person));
 
@@ -89,7 +87,6 @@ export function ProjectsTab({
           )}
         </>
       )}
-      {projects.failing && <RetryAlert onRetry={projects.tryAgain}>Not saved yet. Check your connection.</RetryAlert>}
       {undoable.toast && <Toast text={undoable.toast.text} undoLabel={undoable.toast.undone ? "Redo" : "Undo"} onUndo={() => onUndo(undoable.toast?.undo ?? [])} />}
     </>
   );

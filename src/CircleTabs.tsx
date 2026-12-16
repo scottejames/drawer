@@ -3,6 +3,8 @@ import type { DrawerApi, IdeaShown } from "./backend";
 import type { ActivityId, CircleId, IdeaId, ProjectId } from "./domain";
 import { freshId } from "./fresh-id";
 import { IdeasTab } from "./ideas/IdeasTab";
+import { RetryAlert } from "./notices";
+import { useRefresh } from "./projects/refresh";
 import { ProjectsTab } from "./projects/ProjectsTab";
 import { useUndoable } from "./projects/undoable";
 import { useProjects } from "./projects/use-projects";
@@ -34,6 +36,8 @@ export function CircleTabs({
   /** Each time Ideas is shown again, it's read again. */
   const [ideasShown, setIdeasShown] = useState(0);
   const [open, setOpen] = useState<{ projectId: ProjectId; adding?: true }>();
+  /** Ideas being made into a Project, by their words, until the server answers. */
+  const [waiting, setWaiting] = useState(new Map<IdeaId, string>());
   /** Each Make it a project made here, so Undo of one goes back to Ideas. */
   const makes = useRef(new Set<ActivityId>());
   /** How far down the list was when a page opened: coming back keeps it (ui check, 16 Dec). */
@@ -61,6 +65,8 @@ export function CircleTabs({
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, [closed]);
+  // Coming back to the app, or a pull down, reads what's shown (review A5: Ideas read the Projects list).
+  useRefresh(() => (tab === "ideas" ? setIdeasShown((count) => count + 1) : void (open ? projects.readPage(open.projectId) : readList())));
   // Braces: Chrome's scrollTo now returns a promise, which React would take for a cleanup.
   useLayoutEffect(() => {
     window.scrollTo(0, open ? 0 : listScroll.current);
@@ -91,23 +97,35 @@ export function CircleTabs({
     else if (open === undefined) void projects.readList();
   }
 
-  function make(idea: IdeaShown) {
+  /**
+   * Sent once the Idea's own capture is saved (`ideaSaved`), and the page opens once the server has made it
+   * (review A1, A3): a refused Make leaves Sam on Ideas, told why, and Ideas is read again.
+   */
+  async function make(idea: IdeaShown, ideaSaved: Promise<void>) {
+    if (waiting.has(idea.id)) return;
+    setWaiting((now) => new Map(now).set(idea.id, idea.text.trim()));
+    // The list's reader too, so the Make is decided on this phone and the Idea held.
+    await Promise.all([ideaSaved, projects.held().reader ?? projects.readList()]);
     const projectId = freshId<ProjectId>();
     const id = freshId<ActivityId>();
     makes.current.add(id);
     projects.made(projectId, idea);
-    undoable.perform(`Made ${idea.text.trim()} a project.`, [{ type: "makeProject", id, circleId, ideaId: idea.id, projectId }]);
+    const [saved] = await undoable.perform(`Made ${idea.text.trim()} a project.`, [{ type: "makeProject", id, circleId, ideaId: idea.id, projectId }]);
+    setWaiting((now) => (now.delete(idea.id), new Map(now)));
+    if (saved?.outcome !== "accepted") return setIdeasShown((count) => count + 1);
     openPage({ projectId, adding: true });
     onTab("projects");
   }
 
-  /** Undo of a Make it a project, if this phone saw it taken back, goes back to Ideas, where the Idea is again. */
+  /** Undo of a Make it a project goes back to Ideas, where the Idea is again, once the server has taken it back. */
   function undo(ids: readonly ActivityId[]) {
-    undoable.undo(ids);
-    const unmade = open && projects.held().snapshot.projects.find((project) => project.id === open.projectId)?.removedAt !== undefined;
-    if (!unmade || !ids.some((id) => makes.current.has(id))) return;
-    closePage(true);
-    show("ideas");
+    const answered = undoable.undo(ids);
+    if (!ids.some((id) => makes.current.has(id))) return;
+    void answered?.then((saves) => {
+      if (saves.some((saved) => saved.outcome !== "accepted")) return;
+      closePage(true);
+      show("ideas");
+    });
   }
 
   const { notice } = projects;
@@ -125,6 +143,13 @@ export function CircleTabs({
       {/* On either tab, unless the page it's on is open, which says it by the line (an Undo of making a Project is
           refused once Sam is back on Ideas). */}
       {notice && notice.projectId !== open?.projectId && <p role={notice.quiet ? undefined : "alert"}>{notice.text}</p>}
+      {[...waiting.values()].map((words) => (
+        <p key={words} className="quiet">
+          Making {words} a project…
+        </p>
+      ))}
+      {/* On either tab: a Make waits here too. */}
+      {projects.failing && <RetryAlert onRetry={projects.tryAgain}>Not saved yet. Check your connection.</RetryAlert>}
       <div hidden={tab !== "projects"}>
         <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={openPage} onClose={() => closePage()} onUndo={undo} onToIdeas={() => show("ideas")} />
       </div>
