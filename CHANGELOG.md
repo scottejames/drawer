@@ -17,6 +17,11 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
   - A paste of several lines shows them with their labels first; **Add N lines** or **Cancel**.
   - The toast says where a line went only when that's true ("Added under Jo: Plain."), and a heading by its words ("Added a heading at the end: Sam.").
   - The toast moves to the top when the add box, an editor or the line you just tapped is in the lower half of the screen, so it never covers them (as in the round-10 prototype).
+- **Saying what happened:**
+  - After an Undo the toast says "Undone." with **Redo**; after a Redo, "Redone." with Undo.
+  - A refusal ("Jo has changed this since…") is said by the line it's about, or under the title, not at the foot of a long page.
+  - Ticking a line Jo had already ticked says quietly "Already done by Jo." by the line.
+  - A line's editor opens ready to type.
 - Decisions 34 (revised) and 55 in [`src/domain/README.md`](src/domain/README.md).
 
 ## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)

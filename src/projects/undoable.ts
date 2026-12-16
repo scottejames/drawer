@@ -8,6 +8,8 @@ import { useToast } from "../notices";
 export interface Undoable {
   text: string;
   undo: readonly ActivityId[];
+  /** Set on a toast for an Undo, whose button is Redo; a Redo's toast offers Undo again. */
+  undone?: true;
 }
 
 /** The Projects tab's one toast: each action says what it did, with an Undo of all of it for 6 seconds. */
@@ -20,8 +22,8 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
    * Sends the commands in order, with a toast to take them back. A command that isn't `accepted` (refused, or
    * `unchanged` because someone got there first) has nothing to take back, so it leaves the toast's Undo.
    */
-  function perform(text: string, commands: readonly Command[]) {
-    offer({ text, undo: commands.map((command) => command.id) });
+  function perform(text: string, commands: readonly Command[], undoing = false) {
+    offer({ text, undo: commands.map((command) => command.id), ...(undoing && { undone: true as const }) });
     for (const command of commands) {
       void act(command).then((saved) => {
         if (saved.outcome === "accepted") return;
@@ -33,12 +35,16 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
     }
   }
 
-  /** Taking back is itself an action, so the "Undone." toast's Undo puts it all back (decisions 29 and 31). */
+  /**
+   * Taking back is itself an action, so "Undone." offers Redo, which takes the Undo back, and "Redone." offers Undo
+   * again (decisions 29 and 31; ui check, 16 Dec: "Undone. Undo" read as nonsense).
+   */
   function undo(ids: readonly ActivityId[]) {
     if (ids.some((id) => undone.current.has(id))) return;
     ids.forEach((id) => undone.current.add(id));
+    const redoing = toast?.undone === true;
     // Newest first, so a paste is taken back from its last line up.
-    perform("Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })));
+    perform(redoing ? "Redone." : "Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })), !redoing);
   }
 
   return { toast, offer, perform, undo };

@@ -26,7 +26,8 @@ export function LineEditor({
   who: (person: Line["createdBy"]) => string;
   when: (at: Line["createdAt"]) => string;
   send: (command: Command) => Promise<Saved>;
-  perform: (text: string, commands: Command[]) => void;
+  /** Sends them with a toast; an Undo's toast (`undoing`) offers Redo. */
+  perform: (text: string, commands: Command[], undoing?: boolean) => void;
   /** A toast whose Undo takes back these actions, already sent. */
   toast: (text: string, undo: ActivityId[]) => void;
   /** Tells the page there are words here a reload would lose. */
@@ -49,6 +50,9 @@ export function LineEditor({
     now.current = line;
   });
   const busy = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Ready to type (ui check, 16 Dec).
+  useEffect(() => input.current?.focus(), []);
 
   const shown = inferChange(line, text, escape);
   const unticks = line.done !== undefined && shown.kind !== "tick";
@@ -87,7 +91,7 @@ export function LineEditor({
       <label className="visually-hidden" htmlFor="line-words">
         Words
       </label>
-      <input id="line-words" autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
+      <input id="line-words" ref={input} autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
       <button type="button" className="kind-label" onClick={() => setEscape(shown.kind === "tick" ? "plain" : "tick")}>
         {label} <span className="quiet">· make it {shown.kind === "tick" ? "Plain" : "a Tick"}</span>
       </button>
@@ -95,7 +99,7 @@ export function LineEditor({
       {changed && (
         <p className="meta">
           Changed by {who(changed.by)}, {when(changed.at)}
-          <button type="button" className="link" onClick={() => (perform("Undone.", [{ type: "takeBack", id: freshId(), ...ids, activityId: changed.id }]), onClose())}>
+          <button type="button" className="link" onClick={() => (perform("Undone.", [{ type: "takeBack", id: freshId(), ...ids, activityId: changed.id }], true), onClose())}>
             Undo that change
           </button>
         </p>

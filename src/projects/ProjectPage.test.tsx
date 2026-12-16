@@ -43,8 +43,9 @@ test("a tick is one tap, says who and when, and the toast's Undo takes it back",
   expect(page.getByRole("button", { name: "Tick Ring Smiths Garage" })).toBeDefined();
   await vi.waitFor(() => expect(sam.stored().lines[0]?.done).toBeUndefined());
 
-  // Taking back is itself an action: Undone's Undo ticks it again (decisions 29 and 31).
-  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  // Taking back is itself an action: Redo ticks it again (decisions 29 and 31).
+  expect(screen.getByRole("status").textContent).toBe("Undone.Redo");
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
   expect(page.getByRole("button", { name: "Untick Ring Smiths Garage" })).toBeDefined();
   await vi.waitFor(() => expect(sam.stored().lines[0]?.done).toBeDefined());
 });
@@ -90,7 +91,7 @@ test("five quick ticks go to the server one at a time, in order, and all save", 
   expect(sent).toEqual(sam.stored().lines.map((line) => line.id));
 });
 
-test("a tick Jo got to first: no toast, nothing to Undo, and the page says it was Jo", async () => {
+test("a tick Jo got to first: no toast, nothing to Undo, and a quiet note by the line says it was Jo", async () => {
   const { sam, jo } = samAndJo();
   const { projectId, added } = await pageBy(sam, "Winter tyres", [["Ring Smiths Garage", "tick"]]);
   const page = await open(sam, "Winter tyres");
@@ -99,7 +100,7 @@ test("a tick Jo got to first: no toast, nothing to Undo, and the page says it wa
 
   fireEvent.click(page.getByRole("button", { name: "Tick Ring Smiths Garage" }));
 
-  await vi.waitFor(() => expect(shown()[0]).toBe("✓Ring Smiths Garagedone by Jo, today"));
+  await vi.waitFor(() => expect(shown()[0]).toBe("✓Ring Smiths Garagedone by Jo, todayAlready done by Jo."));
   expect(screen.queryByRole("status")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -115,7 +116,9 @@ test("Undo after Jo changed the line since: 'Jo has changed this since', and not
 
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
 
-  expect((await screen.findByRole("alert")).textContent).toBe("Jo has changed this since, so nothing was changed.");
+  const refused = await screen.findByRole("alert");
+  expect(refused.textContent).toBe("Jo has changed this since, so nothing was changed.");
+  expect(page.getByRole("button", { name: "Tick Ring the garage" }).closest("li")?.contains(refused)).toBe(true);
   expect(jo.stored().activity.at(-1)?.verb).toBe("line.unticked");
   expect(page.getByRole("button", { name: "Tick Ring the garage" })).toBeDefined();
 });

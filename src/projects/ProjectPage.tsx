@@ -55,6 +55,10 @@ export function ProjectPage({
   const archived = page?.outcome === "found" ? page.project.archived : undefined;
   const editable = status === "ready" && page?.outcome === "found" && archived === undefined;
   const title = page?.outcome === "found" ? page.project.title.trim() : "";
+  // A refusal, or a note, is said where it happened: by its line, or under the title (ui and household checks, 16 Dec).
+  const notice = projects.notice?.projectId === projectId ? projects.notice : undefined;
+  const byLine = notice?.lineId !== undefined && lines.some((line) => line.id === notice.lineId);
+  const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
   const anchor = adding?.after !== undefined && lines.some((line) => line.id === adding.after && line.dropped === undefined) ? adding.after : undefined;
   const addBox = adding && (
     <AddBox
@@ -77,6 +81,7 @@ export function ProjectPage({
         ‹ Projects
       </button>
       {page?.outcome === "found" && <h2 id="project-title-shown">{page.project.title}</h2>}
+      {!byLine && said}
       {status === "loading" && <p className="quiet">{projects.failing ? "Waiting for your last change to save first." : "Loading…"}</p>}
       {(status === "notFound" || (status === "ready" && page?.outcome !== "found")) && <p>That isn't in the Drawer any more.</p>}
       {status === "failed" && <RetryAlert onRetry={() => openPage(projectId)}>Couldn't load this project. Check your connection.</RetryAlert>}
@@ -162,6 +167,7 @@ export function ProjectPage({
                     )}
                   </>
                 )}
+                {byLine && notice?.lineId === line.id && said}
               </li>,
               editable && line.id === anchor && (
                 <li key={`add-${line.id}`} className="add-inline">

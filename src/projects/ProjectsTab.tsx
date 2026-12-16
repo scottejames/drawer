@@ -93,7 +93,7 @@ export function ProjectsTab({
         </>
       )}
       {projects.failing && <RetryAlert onRetry={projects.tryAgain}>Not saved yet. Check your connection.</RetryAlert>}
-      {undoable.toast && <Toast text={undoable.toast.text} onUndo={() => onUndo(undoable.toast?.undo ?? [])} />}
+      {undoable.toast && <Toast text={undoable.toast.text} undoLabel={undoable.toast.undone ? "Redo" : "Undo"} onUndo={() => onUndo(undoable.toast?.undo ?? [])} />}
     </>
   );
 }

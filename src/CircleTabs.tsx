@@ -67,6 +67,7 @@ export function CircleTabs({
     show("ideas");
   }
 
+  const { notice } = projects;
   // Ideas being made into a Project here: they leave the Ideas list at once, and come back if it's undone.
   const making = new Set<IdeaId>(projects.snapshot.ideas.filter((idea) => idea.state === "promoted").map((idea) => idea.id));
   return (
@@ -78,8 +79,9 @@ export function CircleTabs({
           </button>
         ))}
       </div>
-      {/* On either tab: an Undo of making a Project is refused once Sam is back on Ideas. */}
-      {projects.problem && <p role="alert">{projects.problem}</p>}
+      {/* On either tab, unless the page it's on is open, which says it by the line (an Undo of making a Project is
+          refused once Sam is back on Ideas). */}
+      {notice && notice.projectId !== open?.projectId && <p role={notice.quiet ? undefined : "alert"}>{notice.text}</p>}
       <div hidden={tab !== "projects"}>
         <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={setOpen} onUndo={undo} onToIdeas={() => show("ideas")} />
       </div>

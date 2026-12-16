@@ -25,6 +25,8 @@ test("new words keep a Tick a Tick; Save shows them with a toast whose Undo puts
 
   fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
   expect(words().value).toBe("Ring the garage");
+  // Ready to type (ui check, 16 Dec: the focus was left on the page).
+  expect(document.activeElement).toBe(words());
   fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
   expect(label().textContent).toBe("Tick · make it Plain");
   save();
@@ -65,7 +67,10 @@ test("Jo changes the words while Sam has the line open: Sam's Save says so and k
   fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
   save();
 
-  expect((await screen.findByRole("alert")).textContent).toBe("Jo has changed this since, so nothing was changed.");
+  const refused = await screen.findByRole("alert");
+  expect(refused.textContent).toBe("Jo has changed this since, so nothing was changed.");
+  // Said by the editor, not at the foot of a long page (ui and household checks, 16 Dec).
+  expect(words().closest("li")?.contains(refused)).toBe(true);
   expect(words().value).toBe("Ring Smiths Garage");
   expect(stored(sam)?.words).toBe("Ring the garage before 5");
   save();
@@ -112,10 +117,14 @@ test("a lasting way back: the editor offers Undo of the line's last change, long
 
   expect(await page.findByRole("button", { name: "Ring the garage" })).toBeDefined();
   await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring the garage"));
-  // Taking back is itself an action: Undone's Undo puts Jo's words back.
-  expect(screen.getByRole("status").textContent).toBe("Undone.Undo");
-  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  // Taking back is itself an action: Redo puts Jo's words back, and that can be undone again.
+  expect(screen.getByRole("status").textContent).toBe("Undone.Redo");
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
   await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring the gargae"));
+  expect(screen.getByRole("status").textContent).toBe("Redone.Undo");
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring the garage"));
+  expect(screen.getByRole("status").textContent).toBe("Undone.Redo");
 });
 
 test("Jo ticks the line while Sam changes its words: Sam's words land and Jo's tick stays", async () => {

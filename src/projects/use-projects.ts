@@ -19,13 +19,21 @@ import { whyRefused } from "../refusals";
 
 export type Loading = "loading" | "failed" | "notFound";
 
+export interface Notice {
+  text: string;
+  /** Not a refusal: it ended up as asked ("Already done by Jo."). */
+  quiet?: true;
+  projectId?: ProjectId;
+  lineId?: LineId;
+}
+
 export interface Held {
   /** The Projects read so far, the lines and actions of the pages opened, and every change made here since. */
   snapshot: CircleSnapshot;
   /** A save failed and waits for Try again. */
   failing: boolean;
-  /** Why the last refused command didn't happen. */
-  problem?: string;
+  /** Why the last refused command didn't happen, or a quiet note on one that was already done, and where it was. */
+  notice?: Notice;
   reader?: PersonId;
   names: readonly MemberName[];
   list: Loading | "ready";
@@ -147,13 +155,20 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
   }
 
+  /** Someone else's tick got there first: the line is as Sam wanted, and he's told whose it is (household check, 16 Dec). */
+  function alreadyDone(command: Command, at: Omit<Notice, "text">): Notice | undefined {
+    const done = command.type === "tickLine" ? held.snapshot.lines.find((line) => line.id === command.lineId)?.done : undefined;
+    if (done === undefined) return undefined;
+    return { text: `Already done by ${done.by === held.reader ? "you, on another device" : nameOf(done.by)}.`, quiet: true, ...at };
+  }
+
   /**
    * Shows the command at once and saves it. Anything but `accepted` reads the page (or list) again, so the
    * screen ends up as the server has it; a refusal then says why. If that read fails, the screen goes back to
    * how it was before the command and says it couldn't load: a guess is never left showing, or named from.
    */
   async function act(command: Command): Promise<Saved> {
-    change((now) => ({ ...now, problem: undefined }));
+    change((now) => ({ ...now, notice: undefined }));
     const { reader, snapshot: before } = held;
     const shown = reader && decide(command, reader, before, serverTime(Date.now()));
     if (shown?.outcome === "accepted") {
@@ -173,10 +188,12 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // Only this store changes the Ideas it holds, so one the server didn't take is as it was. A Project that
     // wasn't made goes off the list.
     if (saved.outcome !== "accepted") change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, ideas: before.ideas, ...(command.type === "makeProject" && { projects: unmade(snapshot, command) }) } }));
+    const at = { ...(projectId && { projectId }), ...(lineId && { lineId }) };
+    if (saved.outcome === "unchanged" && reached) change((now) => ({ ...now, notice: alreadyDone(command, at) }));
     if (saved.outcome !== "refused") return saved;
     // Only a page read just now can say who changed it since.
-    const problem = reached ? why(command, saved.reason) : whyRefused(command.id, saved.reason);
-    change((now) => ({ ...now, problem }));
+    const text = reached ? why(command, saved.reason) : whyRefused(command.id, saved.reason);
+    change((now) => ({ ...now, notice: { text, ...at } }));
     return saved;
   }
 
@@ -220,7 +237,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       else typing.delete(box);
       report();
     },
-    clearProblem: () => change((now) => ({ ...now, problem: undefined })),
+    clearProblem: () => change((now) => ({ ...now, notice: undefined })),
   };
 }
 
