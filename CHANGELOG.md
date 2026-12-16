@@ -2,6 +2,11 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Docs: one current model, and an index (16 Dec 2026)
+- **`docs/MODEL.md`** is the current data model, privacy and history rules, merged from ADRs 0003, 0004 and 0006 without the superseded parts (about 4,900 words in place of about 14,000). Those three ADRs are now history.
+- **`docs/INDEX.md`** says which doc to read for which change. The builder and reviewer read its core (glossary, ENGINEERING, MODEL, the slice proposal), then only the rows their change touches, instead of every ADR.
+- ENGINEERING.md, SPEC.md and the ui-tester now point at MODEL.md for current rules, not the old ADRs.
+- No rule changed: the new files restate what was already decided.
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.

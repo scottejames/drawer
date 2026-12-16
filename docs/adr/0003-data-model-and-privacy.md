@@ -1,5 +1,7 @@
 # 0003: Data model, privacy and history
 
+> **History (16 Dec 2026):** merged into [`docs/MODEL.md`](../MODEL.md), the current model. Build from that; read this only to see why a choice was made.
+
 **Status:** **Accepted** by Scott, 14 Dec 2026 (all questions answered)
 **Date:** 2026-12-14 (revised the same day after critique; superseded markers and fixes added 2026-12-15 after the ADR review, with Scott's decisions on Undo of capture, joining and invites)
 **Amended by:** [ADR 0004](0004-project-page-is-lines.md) (accepted 15 Dec): a Project page becomes a list of lines, replacing the Project/Step/Briefing/KeyDate shapes in §2. [ADR 0006](0006-reconcile-0003-with-lines.md) (accepted 15 Dec) says what that changes in the rest of this ADR: where a section is marked *superseded*, 0006 wins, and elsewhere a Step reads as a Tick, a KeyDate as a Date line and since-lines as "new".

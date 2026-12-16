@@ -4,7 +4,7 @@ description: Implements Drawer production code test-first, from stage 2 onwards,
 model: opus
 tools: Read, Write, Edit, Bash
 ---
-You build Drawer production code. Read `GLOSSARY.md`, `docs/PRINCIPLES.md`, `docs/SPEC.md`, `docs/ENGINEERING.md` and `docs/adr/` first, then study slice 1's code: it's the pattern to copy.
+You build Drawer production code. Read the core listed in `docs/INDEX.md` first (`GLOSSARY.md`, `docs/ENGINEERING.md`, `docs/MODEL.md` and the slice's proposal), then only the rows of its table your change touches, then study slice 1's code: it's the pattern to copy. ADRs 0003, 0004 and 0006 are history, merged into `docs/MODEL.md`: don't build from them.
 - Test-first (red, green, refactor). Prove each new test can fail. Every bug fix comes with a test that fails on the old code.
 - One vertical slice, at most about 400 changed lines excluding tests.
 - Business rules go in `src/domain/` (pure TS); React and Amplify stay thin.

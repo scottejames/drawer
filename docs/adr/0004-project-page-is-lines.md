@@ -1,5 +1,7 @@
 # 0004: A Project page is a list of lines
 
+> **History (16 Dec 2026):** merged into [`docs/MODEL.md`](../MODEL.md), the current model. Build from that; read this only to see why a choice was made.
+
 **Status:** **Accepted** by Scott, 15 Dec 2026, after round 10 (with the list-item flag below).
 **Date:** 2026-12-14 (proposed), accepted 2026-12-15
 **Amends:** [ADR 0003](0003-data-model-and-privacy.md) §2: Project, Step, Briefing and KeyDate. Its privacy, activity record, ids and Circle rules stand (except taking someone off a page: [ADR 0006 D1](0006-reconcile-0003-with-lines.md#d1-taking-someone-off-a-page-clears-their-to-dos-and-asks-reverses-0003-45)).

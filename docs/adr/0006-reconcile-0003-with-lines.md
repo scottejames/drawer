@@ -1,5 +1,7 @@
 # 0006: Reconcile ADR 0003 with a page of lines
 
+> **History (16 Dec 2026):** merged into [`docs/MODEL.md`](../MODEL.md), the current model. Build from that; read this only to see why a choice was made.
+
 **Status:** **Accepted** by Scott, 15 Dec 2026, with every question as recommended. Revised before that after a paper review by the reviewer and slop-hunter (see "Review").
 **Date:** 2026-12-15 (clean-up after the ADR review the same day: D4 wording, Consequences marked, "Open for slice 2" added)
 **Amends:** [ADR 0003](0003-data-model-and-privacy.md) (§1 to §9), [ADR 0004](0004-project-page-is-lines.md), [ADR 0005](0005-meaning-inferred-at-entry.md) and one line of [ADR 0001](0001-stack.md).
