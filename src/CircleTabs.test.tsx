@@ -71,6 +71,32 @@ test("Undo on the toast puts the Idea back in Ideas, and the Project is gone", a
   expect(sam.stored().ideas.find((idea) => idea.text === "Fix the gate")?.state).toBe("unsorted");
 });
 
+test("Redo of Make it a project opens the page again, unless Sam has moved on; then the toast offers Open (live check, 16 Dec)", async () => {
+  const { sam } = samAndJo();
+  await threeIdeas(sam);
+  fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
+  await vi.waitFor(() => expect(sam.stored().projects).toHaveLength(1));
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(ideaRows()).toContain("Fix the gate"));
+
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
+
+  expect(await screen.findByRole("heading", { name: "Fix the gate" })).toBeDefined();
+  expect(selected()).toBe("Projects");
+  // Its Undo goes back to Ideas again.
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(ideaRows()).toContain("Fix the gate"));
+
+  // Redo, then typing a new Idea before it's answered: Sam stays where he is, and the toast offers Open.
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
+  fireEvent.input(screen.getByLabelText("New idea"), { target: { value: "Ring the" } });
+  await vi.waitFor(() => expect(ideaRows()).not.toContain("Fix the gate"));
+  expect(selected()).toBe("Ideas");
+  fireEvent.click(await within(screen.getByRole("status")).findByRole("button", { name: "Open" }));
+  expect(await screen.findByRole("heading", { name: "Fix the gate" })).toBeDefined();
+});
+
 test("the whole Circle sees the Project, and its page says nothing of the Idea it came from", async () => {
   const { sam, jo } = samAndJo();
   await threeIdeas(sam);

@@ -82,6 +82,23 @@ test("a list that can't be read says so, and Try again reads it", async () => {
   expect(await screen.findByText(empty)).toBeDefined();
 });
 
+test("a list, or a page, that couldn't load reads again by itself on coming back online (live check, 16 Dec)", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  await pageBy(backend, "Gate", []);
+  backend.failNext(1);
+  showTab(backend);
+  await screen.findByRole("button", { name: "Try again" });
+  dispatchEvent(new Event("online"));
+
+  const gate = await screen.findByRole("button", { name: "Gate" });
+  backend.failNext(1);
+  fireEvent.click(gate);
+  expect(await screen.findByText(/Couldn't load this project/)).toBeDefined();
+  dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(screen.queryByText(/Couldn't load this project/)).toBeNull());
+  expect(await screen.findByRole("button", { name: "+ Add a line" })).toBeDefined();
+});
+
 test("a Project made with no signal says so on Ideas, and opens, empty and not loading, once Try again saves it (review A3)", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   showTab(backend);

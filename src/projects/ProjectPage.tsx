@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { goesAfter, lastActionOn, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
-import { RetryAlert } from "../notices";
+import { LoadFailed } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
 import { LineEditor } from "./LineEditor";
 import type { useUndoable } from "./undoable";
@@ -99,7 +99,7 @@ export function ProjectPage({
       {!byLine && said}
       {status === "loading" && <p className="quiet">{projects.failing ? "Waiting for your last change to save first." : "Loading…"}</p>}
       {(status === "notFound" || (status === "ready" && page?.outcome !== "found")) && <p>That isn't in the Drawer any more.</p>}
-      {status === "failed" && <RetryAlert onRetry={() => openPage(projectId)}>Couldn't load this project. Check your connection.</RetryAlert>}
+      {status === "failed" && <LoadFailed onRetry={() => openPage(projectId)}>Couldn't load this project. Check your connection.</LoadFailed>}
       {archived && (
         <p className="quiet">
           Archived by {who(archived.by)}, {dayWord(archived.at, now)}. Bring it back to change it.{" "}

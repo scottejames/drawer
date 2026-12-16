@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { visibleProjects, type PersonId, type ProjectId } from "../domain";
-import { RetryAlert } from "../notices";
+import { LoadFailed } from "../notices";
 import { ProjectPage } from "./ProjectPage";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
@@ -46,7 +46,7 @@ export function ProjectsTab({
     <>
       {open && <ProjectPage key={open.projectId} projects={projects} undoable={undoable} projectId={open.projectId} adding={open.adding} onBack={onClose} />}
       {!open && projects.list === "loading" && <p className="quiet">Loading projects…</p>}
-      {!open && projects.list === "failed" && <RetryAlert onRetry={() => void readList()}>Couldn't load the projects. Check your connection.</RetryAlert>}
+      {!open && projects.list === "failed" && <LoadFailed onRetry={() => void readList()}>Couldn't load the projects. Check your connection.</LoadFailed>}
       {!open && projects.list === "notFound" && <p>Ask someone for an invite.</p>}
       {!open && projects.list === "ready" && shown?.outcome === "found" && (
         <>

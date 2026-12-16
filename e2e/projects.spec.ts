@@ -485,9 +485,13 @@ test("Undo of a Make on Ideas shows Undone. with Redo, which works (ui test 2, N
   await redo.click();
 
   await expect(page.getByRole("status")).toHaveText("Redone.Undo");
-  await expect(page.getByRole("button", { name: "Fix the gate" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Projects" }).click();
+  // The page opens again, as the Make did (live check, 16 Dec).
+  await expect(page.getByRole("heading", { name: "Fix the gate" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "‹ Projects" }).click();
   await expect(page.getByRole("button", { name: "Fix the gate" })).toBeVisible();
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await expect(page.getByRole("button", { name: "Fix the gate" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

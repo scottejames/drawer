@@ -12,6 +12,8 @@ export interface Undoable {
   undone?: true;
   /** A Project made once Sam had moved on: the toast offers to open it (review 4, Q3). */
   open?: ProjectId;
+  /** The Project a Make it a project made: kept on its Undo's and Redo's toasts, so each knows where to go. */
+  made?: ProjectId;
 }
 
 /** The Projects tab's one toast: each action says what it did, with an Undo of all of it for 6 seconds. */
@@ -25,8 +27,8 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
    * `unchanged` because someone got there first) has nothing to take back, so it leaves the toast's Undo.
    * Settles with the server's answers, in order.
    */
-  function perform(text: string, commands: readonly Command[], undoing = false): Promise<Saved[]> {
-    offer({ text, undo: commands.map((command) => command.id), ...(undoing && { undone: true as const }) });
+  function perform(text: string, commands: readonly Command[], undoing = false, made?: ProjectId): Promise<Saved[]> {
+    offer({ text, undo: commands.map((command) => command.id), ...(undoing && { undone: true as const }), ...(made && { made }) });
     return Promise.all(
       commands.map(async (command) => {
         const saved = await act(command);
@@ -49,7 +51,7 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
     ids.forEach((id) => undone.current.add(id));
     const redoing = toast?.undone === true;
     // Newest first, so a paste is taken back from its last line up.
-    return perform(redoing ? "Redone." : "Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })), !redoing);
+    return perform(redoing ? "Redone." : "Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })), !redoing, toast?.made);
   }
 
   return { toast, offer, perform, undo };

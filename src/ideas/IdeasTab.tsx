@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import { checkIdeaWords, type ActivityId, type CircleId, type IdeaId } from "../domain";
-import { RetryAlert, Toast, useToast } from "../notices";
+import { LoadFailed, RetryAlert, Toast, useToast } from "../notices";
 import { useIdeas } from "./use-ideas";
 
 /**
@@ -108,7 +108,7 @@ export function IdeasTab({
     <>
       {ideas.list === "loading" && <p className="quiet">Loading your ideas…</p>}
       {ideas.list === "failed" && (
-        <RetryAlert onRetry={ideas.retryLoad}>Couldn't load your ideas. Check your connection.</RetryAlert>
+        <LoadFailed onRetry={ideas.retryLoad}>Couldn't load your ideas. Check your connection.</LoadFailed>
       )}
       {typeof ideas.list !== "string" && (
         <>

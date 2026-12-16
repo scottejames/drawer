@@ -49,8 +49,6 @@ export function CircleTabs({
   const shownNow = useRef({ tab, open: undefined as OpenPage | undefined });
   /** Ideas being made into a Project, by their words, until the server answers. */
   const [waiting, setWaiting] = useState(new Map<IdeaId, string>());
-  /** Each Make it a project made here, so Undo of one goes back to Ideas. */
-  const makes = useRef(new Set<ActivityId>());
   /** How far down the list was when a page opened: coming back keeps it (ui check, 16 Dec). */
   const listScroll = useRef(0);
   const { clearProblem, readList } = projects;
@@ -119,7 +117,6 @@ export function CircleTabs({
     await Promise.all([ideaSaved, projects.held().reader ?? projects.readList()]);
     const projectId = freshId<ProjectId>();
     const id = freshId<ActivityId>();
-    makes.current.add(id);
     projects.made(projectId, idea);
     const saved = await projects.act({ type: "makeProject", id, circleId, ideaId: idea.id, projectId });
     setWaiting((now) => (now.delete(idea.id), new Map(now)));
@@ -128,7 +125,7 @@ export function CircleTabs({
     // took him to Projects mid-word).
     const { tab: tabNow, open: openNow } = shownNow.current;
     const stayed = typedCount.current === typedBefore && tabNow === "ideas" && openNow === undefined;
-    undoable.offer({ text: `Made ${words} a project.`, undo: [id], ...(!stayed && { open: projectId }) });
+    undoable.offer({ text: `Made ${words} a project.`, undo: [id], made: projectId, ...(!stayed && { open: projectId }) });
     if (stayed) openFromIdeas({ projectId, adding: true });
   }
 
@@ -138,17 +135,23 @@ export function CircleTabs({
   }
 
   /**
-   * Undo of a Make it a project goes back to Ideas, where the Idea is again, once the server has taken it back. Any
-   * Undo or Redo may change an Idea (a Redo of a Make sorts it again: ui test 2, N1), so Ideas, once shown, is read
-   * again.
+   * Undo of a Make it a project goes back to Ideas, where the Idea is again, once the server has taken it back; its
+   * Redo opens the page again, unless Sam has moved on meanwhile, as for a slow Make (live check, 16 Dec). Any Undo
+   * or Redo may change an Idea (a Redo of a Make sorts it again: ui test 2, N1), so Ideas, once shown, is read again.
    */
   function undo(ids: readonly ActivityId[]) {
+    const { made, undone: redoing } = undoable.toast ?? {};
+    const typedBefore = typedCount.current;
+    const before = shownNow.current;
     const answered = undoable.undo(ids);
     void answered?.then((saves) => {
       if (saves.some((saved) => saved.outcome !== "accepted")) return;
-      if (!ids.some((id) => makes.current.has(id))) return setIdeasShown((count) => (count > 0 ? count + 1 : 0));
-      closePage(true);
-      show("ideas");
+      if (made !== undefined && !redoing) return (closePage(true), show("ideas"));
+      setIdeasShown((count) => (count > 0 ? count + 1 : 0));
+      if (made === undefined) return;
+      const now = shownNow.current;
+      if (typedCount.current === typedBefore && now.tab === before.tab && now.open === before.open) openFromIdeas({ projectId: made });
+      else undoable.offer((shown) => shown && { ...shown, open: made });
     });
   }
 

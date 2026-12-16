@@ -73,6 +73,27 @@ export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: stri
 }
 
 /** Something that didn't work, and the button to try it again. */
+/**
+ * Something that couldn't load: Try again, and it reads again by itself on coming back online or back to the app
+ * (live check, 16 Dec: the error stayed until Try again was tapped).
+ */
+export function LoadFailed({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+  const latest = useRef(onRetry);
+  useEffect(() => {
+    latest.current = onRetry;
+  });
+  useEffect(() => {
+    const back = () => document.visibilityState === "visible" && latest.current();
+    addEventListener("online", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      removeEventListener("online", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, []);
+  return <RetryAlert onRetry={onRetry}>{children}</RetryAlert>;
+}
+
 export function RetryAlert({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
   return (
     <p role="alert">
