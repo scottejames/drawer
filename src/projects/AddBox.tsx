@@ -17,7 +17,7 @@ export interface Adding {
   heldAt?: number;
 }
 
-const switchTo = { plain: "tick", tick: "plain" } as const;
+const switchTo = { plain: "tick", tick: "plain", heading: "keepPlain" } as const;
 
 /** "+ Add a line": one box, with a live label saying what will be saved (ADR 0005), and Where when the page has headings. */
 export function AddBox({
@@ -190,7 +190,7 @@ export function AddBox({
  * have no other choice, since a ":" at the end or an empty box always means them (Scott, 16 Dec).
  */
 export function KindLabel({ shown, onTap }: { shown: Inferred; onTap: (escape: Escape) => void }) {
-  const other = shown.kind === "heading" || shown.words === "" ? undefined : switchTo[shown.kind];
+  const other = shown.words === "" ? undefined : switchTo[shown.kind];
   return (
     // The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3).
     <button type="button" className="kind-label" disabled={other === undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => other && onTap(other)}>

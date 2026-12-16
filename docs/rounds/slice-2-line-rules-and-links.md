@@ -15,7 +15,7 @@ He then went through each kind of line with the lead (Q1 to Q13). This file reco
 1. **Heading:** any line ending in ":".
    - There's no word limit.
    - The ":" is removed when saved.
-   - A tap on the label never blocks it.
+   - A tap made on another label never blocks it. A tap on the Heading label keeps the line Plain, ":" and all (Q14).
    - A line with "@Name" in it isn't a heading, as before: someone's to do arrives in slice 3, and this costs nothing.
 2. **List item:** "- " at the start, and only "- ". "* " and "•" are no longer markers.
 3. **Tick:** "-- " at the start, or a long dash "—" at the start, because phones turn "--" into "—". **The verb list is removed.**
@@ -27,7 +27,7 @@ He then went through each kind of line with the lead (Q1 to Q13). This file reco
    - This replaces the section-majority rule (cue 5), the box starting the next line with "- ", and "an empty '- ' ends the list".
 6. **Blank line:** Enter on an empty box adds a real blank line, shown as a small gap. It's stored, so the line after it starts Plain again.
 7. **A label tap** changes only the line being typed. It isn't held for later lines.
-8. **Lines already saved stay as they are.** The rules are never run on saved lines. Editing a line and saving it reads its words again under the new rules; the editor shows a line's marker ("- ", "-- ", ":") so the kind can be kept or changed by typing.
+8. **Lines already saved stay as they are.** The rules are never run on saved lines. Opening a line in the editor reads its words again under the new rules, and Save does what the label then says (Q14); the editor shows a line's marker ("- ", "-- ", ":") so the kind can be kept or changed by typing.
 
 ## Links (round 10 L1; Scott, Q9 to Q13)
 9. **The name** is the words on the line other than the address, before or after it. With no other words, it's the page's title. Failing that, it's the site name ("pitchup.com").
@@ -46,6 +46,11 @@ He then went through each kind of line with the lead (Q1 to Q13). This file reco
 13. **One link per line:** only the first address becomes the link; any others stay as text.
 
 Links open in a new tab, with a 44 px tap target. Words are kept as typed.
+
+## After review 5 (Scott, 16 Dec, Q14 to Q16)
+14. **Save always does what the label shows.** An old Plain "These are key features:" opens in the editor labelled Heading, and Save makes it a heading. To keep it Plain, tap the label first ("Heading · make it Plain").
+15. **A blank line is a small visible gap,** about a third of a line. A tap on it still opens the editor, and the tap area is the whole gap. This is an exception to the 44 px tap target: Scott chose the gap.
+16. **"- Things to pack:" is a list item.** The marker at the start wins over the ":" at the end.
 
 ## Not changed
 - Pasting several lines: each is Plain, except "- " list items. Pasted lines don't follow the line above, and "-- " in a paste makes a Tick.

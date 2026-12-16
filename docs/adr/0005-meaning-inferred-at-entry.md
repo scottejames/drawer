@@ -30,7 +30,7 @@ A label under the box says what will be saved. Tapping the label offers Plain or
 6. **Verb list:** a short, fixed list. It applies only when the section gives no opinion.
 
 **The cues from 16 Dec** (Scott; they replace cues 0, 4, 5 and 6 above, and the held escape):
-- **Heading:** any line ending in ":", with no word limit; the ":" is removed. Not with "@Name" in it (cue 3, slice 3). A tap on the label never blocks it.
+- **Heading:** any line ending in ":", with no word limit; the ":" is removed. Not with "@Name" in it (cue 3, slice 3). A tap made on another label never blocks it; a tap on the Heading label keeps the line Plain (Scott, 16 Dec, Q14). In the editor, Save does what the label shows.
 - **List item:** "- " at the start (only "- "; "* " and "•" are no longer markers).
 - **Tick:** "-- " or a long dash "—" at the start (phones turn "--" into "—").
 - **No marker:** follows the line directly above where it lands: a Tick after a Tick, a list item after a list item, otherwise Plain. The label says so ("Tick (like the line above)"). A marker always wins.

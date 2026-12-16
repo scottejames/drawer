@@ -55,7 +55,7 @@ export function LineEditor({
   // Ready to type (ui check, 16 Dec).
   useEffect(() => input.current?.focus(), []);
 
-  // Changed words are read again under the rules of the day; a line opened and saved as it was stays as it was (P19).
+  // Read under the rules of the day, and Save does what the label shows (Scott, 16 Dec, Q14).
   const shown = infer(text, undefined, escape);
   const unticks = line.done !== undefined && shown.kind !== "tick";
   const label = unticks && line.done ? `${shown.label} · no longer ticked (was done by ${who(line.done.by)})` : shown.label;
@@ -64,7 +64,7 @@ export function LineEditor({
     event.preventDefault();
     if (busy.current || shown.words === "") return;
     if (checkIdeaWords(shown.words) === "tooLong") return setTooLong(true);
-    if ((!typing && escape === undefined) || (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem)) return onClose();
+    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
     busy.current = true;
     const id = freshId<ActivityId>();
     const saved = await send({

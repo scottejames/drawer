@@ -132,7 +132,7 @@ export function ProjectPage({
             const name = line.link ? linkName({ ...line, link: line.link }) : line.words;
             const openEditor = () => setEditing(line.id);
             return [
-              <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
+              <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}${line.words === "" && line.link === undefined ? " blank" : ""}`}>
                 {archived ? (
                   <span className="words">
                     {line.kind === "tick" && <span aria-hidden="true">{line.done ? "✓" : "○"}</span>}
@@ -198,7 +198,7 @@ export function ProjectPage({
                         </button>
                       </h3>
                     ) : (
-                      // A blank line is a gap one tap target (44 px) tall, opened like any line (Scott, 16 Dec).
+                      // A blank line is a small gap, opened like any line by a tap anywhere on it (Scott, 16 Dec, Q15).
                       <button type="button" className="words" aria-label={line.words === "" ? "A blank line" : undefined} onClick={openEditor}>
                         {line.listItem && <span aria-hidden="true">• </span>}
                         {line.words}

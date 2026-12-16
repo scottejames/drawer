@@ -73,6 +73,9 @@ input:focus { border-color: var(--spruce); outline: none; }
 .problem { color: var(--ink); font-weight: 600; }
 .line .words { flex: 1; min-height: 44px; padding: 10px 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .line h3 { flex: 1; display: flex; }
+/* A blank line: a gap about a third of a line, all of it the tap target. Below the 44 px tap target by Scott's choice (Q15). */
+.line.blank { padding: 0 8px; }
+.line.blank .words { min-height: 18px; padding: 0; }
 .line-editor { flex: 1; display: grid; gap: 4px; padding: 8px 0; }
 .line h3 { font-size: 18px; margin: 8px 0 0; }
 .line h3 .words { font-weight: 700; }

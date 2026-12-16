@@ -31,9 +31,17 @@ describe("a heading: any line ending in ':'", () => {
     expect(infer("These are key features:", tick)).toMatchObject({ kind: "heading" });
   });
 
-  test("a tap on the label never blocks it", () => {
+  test("a tap made on another label never blocks it", () => {
     expect(infer("Another heading here:", undefined, "plain")).toMatchObject({ kind: "heading" });
     expect(infer("Another heading here:", undefined, "tick")).toMatchObject({ kind: "heading" });
+  });
+
+  test("a tap on the Heading label keeps it Plain, ':' and all (Scott, 16 Dec, Q14)", () => {
+    expect(infer("These are key features:", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features:", label: "Plain" });
+  });
+
+  test("- Things to pack: a marker at the start wins over the ':' at the end (Scott, 16 Dec, Q16)", () => {
+    expect(infer("- Things to pack:", undefined)).toEqual({ kind: "plain", listItem: true, words: "Things to pack:", label: "List item" });
   });
 
   test.each(["Tyres: Kwik Fit", ":", "Ring @Bob:", "@Jo:"])("%j isn't a heading", (typed) => {

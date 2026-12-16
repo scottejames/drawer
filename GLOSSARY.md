@@ -148,7 +148,7 @@ A line that starts a section of the page. Typed as any line ending in ":" ("Gara
 _Avoid_: section title, header
 
 **blank line**:
-A gap on a page, added by pressing Enter on an empty add box. It's stored, so the line typed after it starts Plain again.
+A small gap on a page (about a third of a line), added by pressing Enter on an empty add box. It's stored, so the line typed after it starts Plain again.
 _Avoid_: spacer, divider
 
 **Link**:

@@ -63,6 +63,8 @@ const storedLines = (page: Page) => page.evaluate(() => (globalThis as unknown a
 async function tapTargetsAndWidth(page: Page) {
   expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
   for (const button of await page.getByRole("button").all()) {
+    // A blank line is the exception (Scott, 16 Dec, Q15): a small gap, checked by its own test.
+    if ((await button.getAttribute("aria-label")) === "A blank line") continue;
     if (await button.isVisible()) expect((await button.boundingBox())?.height, await button.textContent() ?? "").toBeGreaterThanOrEqual(44);
   }
 }
@@ -565,6 +567,17 @@ test("a checklist typed with '--' once, then plain lines, then a blank line and 
   await expect(page.getByRole("button", { name: "Tick Mallet" })).toBeVisible();
   expect((await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual(["tick Tent", "tick Pegs", "tick Mallet", "plain ", "plain Site opens at 2"]);
   await tapTargetsAndWidth(page);
+
+  // A small visible gap, about a third of a line, that can still be tapped all over to open it (Scott, 16 Dec, Q15).
+  await page.getByRole("button", { name: "Close" }).click();
+  const gap = await page.locator("li.line", { has: page.getByRole("button", { name: "A blank line" }) }).boundingBox();
+  const row = await page.locator("li.line", { has: page.getByRole("button", { name: "Site opens at 2" }) }).boundingBox();
+  const tap = await page.getByRole("button", { name: "A blank line" }).boundingBox();
+  expect(gap && row && gap.height / row.height).toBeGreaterThan(0.25);
+  expect(gap && row && gap.height / row.height).toBeLessThan(0.45);
+  expect(tap && gap && tap.height >= gap.height - 1).toBe(true);
+  await page.getByRole("button", { name: "A blank line" }).click();
+  await expect(page.getByLabel("Words")).toBeVisible();
 });
 
 test("links: one with words, a bare one that gets its title, and a rename; each opens in a new tab and is big enough to tap", async ({ page }) => {

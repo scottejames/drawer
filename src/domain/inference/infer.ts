@@ -2,8 +2,11 @@
 // as the person types, shown in the label, then stored. Nothing calls it on a saved line (P19).
 import type { Line, LineKind } from "../records";
 
-/** The label's two escapes (ADR 0005): the person's tap, for the line being typed only. */
-export type Escape = "plain" | "tick";
+/**
+ * The label's escapes (ADR 0005): the person's tap, for the line being typed only. `keepPlain` is a tap on the
+ * Heading label (Scott, Q14); a tap on another label never blocks a heading typed after it.
+ */
+export type Escape = "plain" | "tick" | "keepPlain";
 
 /** What the label shows, and what the app sends as the line's kind and words. */
 export interface Inferred {
@@ -37,8 +40,8 @@ export function infer(typed: string, above: Pick<Line, "kind" | "listItem" | "wo
   if (rest === "") return { kind: "plain", words: "", label: "Blank line" };
   // A marker at the start wins over the ':'.
   const headed = ticked || listed ? null : heading.exec(words);
-  if (headed?.[1] !== undefined && !atName.test(words)) return shown("heading", headed[1]);
-  if (escape !== undefined) return shown(escape, rest);
+  if (headed?.[1] !== undefined && !atName.test(words) && escape !== "keepPlain") return shown("heading", headed[1]);
+  if (escape !== undefined) return shown(escape === "tick" ? "tick" : "plain", rest);
   if (ticked) return shown("tick", rest);
   if (listed) return shown("plain", rest, { listItem: true });
   if (above?.kind === "tick") return shown("tick", words, { likeAbove: true });

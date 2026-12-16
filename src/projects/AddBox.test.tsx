@@ -83,7 +83,7 @@ test("a second heading, under a first and after a tap on the label, is saved as 
   fireEvent.click(label());
   add();
   type("Another heading here:");
-  expect(screen.getByRole("button", { name: "Heading" })).toBeDefined();
+  expect(screen.getByRole("button", { name: /^Heading/u })).toBeDefined();
   add();
   type("These are key features:");
   add();
@@ -113,7 +113,7 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   expect(document.activeElement).toBe(box());
 
   type("Spare wheel:");
-  expect(screen.getByRole("button", { name: "Heading" })).toBeDefined();
+  expect(screen.getByRole("button", { name: /^Heading/u })).toBeDefined();
   add();
   type("Jack");
   add();
@@ -358,4 +358,15 @@ test("a bare link still without its title asks for it when its page loads (revie
 
   expect((await screen.findByRole("link", { name: "Title of eastwickfarm.example.com" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
   await vi.waitFor(() => expect(sam.stored().lines[0]?.link?.title).toBe("Title of eastwickfarm.example.com"));
+});
+
+test("a tap on the Heading label keeps the line Plain, ':' and all (Scott, 16 Dec, Q14)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Moving", []);
+  await open(sam, "Moving");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Ring the van people at 10:");
+  fireEvent.click(label());
+  add();
+  await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([["plain", "Ring the van people at 10:"]]));
 });
