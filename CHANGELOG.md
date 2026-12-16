@@ -5,6 +5,13 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)
+Slice 2 PR 3e. Tested with the in-memory fake (component tests, and Playwright on the phone at 390x844: the main journey, 30 lines and a paste of 10, offline then Try again, and Sam and Jo on one page from two phones); nothing has touched AWS.
+- **Tap a line's words to change them:** the same live label, a warning when a ticked line would stop being a Tick ("no longer ticked (was done by Jo)"), **Drop**, and "Changed by Jo, Tue · Undo that change". A line pasted as "Book a van:" stays Plain when saved again.
+- **Two people at once:** if Jo changed or dropped the line while Sam had it open, Sam's Save says so and keeps his words; Save again uses them. Jo's tick during Sam's change keeps both.
+- **Leaving or reloading** with new words in the editor not yet saved asks first.
+- Decision 53 in [`src/domain/README.md`](src/domain/README.md).
+
 ## Slice 2: Project pages, on the phone: adding lines (16 Dec 2026)
 Slice 2 PR 3d. Tested with the in-memory fake; nothing has touched AWS.
 - **+ Add a line** opens one box under the line you last touched, with a live label from what you type ("Tick", "Heading", "List item", "Tick (like the rest of Tyres)"). Tap the label to switch Plain and Tick; the choice holds until you change Where or close the box. After a list item the box starts with "- "; an empty "- " ends the list. The box follows what you add.

@@ -1,0 +1,198 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Runs against the e2e build's fake backend (src/fake-backend.ts), kept in the browser's storage: two pages of one
+// browser are two phones on one server, each with its own sign-in.
+const code = "12345678";
+
+type Fake = { failNext(calls: number): void; stored(): { lines: { words: string; removedAt?: string }[] } };
+
+async function signIn(page: Page, email: string) {
+  await page.getByLabel("Your email").fill(email);
+  await page.getByRole("button", { name: "Send me a code" }).click();
+  await page.getByLabel("Code from the email").fill(code);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
+}
+
+async function makeProject(page: Page, title: string) {
+  await page.getByLabel("New project").fill(title);
+  await page.getByRole("button", { name: "Make" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+}
+
+/** A paste into the add box, as the phone's clipboard sends it. */
+async function paste(page: Page, text: string) {
+  await page.getByLabel("Add a line").evaluate((box, pasted) => {
+    // Run in the browser, whose types this Node-side file doesn't load.
+    const browser = globalThis as unknown as {
+      DataTransfer: new () => { setData(format: string, data: string): void };
+      ClipboardEvent: new (type: string, init: object) => Event;
+    };
+    const clipboardData = new browser.DataTransfer();
+    clipboardData.setData("text/plain", pasted);
+    box.dispatchEvent(new browser.ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, text);
+}
+
+/**
+ * Waits until this phone's copy of the fake server holds `text`. Pages of one browser share storage only
+ * eventually, so the fake can't stand in for two writes in the same instant: drawer-api's conditions keep both,
+ * which the server's own tests show (amplify/functions/drawer-api/pages.test.ts).
+ */
+async function serverHas(page: Page, text: string) {
+  await expect.poll(() => page.evaluate((wanted) => localStorage.getItem("drawer-fake")?.includes(wanted), text)).toBe(true);
+}
+
+const lines = (page: Page) => page.getByRole("list", { name: "Lines" }).locator(":scope > li:not(.add-inline)");
+const storedLines = (page: Page) => page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.stored().lines.filter((line) => !line.removedAt));
+
+async function tapTargetsAndWidth(page: Page) {
+  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
+  for (const button of await page.getByRole("button").all()) {
+    if (await button.isVisible()) expect((await button.boundingBox())?.height, await button.textContent() ?? "").toBeGreaterThanOrEqual(44);
+  }
+}
+
+test("Sam makes a Project, adds lines with the live label, ticks, changes, drops and takes back, on the phone", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await expect(page.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
+  await makeProject(page, "Winter tyres");
+
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  const box = page.getByLabel("Add a line");
+  await box.fill("Tyres:");
+  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Heading · make it a Tick");
+  await box.press("Enter");
+  await box.fill("Ring Smiths Garage");
+  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick · make it Plain");
+  await box.press("Enter");
+  await box.fill("- locking wheel nut");
+  await box.press("Enter");
+  await expect(box).toHaveValue("- ");
+  await expect(box).toBeFocused();
+  await box.press("Enter");
+  await expect(lines(page)).toHaveText(["Tyres", "Ring Smiths Garage", "• locking wheel nut"]);
+  await tapTargetsAndWidth(page);
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Tick Ring Smiths Garage" }).click();
+  await expect(lines(page).nth(1)).toContainText("done by you, today");
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage" })).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Ring Smiths Garage", exact: true }).click();
+  await page.getByLabel("Words").fill("Ring Smiths Garage about the tyres");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage about the tyres" })).toBeVisible();
+  await page.getByRole("button", { name: "locking wheel nut" }).click();
+  await tapTargetsAndWidth(page);
+  await page.getByRole("button", { name: "Drop" }).click();
+  await expect(lines(page).nth(2)).toHaveText("locking wheel nut DroppedBring back");
+  await page.getByRole("button", { name: "Bring back" }).click();
+  await expect(lines(page).nth(2)).toHaveText("• locking wheel nut");
+
+  await page.getByRole("button", { name: "‹ Projects" }).click();
+  await expect(page.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText(["Winter tyres"]);
+  expect(errors).toEqual([]);
+});
+
+test("a page of 30 lines, then a paste of 10 under it: every line in order, and the box still in view under the last", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Moving house");
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  const thirty = Array.from({ length: 30 }, (_, n) => `Box ${n + 1}`);
+  await paste(page, thirty.join("\n"));
+  await expect(lines(page)).toHaveCount(30);
+  const ten = Array.from({ length: 10 }, (_, n) => `Room ${n + 1}`);
+
+  await paste(page, ten.join("\r\n"));
+
+  await expect(lines(page)).toHaveText([...thirty, ...ten]);
+  await expect(page.getByRole("status")).toContainText("Added 10 lines as plain text");
+  await expect(page.getByLabel("Add a line")).toBeInViewport();
+  await expect(page.getByLabel("Add a line")).toBeFocused();
+  await expect.poll(async () => (await storedLines(page)).length).toBe(40);
+  expect(errors).toEqual([]);
+});
+
+test("adding on a train with no signal: the line shows, waits as Not saved yet, and saves once on Try again", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Winter tyres");
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.failNext(1));
+
+  await page.getByLabel("Add a line").fill("Ring Smiths Garage");
+  await page.getByLabel("Add a line").press("Enter");
+
+  await expect(lines(page)).toHaveText(["Ring Smiths GarageNot saved yet"]);
+  await expect(page.getByText("Not saved yet. Check your connection.")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Not saved yet. Check your connection.")).toHaveCount(0);
+  await expect(lines(page)).toHaveText(["Ring Smiths Garage"]);
+  await expect.poll(async () => (await storedLines(page)).map((line) => line.words)).toEqual(["Ring Smiths Garage"]);
+});
+
+test("Sam and Jo on one page from two phones: both lines kept, and Sam's Undo after Jo's change says so and overwrites nothing", async ({ page: sam, context }) => {
+  const errors = watchErrors(sam);
+  await sam.goto("/");
+  await signIn(sam, "sam@example.com");
+  await sam.getByRole("button", { name: "Invite" }).click();
+  await sam.getByLabel("Their email").fill("jo@example.com");
+  await sam.getByRole("button", { name: "Make an invite link" }).click();
+  const link = await sam.getByLabel("Invite link").inputValue();
+  await sam.getByRole("button", { name: "Done" }).click();
+  await makeProject(sam, "Winter tyres");
+
+  const jo = await context.newPage();
+  errors.push(...watchErrors(jo));
+  await jo.goto(link);
+  await signIn(jo, "jo@example.com");
+  await jo.getByLabel("Your name").fill("Jo");
+  await jo.getByRole("button", { name: "Join" }).click();
+  await jo.getByRole("button", { name: "Winter tyres" }).click();
+  await expect(jo.getByRole("heading", { name: "Winter tyres" })).toBeVisible();
+
+  // Both add at the top, neither having seen the other's line.
+  await sam.getByRole("button", { name: "+ Add a line" }).click();
+  await jo.getByRole("button", { name: "+ Add a line" }).click();
+  await sam.getByLabel("Add a line").fill("Ring Smiths Garage");
+  await jo.getByLabel("Add a line").fill("Check the spare");
+  await sam.getByLabel("Add a line").press("Enter");
+  await serverHas(jo, "Ring Smiths Garage");
+  await jo.getByLabel("Add a line").press("Enter");
+  await expect(jo.getByText("Not saved yet")).toHaveCount(0);
+  await expect(jo.getByRole("alert")).toHaveCount(0);
+  await serverHas(sam, "Check the spare");
+  await expect(lines(sam)).toHaveText(["Ring Smiths Garage"]);
+
+  // Sam sees Jo's line once he reads the page again (here, opening it again): nothing moved while he looked.
+  await sam.getByRole("button", { name: "‹ Projects" }).click();
+  await sam.getByRole("button", { name: "Winter tyres" }).click();
+  await expect(lines(sam)).toHaveCount(2);
+  await expect(lines(sam).filter({ hasText: "Check the spare" })).toContainText("added by Jo, today");
+
+  await sam.getByRole("button", { name: "Tick Ring Smiths Garage" }).click();
+  await serverHas(jo, '"done"');
+  await jo.getByRole("button", { name: "‹ Projects" }).click();
+  await jo.getByRole("button", { name: "Winter tyres" }).click();
+  await jo.getByRole("button", { name: "Untick Ring Smiths Garage" }).click();
+  await expect(jo.getByRole("button", { name: "Tick Ring Smiths Garage" })).toBeVisible();
+  await expect(jo.getByText("Not saved yet")).toHaveCount(0);
+  await serverHas(sam, '"line.unticked"');
+
+  await sam.getByRole("status").getByRole("button", { name: "Undo" }).click();
+
+  await expect(sam.getByRole("alert")).toHaveText("Jo has changed this since, so nothing was changed.");
+  await expect(sam.getByRole("button", { name: "Tick Ring Smiths Garage" })).toHaveAttribute("aria-pressed", "false");
+  expect(errors).toEqual([]);
+});

@@ -115,3 +115,26 @@ export function keepsWords(typed: string, words: string): boolean {
   const trimmed = typed.trim();
   return [trimmed, trimmed.replace(listMarker, ""), trimmed.replace(/\s*:$/u, "")].includes(words);
 }
+
+/**
+ * The line editor's label (ADR 0005): the same cues and taps as adding, but a saved kind changes only for a new cue
+ * in the words (a list marker, a heading's ":") or the person's tap, never for the section or the verb list. So
+ * fixing a typo leaves a Tick a Tick. A kind made by a cue the new words no longer have becomes Plain. A ":" the
+ * saved words already had without being a heading (a pasted "Book a van:" saved Plain) was declined, and stays so
+ * (P19).
+ */
+export function inferChange(saved: Pick<Line, "kind" | "listItem" | "words">, typed: string, escape?: Escape): Inferred {
+  const shownNow = infer(typed, undefined, escape);
+  if (escape !== undefined || shownNow.listItem) return shownNow;
+  const kept = saved.kind === "tick" ? "tick" : "plain";
+  // Only a heading's ":" can have been declined: a list marker always makes a list item, and leaves the words.
+  const declined = saved.kind !== "heading" && infer(wordsToEdit(saved), undefined).kind === "heading";
+  if (shownNow.kind === "heading") return declined ? infer(typed, undefined, kept) : shownNow;
+  return shown(kept, shownNow.words);
+}
+
+/** The words a line opens with in the editor: with its list marker or heading's ":" back, so they can be taken away. */
+export function wordsToEdit(line: Pick<Line, "kind" | "listItem" | "words">): string {
+  if (line.listItem) return `- ${line.words}`;
+  return line.kind === "heading" ? `${line.words}:` : line.words;
+}

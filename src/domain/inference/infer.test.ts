@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { jo, lineOn, projectBy, sam } from "../fixtures";
 import type { Line, LineFields } from "../records";
-import { infer, keepsWords, sectionOf, type Section } from "./infer";
+import { infer, inferChange, keepsWords, sectionOf, wordsToEdit, type Section } from "./infer";
 
 const done = { done: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as LineFields;
 const dropped = { dropped: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as LineFields;
@@ -184,6 +184,34 @@ describe("an Idea's words as a line", () => {
   test("are what infer saves, for every cue", () => {
     for (const idea of ["- Milk", "Tyres:", "Call the garage", "  Spare wheel  "]) {
       expect(keepsWords(idea, infer(idea, tickHeavy).words)).toBe(true);
+    }
+  });
+});
+
+describe("the line editor: a saved kind changes only for a cue in the new words, or the person's tap", () => {
+  const saved = (fields: Partial<Line>) => lineOn(projectBy(sam, 1), 1, fields);
+
+  test.each([
+    ["a typo fixed on a Tick stays a Tick, verb or not", saved({ kind: "tick", words: "Measure the gap" }), "Measure the gaps", undefined, { kind: "tick", words: "Measure the gaps", label: "Tick" }],
+    ["a Plain line starting with a verb stays Plain", saved({ kind: "plain", words: "Note" }), "Ring the garage", undefined, { kind: "plain", words: "Ring the garage", label: "Plain" }],
+    ["a list marker makes a list item", saved({ kind: "tick", words: "Milk" }), "- Milk", undefined, { kind: "plain", listItem: true, words: "Milk", label: "List item" }],
+    ["a list item's marker taken away makes it Plain", saved({ kind: "plain", listItem: true, words: "Milk" }), "Milk", undefined, { kind: "plain", words: "Milk", label: "Plain" }],
+    ["a heading's ':' makes a heading", saved({ kind: "plain", words: "Tyres" }), "Tyres:", undefined, { kind: "heading", words: "Tyres", label: "Heading" }],
+    ["a heading's ':' taken away makes it Plain", saved({ kind: "heading", words: "Tyres" }), "Tyres", undefined, { kind: "plain", words: "Tyres", label: "Plain" }],
+    ["the Tick tap", saved({ kind: "plain", words: "Milk" }), "Milk", "tick" as const, { kind: "tick", words: "Milk", label: "Tick" }],
+    ["the Plain tap", saved({ kind: "tick", words: "Milk" }), "Milk", "plain" as const, { kind: "plain", words: "Milk", label: "Plain" }],
+    // A cue counts only if it's new (P19): a pasted "Book a van:" was saved Plain, and stays so.
+    ["a Plain line whose words already end in ':', saved unchanged, stays Plain", saved({ kind: "plain", words: "Book a van:" }), "Book a van:", undefined, { kind: "plain", words: "Book a van:", label: "Plain" }],
+    ["a typo fixed in it stays Plain, ':' and all", saved({ kind: "plain", words: "Book a vna:" }), "Book a van:", undefined, { kind: "plain", words: "Book a van:", label: "Plain" }],
+    ["a Tick whose words end in ':' stays a Tick", saved({ kind: "tick", words: "Ring them:" }), "Ring them back:", undefined, { kind: "tick", words: "Ring them back:", label: "Tick" }],
+    ["the ':' taken away and typed again is still the same cue", saved({ kind: "plain", words: "Book a van:" }), "Book a van", undefined, { kind: "plain", words: "Book a van", label: "Plain" }],
+  ])("%s", (_case, line, typed, escape, shown) => {
+    expect(inferChange(line, typed, escape)).toEqual(shown);
+  });
+
+  test("the words a line opens with in the editor give back its kind", () => {
+    for (const line of [saved({ kind: "plain", listItem: true, words: "Milk" }), saved({ kind: "heading", words: "Tyres" }), saved({ kind: "tick", words: "Milk" })]) {
+      expect(inferChange(line, wordsToEdit(line))).toMatchObject({ kind: line.kind, words: line.words, ...(line.listItem && { listItem: true }) });
     }
   });
 });

@@ -1,0 +1,116 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Saved } from "../ideas/save-watcher";
+import { checkIdeaWords, inferChange, wordsToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
+import { freshId } from "../fresh-id";
+
+/**
+ * Changing a line: its words, with the same live label and Plain/Tick tap as adding (ADR 0005), Drop, and a way
+ * back from its last change. Its words are never lost: a refused Save keeps them here.
+ */
+export function LineEditor({
+  line,
+  lastAction,
+  ids,
+  who,
+  when,
+  send,
+  perform,
+  toast,
+  typed,
+  onClose,
+}: {
+  line: Line;
+  /** The newest action on this line, for Undo of its last change. */
+  lastAction: PageActivity | undefined;
+  ids: { circleId: Command["circleId"]; projectId: ProjectId };
+  who: (person: Line["createdBy"]) => string;
+  when: (at: Line["createdAt"]) => string;
+  send: (command: Command) => Promise<Saved>;
+  perform: (text: string, commands: Command[]) => void;
+  /** A toast whose Undo takes back these actions, already sent. */
+  toast: (text: string, undo: ActivityId[]) => void;
+  /** Tells the page there are words here a reload would lose. */
+  typed: (box: "edit", words: boolean) => void;
+  onClose: (saved?: boolean) => void;
+}) {
+  const [opened] = useState(() => wordsToEdit(line));
+  const [text, setText] = useState(opened);
+  const typing = text !== opened;
+  useEffect(() => {
+    typed("edit", typing);
+    return () => typed("edit", false);
+  }, [typed, typing]);
+  const [escape, setEscape] = useState<Escape>();
+  const [tooLong, setTooLong] = useState(false);
+  /** The line's last change when the editor opened: a Save names it, so anyone's change since is never overwritten. */
+  const [seen, setSeen] = useState(() => line.earlier.at(-1)?.activityId);
+  const now = useRef(line);
+  useEffect(() => {
+    now.current = line;
+  });
+  const busy = useRef(false);
+
+  const shown = inferChange(line, text, escape);
+  const unticks = line.done !== undefined && shown.kind !== "tick";
+  const label = unticks && line.done ? `${shown.label} · no longer ticked (was done by ${who(line.done.by)})` : shown.label;
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (busy.current || shown.words === "") return;
+    if (checkIdeaWords(shown.words) === "tooLong") return setTooLong(true);
+    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
+    busy.current = true;
+    const id = freshId<ActivityId>();
+    const saved = await send({
+      type: "changeLine",
+      id,
+      ...ids,
+      lineId: line.id,
+      words: shown.words,
+      kind: shown.kind,
+      ...(shown.listItem && { listItem: true }),
+      ...(seen && { lastChange: seen }),
+      ...(unticks && { untick: true }),
+    });
+    busy.current = false;
+    if (saved.outcome === "accepted") {
+      toast(`Saved: ${shown.label}.`, [id]);
+      return onClose(true);
+    }
+    // Refused: the page has been read again. The words stay, and a second Save is made knowing what's there now.
+    setSeen(now.current.earlier.at(-1)?.activityId);
+  }
+
+  const changed = lastAction?.verb === "line.changed" ? lastAction : undefined;
+  return (
+    <form className="line-editor" onSubmit={save}>
+      <label className="visually-hidden" htmlFor="line-words">
+        Words
+      </label>
+      <input id="line-words" autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
+      <button type="button" className="kind-label" onClick={() => setEscape(shown.kind === "tick" ? "plain" : "tick")}>
+        {label} <span className="quiet">· make it {shown.kind === "tick" ? "Plain" : "a Tick"}</span>
+      </button>
+      {tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
+      {changed && (
+        <p className="meta">
+          Changed by {who(changed.by)}, {when(changed.at)}
+          <button type="button" className="link" onClick={() => (perform("Undone.", [{ type: "takeBack", id: freshId(), ...ids, activityId: changed.id }]), onClose())}>
+            Undo that change
+          </button>
+        </p>
+      )}
+      <div className="field-row">
+        <button type="submit" className="btn btn-primary">
+          Save
+        </button>
+        <button type="button" className="btn" onClick={() => (perform("Dropped.", [{ type: "dropLine", id: freshId(), ...ids, lineId: line.id }]), onClose(true))}>
+          Drop
+        </button>
+        <button type="button" className="btn" onClick={() => onClose()}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

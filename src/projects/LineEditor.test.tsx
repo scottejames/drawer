@@ -1,0 +1,165 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { fakeHome, type FakeBackend } from "../fake-backend";
+import type { LineId, ProjectId } from "../domain";
+import { freshId as id } from "../fresh-id";
+import { open, pageBy, samAndJo } from "./test-support";
+
+afterEach(cleanup);
+
+const words = () => screen.getByLabelText<HTMLInputElement>("Words");
+const label = () => screen.getByRole("button", { name: /· make it/ });
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+const stored = (backend: FakeBackend) => backend.stored().lines[0];
+
+/** Sam's page with one line, which Jo (or Sam) can also act on through the API. */
+async function onePage(sam: FakeBackend, line: string, kind: "tick" | "plain" = "tick") {
+  const { projectId, added } = await pageBy(sam, "Winter tyres", [[line, kind]]);
+  const page = await open(sam, "Winter tyres");
+  return { page, projectId: projectId as ProjectId, lineId: added[0]?.lineId as LineId };
+}
+
+test("new words keep a Tick a Tick; Save shows them with a toast whose Undo puts the old words back; a second change names the first", async () => {
+  const { sam } = samAndJo();
+  const { page } = await onePage(sam, "Ring the garage");
+
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  expect(words().value).toBe("Ring the garage");
+  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  expect(label().textContent).toBe("Tick · make it Plain");
+  save();
+
+  expect(await page.findByRole("button", { name: "Tick Ring Smiths Garage" })).toBeDefined();
+  expect(screen.getByRole("status").textContent).toBe("Saved: Tick.Undo");
+  fireEvent.click(page.getByRole("button", { name: "Ring Smiths Garage" }));
+  fireEvent.change(words(), { target: { value: "Ring Smiths Garage about tyres" } });
+  save();
+
+  await vi.waitFor(() => expect(screen.queryByLabelText("Words")).toBeNull());
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring Smiths Garage"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a done Tick made Plain says 'no longer ticked (was done by Jo)' before Save, and Save unticks it", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId, lineId } = await pageBy(sam, "Winter tyres", [["Ring the garage", "tick"]]).then(({ projectId: p, added }) => ({ projectId: p, lineId: added[0]?.lineId as LineId }));
+  await jo.api.act({ type: "tickLine", id: id(), circleId: fakeHome.id, projectId, lineId });
+  const page = await open(sam, "Winter tyres");
+
+  fireEvent.click(page.getByRole("button", { name: /^Ring the garage/ }));
+  fireEvent.click(label());
+
+  expect(label().textContent).toBe("Plain · no longer ticked (was done by Jo) · make it a Tick");
+  save();
+  await vi.waitFor(() => expect(stored(sam)).toMatchObject({ kind: "plain" }));
+  expect(stored(sam)?.done).toBeUndefined();
+});
+
+test("Jo changes the words while Sam has the line open: Sam's Save says so and keeps his words; Save again uses them", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, projectId, lineId } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  await jo.api.act({ type: "changeLine", id: id(), circleId: fakeHome.id, projectId, lineId, words: "Ring the garage before 5", kind: "tick" });
+
+  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  save();
+
+  expect((await screen.findByRole("alert")).textContent).toBe("Jo has changed this since, so nothing was changed.");
+  expect(words().value).toBe("Ring Smiths Garage");
+  expect(stored(sam)?.words).toBe("Ring the garage before 5");
+  save();
+  await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring Smiths Garage"));
+});
+
+test("Jo drops the line Sam has open: Sam's Save says it was dropped, and his words aren't lost", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, projectId, lineId } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  await jo.api.act({ type: "dropLine", id: id(), circleId: fakeHome.id, projectId, lineId });
+
+  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  save();
+
+  expect((await screen.findByRole("alert")).textContent).toBe("Jo has dropped this line since, so nothing was changed.");
+  expect(words().value).toBe("Ring Smiths Garage");
+});
+
+test("Drop leaves a struck-through trace; the toast's Undo brings it back", async () => {
+  const { sam } = samAndJo();
+  const { page } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Drop" }));
+
+  expect(page.getByRole("button", { name: "Bring back" })).toBeDefined();
+  await vi.waitFor(() => expect(stored(sam)?.dropped).toBeDefined());
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(stored(sam)?.dropped).toBeUndefined());
+});
+
+test("a lasting way back: the editor offers Undo of the line's last change, long after the toast, even Jo's", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId, added } = await pageBy(sam, "Winter tyres", [["Ring the garage", "tick"]]);
+  // Later than the add by the server's clock, which counts milliseconds.
+  await new Promise((settle) => setTimeout(settle, 5));
+  await jo.api.act({ type: "changeLine", id: id(), circleId: fakeHome.id, projectId, lineId: added[0]?.lineId as LineId, words: "Ring the gargae", kind: "tick" });
+  const page = await open(sam, "Winter tyres");
+  fireEvent.click(page.getByRole("button", { name: "Ring the gargae" }));
+
+  expect(screen.getByText(/^Changed by Jo, today/)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Undo that change" }));
+
+  expect(await page.findByRole("button", { name: "Ring the garage" })).toBeDefined();
+  await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring the garage"));
+  // Taking back is itself an action: Undone's Undo puts Jo's words back.
+  expect(screen.getByRole("status").textContent).toBe("Undone.Undo");
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+  await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring the gargae"));
+});
+
+test("Jo ticks the line while Sam changes its words: Sam's words land and Jo's tick stays", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, projectId, lineId } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  await jo.api.act({ type: "tickLine", id: id(), circleId: fakeHome.id, projectId, lineId });
+
+  save();
+
+  await vi.waitFor(() => expect(stored(sam)).toMatchObject({ words: "Ring Smiths Garage", kind: "tick", done: { by: jo.stored().members[1]?.personId } }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Jo ticks it while Sam makes it Plain: refused, the editor now says it was done by Jo, and Save again unticks it", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, projectId, lineId } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  fireEvent.click(label());
+  expect(label().textContent).toBe("Plain · make it a Tick");
+  await jo.api.act({ type: "tickLine", id: id(), circleId: fakeHome.id, projectId, lineId });
+
+  save();
+
+  await vi.waitFor(() => expect(label().textContent).toBe("Plain · no longer ticked (was done by Jo) · make it a Tick"));
+  expect(stored(sam)).toMatchObject({ kind: "tick", done: {} });
+  save();
+  await vi.waitFor(() => expect(stored(sam)?.kind).toBe("plain"));
+  expect(stored(sam)?.done).toBeUndefined();
+});
+
+test("a pasted 'Book a van:', saved Plain, opened and saved unchanged or with a typo fixed, stays Plain", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Moving", [["Book a vna:", "plain"], ["Boxes", "plain"]]);
+  await open(sam, "Moving");
+
+  fireEvent.click(screen.getByRole("button", { name: "Book a vna:" }));
+  expect(screen.getByRole("button", { name: /· make it/ }).textContent).toBe("Plain · make it a Tick");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.queryByLabelText("Words")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Book a vna:" }));
+  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Book a van:" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await vi.waitFor(() => expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["Book a van:", "plain"], ["Boxes", "plain"]]));
+});

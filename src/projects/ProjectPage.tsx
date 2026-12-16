@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { lastActionOnPage, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { lastActionOn, lastActionOnPage, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { RetryAlert } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
+import { LineEditor } from "./LineEditor";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
 import { addedRuns, dayWord } from "./who-when";
@@ -17,6 +18,7 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
   const [adding, setAdding] = useState<Adding>();
   /** The line last added or changed here in this visit: the add box opens in its section. */
   const [touched, setTouched] = useState<LineId>();
+  const [editing, setEditing] = useState<LineId>();
 
   useEffect(() => openPage(projectId), [openPage, projectId]);
   // Words in the box that aren't a line yet ("- " alone is only the start of one).
@@ -80,7 +82,20 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
             ].filter(Boolean);
             return [
               <li key={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
-                {line.dropped ? (
+                {editing === line.id ? (
+                  <LineEditor
+                    line={line}
+                    lastAction={lastActionOn(line.id, page.activity)}
+                    ids={{ circleId, projectId }}
+                    who={who}
+                    when={(at) => dayWord(at, now)}
+                    send={projects.act}
+                    perform={perform}
+                    toast={(text, ids) => undoable.offer({ text, undo: ids })}
+                    typed={typed}
+                    onClose={(saved) => (setEditing(undefined), saved && setTouched(line.id))}
+                  />
+                ) : line.dropped ? (
                   <>
                     <span className="words">
                       <s>{line.words}</s> <span className="quiet">Dropped</span>
@@ -102,11 +117,19 @@ export function ProjectPage({ projects, undoable, projectId, onBack }: { project
                         {line.done ? "✓" : ""}
                       </button>
                     )}
-                    <span className="words">
-                      {line.listItem && <span aria-hidden="true">• </span>}
-                      {line.kind === "heading" ? <h3>{line.words}</h3> : line.words}
-                      {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
-                    </span>
+                    {line.kind === "heading" ? (
+                      <h3>
+                        <button type="button" className="words" onClick={() => setEditing(line.id)}>
+                          {line.words}
+                        </button>
+                      </h3>
+                    ) : (
+                      <button type="button" className="words" onClick={() => setEditing(line.id)}>
+                        {line.listItem && <span aria-hidden="true">• </span>}
+                        {line.words}
+                        {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
+                      </button>
+                    )}
                   </>
                 )}
               </li>,

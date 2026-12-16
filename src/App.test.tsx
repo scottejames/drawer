@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CircleId } from "./domain";
 import { fakeBackend, fakeCode, fakeHome } from "./fake-backend";
+import { pageBy } from "./projects/test-support";
 
 afterEach(cleanup);
 
@@ -99,6 +100,20 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
     fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
     fireEvent.change(screen.getByLabelText("Add a line"), { target: { value: "Ring Smiths Garage" } });
     fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
+    expect(leaving()).toBe(false);
+  });
+
+  test("new words typed in a line's editor and not yet saved", async () => {
+    const backend = fakeBackend({ signedInAs: "sam@example.com" });
+    await pageBy(backend, "Winter tyres", [["Ring the garage", "tick"]]);
+    render(<App backend={backend} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Winter tyres" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ring the garage" }));
+    expect(leaving()).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Ring Smiths Garage" } });
+    expect(leaving()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(leaving()).toBe(false);
   });
 });

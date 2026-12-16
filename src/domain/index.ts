@@ -6,7 +6,7 @@ export { placesFor, whereAfter, type Where } from "./adding";
 export { applyAccepted } from "./applying";
 export { checkIdeaWords } from "./words";
 export { idFrom, inviteHashFrom, newId, serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
-export { infer, keepsWords, sectionOf, type Escape, type Inferred, type Section } from "./inference/infer";
+export { infer, inferChange, keepsWords, sectionOf, wordsToEdit, type Escape, type Inferred, type Section } from "./inference/infer";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
 export type { AddIdeaToProject, AddLine, ChangeLine, CreateProject, MakeProject, MarkLine, PageCommand, RenameProject } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";

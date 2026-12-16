@@ -20,6 +20,9 @@
 - **Blocked by between Ticks:** dropped by ADR 0006 (a page isn't a sequence, and no round since round 5 needed it). Blocked by between Projects stays.
 - **Times on Dates:** a Date line stores only the day; a time stays in the words as typed (ADR 0006). Add a time field if a heads-up ever needs one.
 - **Limits on invites:** any Member can invite any email, uncapped, and each invite makes a Cognito account that stays after the invite expires. Accepted at friends-only scale (Scott, 15 Dec; ADR 0003 §4.3). If Drawer goes beyond friends: cap pending invites per Member, and remove accounts from invites never used.
+- **A page's own address** (slice 2 PR 3): the app has no routes, so a reload or a shared link lands on Projects, not the page. Add one when someone wants to send a page.
+- **Folding dropped lines away** (slice 2 PR 3): dropped lines stay struck through where they were. A long page may want them folded ("3 dropped") once real pages grow.
+- **One save queue per phone, not per tab** (slice 2 PR 3 review): the Ideas and Projects tabs each send one at a time, so a phone can send an Idea write and a page write at once. Harmless now; PR 4 sends page writes from the Ideas tab, so decide there.
 - **Protections on changing or undoing other people's changes** (Scott, 15 Dec): anyone who can change a Project can change or undo anything on it, so he can tidy up after others (domain decision 33). Ideas to consider then: Undo of someone else's add leaves a trace (a Drop) instead of hiding the line; telling the person whose change it was; viewer and editor roles.
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
