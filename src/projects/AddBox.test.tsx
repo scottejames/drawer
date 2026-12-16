@@ -58,7 +58,7 @@ test("a list: '- ' once, then lines like it; Enter on the empty box adds a blank
   expect(label().textContent).toBe("List item (like the line above) · make it a Tick");
   add();
   expect(screen.getByRole("button", { name: "Blank line" }).textContent).toBe("Blank line");
-  add();
+  fireEvent.keyDown(box(), { key: "Enter" });
   type("Shop shuts at 6");
   expect(label().textContent).toBe("Plain · make it a Tick");
   add();
@@ -427,4 +427,42 @@ test("with two addresses, the second stays plain words after the link's name, no
   const link = await screen.findByRole("link", { name: "Two and" });
   expect(link.getAttribute("href")).toBe("https://example.com/1");
   expect(link.parentElement?.textContent).toContain("Two and https://example.com/2");
+});
+
+test("the Add button never adds a blank line, so fast taps add a line once; only Enter on an empty box adds a gap (ui test 4, #4)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Shopping", []);
+  await open(sam, "Shopping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+  type("- double tap");
+  add();
+  add();
+  add();
+  type("--");
+  expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+  fireEvent.keyDown(box(), { key: "Enter" });
+
+  await vi.waitFor(() => expect(sam.stored().lines.map(({ words, listItem }) => [words, listItem])).toEqual([["double tap", true], ["", undefined]]));
+});
+
+test("Close with typed words asks first, as Archive does; 'no' keeps them (ui test 4, #7)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Shopping", []);
+  await open(sam, "Shopping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Ring the vet");
+  const asked = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(asked).toHaveBeenCalledWith("The words you've typed aren't added yet. Close and lose them?");
+  expect(box().value).toBe("Ring the vet");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByLabelText("Add a line")).toBeNull();
+
+  // An empty box just closes.
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(asked).toHaveBeenCalledTimes(2);
+  asked.mockRestore();
 });

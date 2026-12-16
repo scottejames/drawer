@@ -96,7 +96,11 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
     fireEvent.change(box, { target: { value: "- " } });
     expect(leaving()).toBe(false);
     fireEvent.change(box, { target: { value: "Ring Smiths Garage" } });
+    // Close asks first (ui test 4); yes, and the words have gone.
+    const asked = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(asked).toHaveBeenCalledTimes(1);
+    asked.mockRestore();
     expect(leaving()).toBe(false);
     // Typed, then back to the list: the box has gone, and its words with it.
     fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));

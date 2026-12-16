@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
+import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
 import { checkIdeaWords, goesAfter, infer, inferPasted, linkIn, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
@@ -94,10 +94,9 @@ export function AddBox({
     onChange({ ...adding, after: last.lineId, pasted: undefined, escape: undefined, text: "", heldAt: atNow(), ...next(last.lineId) });
   }
 
-  function add(event: FormEvent) {
+  function add(event: FormEvent | KeyboardEvent) {
     event.preventDefault();
-    // Enter on an empty box adds a blank line (Scott, 16 Dec).
-    if (shown.words !== "" && checkIdeaWords(shown.words) === "tooLong") return onChange({ ...adding, tooLong: true });
+    if (checkIdeaWords(shown.words) === "tooLong") return onChange({ ...adding, tooLong: true });
     // A heading goes where the box is, like any line, and the next lines go under it (review 4, Q1).
     if (shown.kind === "heading") return addLines([shown], adding.where, adding.after, () => `Added a heading: ${shown.words}.`, (lineId) => ({ where: lineId }));
     addLines([shown], adding.where, adding.after, (place) => `Added${place}: ${shown.label}.`, () => ({}));
@@ -158,8 +157,12 @@ export function AddBox({
           value={adding.text}
           onChange={(event) => onChange({ ...adding, text: event.target.value, tooLong: false })}
           onPaste={paste}
+          onKeyDown={(event) => {
+            // Only Enter on an empty box adds a blank line (Scott, 16 Dec); the Add button never does (ui test 4).
+            if (event.key === "Enter" && shown.words === "") add(event);
+          }}
         />
-        <button type="submit" className="btn btn-primary">
+        <button type="submit" className="btn btn-primary" disabled={shown.words === ""}>
           Add
         </button>
       </div>
@@ -177,7 +180,8 @@ export function AddBox({
           ))}
           <option value="end">At the end</option>
         </select>
-        <button type="button" className="btn" onClick={onClose}>
+        {/* Typed words are never lost without asking, as for Archive (ui test 4). */}
+        <button type="button" className="btn" onClick={() => (shown.words === "" || window.confirm("The words you've typed aren't added yet. Close and lose them?")) && onClose()}>
           Close
         </button>
       </div>
