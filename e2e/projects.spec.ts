@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 // browser are two phones on one server, each with its own sign-in.
 const code = "12345678";
 
-type Fake = { failNext(calls: number): void; stored(): { lines: { words: string; removedAt?: string }[] } };
+type Fake = { failNext(calls: number): void; stored(): { lines: { words: string; kind: string; removedAt?: string }[] } };
 
 async function signIn(page: Page, email: string) {
   await page.getByLabel("Your email").fill(email);
@@ -76,16 +76,15 @@ test("Sam makes a Project, adds lines with the live label, ticks, changes, drops
 
   const box = page.getByLabel("Add a line");
   await box.fill("Tyres:");
-  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Heading · make it a Tick");
+  await expect(page.getByRole("button", { name: "Heading" })).toBeVisible();
   await box.press("Enter");
-  await box.fill("Ring Smiths Garage");
+  await box.fill("-- Ring Smiths Garage");
   await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick · make it Plain");
   await box.press("Enter");
   await box.fill("- locking wheel nut");
   await box.press("Enter");
-  await expect(box).toHaveValue("- ");
+  await expect(box).toHaveValue("");
   await expect(box).toBeFocused();
-  await box.press("Enter");
   await expect(lines(page)).toHaveText(["Tyres", "Ring Smiths Garage", "• locking wheel nut"]);
   await tapTargetsAndWidth(page);
   await page.getByRole("button", { name: "Close" }).click();
@@ -96,7 +95,8 @@ test("Sam makes a Project, adds lines with the live label, ticks, changes, drops
   await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage" })).toHaveAttribute("aria-pressed", "false");
 
   await page.getByRole("button", { name: "Ring Smiths Garage", exact: true }).click();
-  await page.getByLabel("Words").fill("Ring Smiths Garage about the tyres");
+  await expect(page.getByLabel("Words")).toHaveValue("-- Ring Smiths Garage");
+  await page.getByLabel("Words").fill("-- Ring Smiths Garage about the tyres");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage about the tyres" })).toBeVisible();
   await page.getByRole("button", { name: "locking wheel nut" }).click();
@@ -205,7 +205,7 @@ test("Sam and Jo on one page from two phones: both lines kept, and Sam's Undo af
 
   // Both add at the top, neither having seen the other's line (Sam's box is still open from making it).
   await jo.getByRole("button", { name: "+ Add a line" }).click();
-  await sam.getByLabel("Add a line").fill("Ring Smiths Garage");
+  await sam.getByLabel("Add a line").fill("-- Ring Smiths Garage");
   await jo.getByLabel("Add a line").fill("Check the spare");
   await sam.getByLabel("Add a line").press("Enter");
   await serverHas(jo, "Ring Smiths Garage");
@@ -350,7 +350,7 @@ test("Jo archives the page Sam has open: Sam's next tick says so, and his page t
   const link = await sam.getByLabel("Invite link").inputValue();
   await sam.getByRole("button", { name: "Done" }).click();
   await makeProject(sam, "Winter tyres");
-  await sam.getByLabel("Add a line").fill("Ring Smiths Garage");
+  await sam.getByLabel("Add a line").fill("-- Ring Smiths Garage");
   await sam.getByLabel("Add a line").press("Enter");
   await sam.getByRole("button", { name: "Close" }).click();
   await serverHas(sam, "Ring Smiths Garage");
@@ -513,6 +513,56 @@ test("picking At the end in Where takes the page to the box, focused, and the li
   expect(errors).toEqual([]);
 });
 
+test("Scott's page: a heading, some lines, then a second heading after a tap on the label; both are saved as headings (16 Dec)", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Write the drawer");
+  const box = page.getByLabel("Add a line");
+  for (const words of ["What it is:", "A family app for Ideas", "Shared by the family"]) {
+    await box.fill(words);
+    await box.press("Enter");
+  }
+  await box.fill("Write the glossary");
+  await page.getByRole("button", { name: /make it a Tick/ }).click();
+  await box.press("Enter");
+  await box.fill("Another heading here:");
+  await expect(page.getByRole("button", { name: "Heading" })).toBeVisible();
+  await box.press("Enter");
+  await box.fill("These are key features:");
+  await box.press("Enter");
+
+  await expect(lines(page)).toHaveText(["What it is", "A family app for Ideas", "Shared by the family", "Write the glossary", "Another heading here", "These are key features"]);
+  expect((await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual([
+    "heading What it is",
+    "plain A family app for Ideas",
+    "plain Shared by the family",
+    "tick Write the glossary",
+    "heading Another heading here",
+    "heading These are key features",
+  ]);
+});
+
+test("a checklist typed with '--' once, then plain lines, then a blank line and a note: Ticks until the blank line", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Camping");
+  const box = page.getByLabel("Add a line");
+  await box.fill("-- Tent");
+  await box.press("Enter");
+  for (const words of ["Pegs", "Mallet"]) {
+    await box.fill(words);
+    await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick (like the line above) · make it Plain");
+    await box.press("Enter");
+  }
+  await box.press("Enter");
+  await box.fill("Site opens at 2");
+  await box.press("Enter");
+
+  await expect(page.getByRole("button", { name: "Tick Mallet" })).toBeVisible();
+  expect((await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual(["tick Tent", "tick Pegs", "tick Mallet", "plain ", "plain Site opens at 2"]);
+  await tapTargetsAndWidth(page);
+});
+
 test("a tap on the label keeps the typing in the box: Enter then adds the line (ui test 2, N3)", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "sam@example.com");
@@ -522,10 +572,10 @@ test("a tap on the label keeps the typing in the box: Enter then adds the line (
   await page.getByRole("button", { name: /make it/ }).click();
 
   await expect(box).toBeFocused();
-  await expect(page.getByRole("button", { name: /make it/ })).toHaveText("Plain · make it a Tick");
+  await expect(page.getByRole("button", { name: /make it/ })).toHaveText("Tick · make it Plain");
   await page.keyboard.press("Enter");
 
-  await expect(lines(page)).toHaveText(["Buy cheese"]);
+  await expect(page.getByRole("button", { name: "Tick Buy cheese" })).toBeVisible();
 });
 
 test("the Add button stays put when the first line is added to an empty page (ui test 2, N5), and an empty page has no empty card (N6)", async ({ page }) => {

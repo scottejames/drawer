@@ -7,7 +7,9 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
 ## Slice 2: line rules you type, blank lines and links (16 Dec 2026)
 Scott's decisions of 16 Dec ([`docs/rounds/slice-2-line-rules-and-links.md`](docs/rounds/slice-2-line-rules-and-links.md)), after a second heading wouldn't save as one.
-- Decisions recorded; ADR 0005's cues amended. The build follows in the next commits.
+- Decisions recorded; ADR 0005's cues amended.
+- **The line rules:** "-- " or "—" makes a Tick, only "- " a list item, and any line ending in ":" a heading (no word limit; a tap on the label never blocks it). A line with no marker is like the line above where it lands ("Tick (like the line above)"). The verb list, the section rule, the held tap and the "- " the box started with are gone. The editor opens a Tick as "-- …", so its kind stays; changed words are read again.
+- **Blank lines:** Enter on an empty box adds one, stored as a Plain line with no words; the next line starts Plain.
 
 ## Slice 2: Ideas become Projects; Archive (16 Dec 2026)
 Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2-proposal.md), "Scott's decisions, 16 Dec"). Tested with the in-memory fake; nothing has touched AWS. **The GraphQL schema changed (`archived` on a Project and in an action's fields): the sandbox needs a redeploy.**

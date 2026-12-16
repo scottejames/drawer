@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { goesAfter, placedAt, placesFor, sectionInto, whereAfter } from "./adding";
+import { goesAfter, placedAt, placesFor, whereAfter } from "./adding";
 import { lineOn, projectBy, sam } from "./fixtures";
 import { byPosition } from "./position";
 import type { Line } from "./records";
@@ -103,18 +103,3 @@ describe("the line the next one goes after, where the add box sits so the new li
   });
 });
 
-describe("the section a line goes into, for its label (e2e, 16 Dec: a line after 60 Plain lines was shown as a Tick)", () => {
-  test.each([
-    ["the top: none", "top" as const, undefined, "top"],
-    ["under a heading: its section", tyres.id, nut.id, tyres.id],
-    ["after a line above every heading: none", "top" as const, intro.id, "top"],
-    ["the end: the end", "end" as const, ring.id, "end"],
-  ])("%s", (_case, where, after, into) => {
-    expect(sectionInto(page, where, after)).toBe(into);
-  });
-
-  test("after a line on a page with no headings: the whole page, as at the end", () => {
-    expect(sectionInto([intro, nut, pressure], "top", nut.id)).toBe("end");
-    expect(sectionInto([intro, nut, pressure], "top", undefined)).toBe("top");
-  });
-});

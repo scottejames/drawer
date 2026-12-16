@@ -19,22 +19,22 @@ async function onePage(sam: FakeBackend, line: string, kind: "tick" | "plain" = 
   return { page, projectId: projectId as ProjectId, lineId: added[0]?.lineId as LineId };
 }
 
-test("new words keep a Tick a Tick; Save shows them with a toast whose Undo puts the old words back; a second change names the first", async () => {
+test("a Tick opens with its '-- ', so new words keep it a Tick; Save shows them with a toast whose Undo puts the old words back; a second change names the first", async () => {
   const { sam } = samAndJo();
   const { page } = await onePage(sam, "Ring the garage");
 
   fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
-  expect(words().value).toBe("Ring the garage");
+  expect(words().value).toBe("-- Ring the garage");
   // Ready to type (ui check, 16 Dec: the focus was left on the page).
   expect(document.activeElement).toBe(words());
-  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
   expect(label().textContent).toBe("Tick · make it Plain");
   save();
 
   expect(await page.findByRole("button", { name: "Tick Ring Smiths Garage" })).toBeDefined();
   expect(screen.getByRole("status").textContent).toBe("Saved: Tick.Undo");
   fireEvent.click(page.getByRole("button", { name: "Ring Smiths Garage" }));
-  fireEvent.change(words(), { target: { value: "Ring Smiths Garage about tyres" } });
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage about tyres" } });
   save();
 
   await vi.waitFor(() => expect(screen.queryByLabelText("Words")).toBeNull());
@@ -64,14 +64,14 @@ test("Jo changes the words while Sam has the line open: Sam's Save says so and k
   fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
   await jo.api.act({ type: "changeLine", id: id(), circleId: fakeHome.id, projectId, lineId, words: "Ring the garage before 5", kind: "tick" });
 
-  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
   save();
 
   const refused = await screen.findByRole("alert");
   expect(refused.textContent).toBe("Jo has changed this since, so nothing was changed.");
   // Said by the editor, not at the foot of a long page (ui and household checks, 16 Dec).
   expect(words().closest("li")?.contains(refused)).toBe(true);
-  expect(words().value).toBe("Ring Smiths Garage");
+  expect(words().value).toBe("-- Ring Smiths Garage");
   expect(stored(sam)?.words).toBe("Ring the garage before 5");
   save();
   await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring Smiths Garage"));
@@ -83,11 +83,11 @@ test("Jo drops the line Sam has open: Sam's Save says it was dropped, and his wo
   fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
   await jo.api.act({ type: "dropLine", id: id(), circleId: fakeHome.id, projectId, lineId });
 
-  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
   save();
 
   expect((await screen.findByRole("alert")).textContent).toBe("Jo has dropped this line since, so nothing was changed.");
-  expect(words().value).toBe("Ring Smiths Garage");
+  expect(words().value).toBe("-- Ring Smiths Garage");
 });
 
 test("Drop leaves a struck-through trace; the toast's Undo brings it back", async () => {
@@ -131,7 +131,7 @@ test("Jo ticks the line while Sam changes its words: Sam's words land and Jo's t
   const { sam, jo } = samAndJo();
   const { page, projectId, lineId } = await onePage(sam, "Ring the garage");
   fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
-  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
   await jo.api.act({ type: "tickLine", id: id(), circleId: fakeHome.id, projectId, lineId });
 
   save();
@@ -157,20 +157,20 @@ test("Jo ticks it while Sam makes it Plain: refused, the editor now says it was 
   expect(stored(sam)?.done).toBeUndefined();
 });
 
-test("a pasted 'Book a van:', saved Plain, opened and saved unchanged or with a typo fixed, stays Plain", async () => {
+test("a line saved before 16 Dec isn't read again: 'Book a vna:' saved Plain stays Plain on Save unchanged; its words changed, it's read under the new rules", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Moving", [["Book a vna:", "plain"], ["Boxes", "plain"]]);
   await open(sam, "Moving");
 
   fireEvent.click(screen.getByRole("button", { name: "Book a vna:" }));
-  expect(screen.getByRole("button", { name: /· make it/ }).textContent).toBe("Plain · make it a Tick");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(screen.queryByLabelText("Words")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Book a vna:" }));
+  expect(screen.getByRole("button", { name: "Heading" })).toBeDefined();
   fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Book a van:" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-  await vi.waitFor(() => expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["Book a van:", "plain"], ["Boxes", "plain"]]));
+  await vi.waitFor(() => expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["Book a van", "heading"], ["Boxes", "plain"]]));
 });
 
 test("the label's tap leaves the typing in Words, and Save or Cancel gives the focus back to the line (ui test 2, N3)", async () => {
@@ -184,7 +184,7 @@ test("the label's tap leaves the typing in Words, and Save or Cancel gives the f
   expect(document.activeElement).toBe(page.getByRole("button", { name: "Ring the garage" }));
 
   fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
-  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
   save();
   await vi.waitFor(() => expect(document.activeElement).toBe(page.getByRole("button", { name: "Ring Smiths Garage" })));
 });

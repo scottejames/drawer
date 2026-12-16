@@ -184,7 +184,8 @@ export function ProjectPage({
                         </button>
                       </h3>
                     ) : (
-                      <button type="button" className="words" onClick={() => setEditing(line.id)}>
+                      // A blank line is a gap one tap target (44 px) tall, opened like any line (Scott, 16 Dec).
+                      <button type="button" className="words" aria-label={line.words === "" ? "A blank line" : undefined} onClick={() => setEditing(line.id)}>
                         {line.listItem && <span aria-hidden="true">• </span>}
                         {line.words}
                         {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}

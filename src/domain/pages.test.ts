@@ -172,11 +172,18 @@ describe("adding a line", () => {
 
   test.each([
     ["a list item that isn't Plain", add("Milk", { kind: "tick", listItem: true })],
-    ["blank words", add("  ")],
+    ["words that are only spaces", add("  ")],
+    ["a blank Tick", add("", { kind: "tick" })],
+    ["a blank list item", add("", { listItem: true })],
+    ["a blank heading", add("", { kind: "heading" })],
     ["over 1,000 characters", add("a".repeat(1001))],
     ["two lines in one", add("Milk\nEggs")],
   ])("%s is invalid", (_what, command) => {
     expect(decide(command, sam.personId, page([]), now)).toEqual(invalid);
+  });
+
+  test("a blank line is a Plain line with no words: Enter on an empty box (Scott, 16 Dec)", () => {
+    expect(decide(add(""), sam.personId, page([]), now)).toMatchObject({ outcome: "accepted", changes: [{ kind: "createLine", line: { kind: "plain", words: "" } }, touch()] });
   });
 
   test.each(["", "A1", "a0", "z".repeat(1001)])("a position that isn't a key (%j) is invalid, so no later add can loop on it", (position) => {

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
-import { checkIdeaWords, infer, type AddLine, placedAt, placesFor, sectionInto, sectionOf, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { checkIdeaWords, goesAfter, infer, inferPasted, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -7,7 +7,7 @@ export interface Adding {
   where: Where;
   /** The line just added in this go: the next goes right after it, and the box sits under it (round 10a). */
   after?: LineId;
-  /** The person's tap on the label, held for the next lines until Where changes or the box closes. */
+  /** The person's tap on the label, for the line being typed only (Scott, 16 Dec). */
   escape?: Escape;
   text: string;
   tooLong?: boolean;
@@ -17,7 +17,7 @@ export interface Adding {
   heldAt?: number;
 }
 
-const switchTo = { plain: "tick", tick: "plain", heading: "tick" } as const;
+const switchTo = { plain: "tick", tick: "plain" } as const;
 
 /** "+ Add a line": one box, with a live label saying what will be saved (ADR 0005), and Where when the page has headings. */
 export function AddBox({
@@ -36,7 +36,9 @@ export function AddBox({
   ids: { circleId: Command["circleId"]; projectId: ProjectId };
 }) {
   const box = useRef<HTMLInputElement>(null);
-  const shown = infer(adding.text, sectionOf(page, sectionInto(page, adding.where, adding.after)), adding.escape);
+  // A line with no marker is like the line directly above where it lands (Scott, 16 Dec).
+  const above = goesAfter(page, adding.where, adding.after);
+  const shown = infer(adding.text, page.find((line) => line.id === above), adding.escape);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
   const heldAt = useRef(adding.heldAt);
 
@@ -93,29 +95,24 @@ export function AddBox({
     const [first, last] = [commands[0], commands.at(-1)];
     if (!first || !last) return;
     onAdd(say(placeText(first.position)), commands);
-    onChange({ ...adding, after: last.lineId, pasted: undefined, heldAt: atNow(), ...next(last.lineId) });
+    onChange({ ...adding, after: last.lineId, pasted: undefined, escape: undefined, text: "", heldAt: atNow(), ...next(last.lineId) });
   }
 
   function add(event: FormEvent) {
     event.preventDefault();
-    if (shown.words === "") {
-      // An empty "- " ends the list.
-      if (adding.text.trim() !== "") onChange({ ...adding, text: "" });
-      return;
-    }
-    if (checkIdeaWords(shown.words) === "tooLong") return onChange({ ...adding, tooLong: true });
-    const text = shown.listItem ? "- " : "";
+    // Enter on an empty box adds a blank line (Scott, 16 Dec).
+    if (shown.words !== "" && checkIdeaWords(shown.words) === "tooLong") return onChange({ ...adding, tooLong: true });
     // A heading goes where the box is, like any line, and the next lines go under it (review 4, Q1).
-    if (shown.kind === "heading") return addLines([shown], adding.where, adding.after, () => `Added a heading: ${shown.words}.`, (lineId) => ({ where: lineId, escape: undefined, text }));
-    addLines([shown], adding.where, adding.after, (place) => `Added${place}: ${shown.label}.`, () => ({ text }));
+    if (shown.kind === "heading") return addLines([shown], adding.where, adding.after, () => `Added a heading: ${shown.words}.`, (lineId) => ({ where: lineId }));
+    addLines([shown], adding.where, adding.after, (place) => `Added${place}: ${shown.label}.`, () => ({}));
   }
 
-  /** A paste of several lines is shown first, each chosen as Plain (a list item stays one), in order. */
+  /** A paste of several lines is shown first, each Plain unless it starts with "- " or "-- ", in order. */
   function paste(event: ClipboardEvent<HTMLInputElement>) {
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;
     event.preventDefault();
-    const pasted = text.split(/\r?\n|\r/).map((each) => infer(each, undefined, "plain")).filter((each) => each.words !== "");
+    const pasted = text.split(/\r?\n|\r/).map(inferPasted).filter((each) => each.words !== "");
     if (pasted.length === 0) return;
     if (pasted.some((each) => checkIdeaWords(each.words) === "tooLong")) return onChange({ ...adding, tooLong: true });
     onChange({ ...adding, pasted, tooLong: false });
@@ -170,20 +167,12 @@ export function AddBox({
           Add
         </button>
       </div>
-      {/* The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3). */}
-      <button
-        type="button"
-        className="kind-label"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => (onChange({ ...adding, escape: switchTo[shown.kind] }), box.current?.focus({ preventScroll: true }))}
-      >
-        {shown.label} <span className="quiet">· make it {switchTo[shown.kind] === "tick" ? "a Tick" : "Plain"}</span>
-      </button>
+      <KindLabel shown={shown} onTap={(escape) => (onChange({ ...adding, escape }), box.current?.focus({ preventScroll: true }))} />
       {adding.tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       <div className="field-row">
         {/* Always shown, so where a line goes is never a surprise (Scott, 16 Dec). */}
         <label htmlFor="add-where">Where</label>
-        <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, escape: undefined, heldAt: atNow() })}>
+        <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, heldAt: atNow() })}>
           <option value="top">Top of the page</option>
           {headings.map((heading) => (
             <option key={heading.id} value={heading.id}>
@@ -197,5 +186,20 @@ export function AddBox({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The label under a box: what will be saved. A tap offers Plain or Tick for this line; a heading and a blank line
+ * have no other choice, since a ":" at the end or an empty box always means them (Scott, 16 Dec).
+ */
+export function KindLabel({ shown, onTap }: { shown: Inferred; onTap: (escape: Escape) => void }) {
+  const other = shown.kind === "heading" || shown.words === "" ? undefined : switchTo[shown.kind];
+  return (
+    // The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3).
+    <button type="button" className="kind-label" disabled={other === undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => other && onTap(other)}>
+      {shown.label}
+      {other && <span className="quiet"> · make it {other === "tick" ? "a Tick" : "Plain"}</span>}
+    </button>
   );
 }

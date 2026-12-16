@@ -2,11 +2,11 @@
 // No React or AWS imports, so it can be tested exhaustively on its own.
 // Exports grow with what the handler and the app import.
 export { decide, withinClockWindow, type Accepted, type Change, type Command, type Decision, type Reason, type Reworded } from "./decide";
-export { goesAfter, placedAt, placesFor, sectionInto, whereAfter, type Where } from "./adding";
+export { goesAfter, placedAt, placesFor, whereAfter, type Where } from "./adding";
 export { applyAccepted } from "./applying";
 export { checkIdeaWords } from "./words";
 export { idFrom, inviteHashFrom, newId, serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
-export { infer, inferChange, sectionOf, wordsToEdit, type Escape, type Inferred, type Section } from "./inference/infer";
+export { infer, inferPasted, wordsToEdit, type Escape, type Inferred } from "./inference/infer";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
 export type { AddLine, ArchiveProject, ChangeLine, MakeProject, MarkLine, PageCommand, RenameProject } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";

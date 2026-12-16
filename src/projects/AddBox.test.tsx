@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ActAnswer } from "../backend";
-import type { LineKind } from "../domain";
 import { open, pageBy, samAndJo } from "./test-support";
 
 afterEach(cleanup);
@@ -15,31 +14,37 @@ function type(words: string) {
 const add = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
 const storedWords = (backend: ReturnType<typeof samAndJo>["sam"]) => backend.stored().lines.map((line) => line.words);
 
-test("the label says what will be saved as you type; a tap makes it Plain, and that holds for the next line until Where changes", async () => {
+test("a line with no marker is like the line above where it lands; a tap on the label is for that line only", async () => {
   const { sam } = samAndJo();
-  await pageBy(sam, "Winter tyres", [["Tyres", "heading"], ...[1, 2, 3].map((n): [string, LineKind] => [`Get tyre ${n}`, "tick"]), ["Garage", "heading"]]);
+  await pageBy(sam, "Winter tyres", [["Tyres", "heading"], ["Get tyre 1", "tick"], ["Garage", "heading"], ["Kwik Fit is cheapest", "plain"]]);
   await open(sam, "Winter tyres");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  expect(screen.getByLabelText<HTMLSelectElement>("Where").value).not.toBe("top");
+  // Mid-page, under Tyres: the line above is a Tick.
   fireEvent.change(screen.getByLabelText("Where"), { target: { value: sam.stored().lines[0]?.id } });
 
   type("Pressure 32 psi");
-  expect(label().textContent).toBe("Tick (like the rest of Tyres) · make it Plain");
+  expect(label().textContent).toBe("Tick (like the line above) · make it Plain");
   fireEvent.click(label());
   expect(label().textContent).toBe("Plain · make it a Tick");
   add();
+  // The tap was for that line only: this one follows the line above, now Plain.
   type("Locking nut");
   expect(label().textContent).toBe("Plain · make it a Tick");
+  type("-- Locking nut");
+  expect(label().textContent).toBe("Tick · make it Plain");
   add();
-  await vi.waitFor(() => expect(lines().slice(0, 6)).toEqual(["Tyres", "Get tyre 1", "Get tyre 2", "Get tyre 3", "Pressure 32 psi", "Locking nut"]));
+  type("Spare wheel");
+  expect(label().textContent).toBe("Tick (like the line above) · make it Plain");
+  add();
+  await vi.waitFor(() => expect(lines().slice(0, 5)).toEqual(["Tyres", "Get tyre 1", "Pressure 32 psi", "Locking nut", "Spare wheel"]));
+  await vi.waitFor(() => expect(sam.stored().lines.filter((line) => line.kind === "tick").map((line) => line.words)).toEqual(["Get tyre 1", "Locking nut", "Spare wheel"]));
 
   fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
   type("Ring Smiths Garage");
-  expect(label().textContent).toBe("Tick · make it Plain");
-  await vi.waitFor(() => expect(sam.stored().lines.filter((line) => line.kind === "plain").map((line) => line.words)).toEqual(["Pressure 32 psi", "Locking nut"]));
+  expect(label().textContent).toBe("Plain · make it a Tick");
 });
 
-test("after a list item the box starts the next with '- ', and an empty '- ' ends the list", async () => {
+test("a list: '- ' once, then lines like it; Enter on the empty box adds a blank line, which ends the list", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Shopping", []);
   await open(sam, "Shopping");
@@ -48,14 +53,50 @@ test("after a list item the box starts the next with '- ', and an empty '- ' end
   type("- milk");
   expect(label().textContent).toBe("List item · make it a Tick");
   add();
-  expect(box().value).toBe("- ");
-  type("- eggs");
+  expect(box().value).toBe("");
+  type("eggs");
+  expect(label().textContent).toBe("List item (like the line above) · make it a Tick");
   add();
+  expect(screen.getByRole("button", { name: "Blank line" }).textContent).toBe("Blank line");
+  add();
+  type("Shop shuts at 6");
+  expect(label().textContent).toBe("Plain · make it a Tick");
   add();
 
-  expect(box().value).toBe("");
-  await vi.waitFor(() => expect(lines()).toEqual(["• milk", "• eggs", expect.stringContaining("Add")]));
-  await vi.waitFor(() => expect(storedWords(sam)).toEqual(["milk", "eggs"]));
+  await vi.waitFor(() => expect(lines()).toEqual(["• milk", "• eggs", "", "Shop shuts at 6", expect.stringContaining("Add")]));
+  // Shown as a small gap, which can be opened like any line, to type into or drop.
+  fireEvent.click(screen.getByRole("button", { name: "A blank line" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("");
+  await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words, listItem }) => [kind, words, listItem])).toEqual([["plain", "milk", true], ["plain", "eggs", true], ["plain", "", undefined], ["plain", "Shop shuts at 6", undefined]]));
+});
+
+test("a second heading, under a first and after a tap on the label, is saved as a heading, with no word limit (Scott, 16 Dec)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Write the drawer", []);
+  await open(sam, "Write the drawer");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  for (const words of ["Overview:", "A family app", "-- Write the spec"]) {
+    type(words);
+    add();
+  }
+  type("Check the glossary");
+  fireEvent.click(label());
+  add();
+  type("Another heading here:");
+  expect(screen.getByRole("button", { name: "Heading" })).toBeDefined();
+  add();
+  type("These are key features:");
+  add();
+  await vi.waitFor(() =>
+    expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([
+      ["heading", "Overview"],
+      ["plain", "A family app"],
+      ["tick", "Write the spec"],
+      ["plain", "Check the glossary"],
+      ["heading", "Another heading here"],
+      ["heading", "These are key features"],
+    ]),
+  );
 });
 
 test("the box follows what you add: it sits under the new line, with the focus; a heading goes there too, and the next line under it", async () => {
@@ -72,7 +113,7 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   expect(document.activeElement).toBe(box());
 
   type("Spare wheel:");
-  expect(label().textContent).toBe("Heading · make it a Tick");
+  expect(screen.getByRole("button", { name: "Heading" })).toBeDefined();
   add();
   type("Jack");
   add();

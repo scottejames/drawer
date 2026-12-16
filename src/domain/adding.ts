@@ -29,15 +29,6 @@ export function goesAfter(page: readonly Line[], where: Where, after?: LineId): 
   return page.some((line) => line.id === after) ? after : lastOf(page, where);
 }
 
-/**
- * The section a line added at `where` (after `after`) goes into, as `sectionOf` takes it, so its label reads the
- * section it lands in: after a line on a page with no headings, that's the whole page, as at the end.
- */
-export function sectionInto(page: readonly Line[], where: Where, after?: LineId): Where {
-  const placed = page.some((line) => line.id === after);
-  return where === "top" && placed && !page.some(startsSection) ? "end" : where;
-}
-
 /** The line a new one at `where` goes after; none at the top. A heading that isn't there any more means the end. */
 function lastOf(page: readonly Line[], where: Where): LineId | undefined {
   if (where === "top") return undefined;

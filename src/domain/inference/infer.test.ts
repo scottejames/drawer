@@ -1,201 +1,119 @@
 import { describe, expect, test } from "vitest";
-import { jo, lineOn, projectBy, sam } from "../fixtures";
-import type { Line, LineFields } from "../records";
-import { infer, inferChange, sectionOf, wordsToEdit, type Section } from "./infer";
+import { lineOn, projectBy, sam } from "../fixtures";
+import type { Line } from "../records";
+import { infer, inferPasted, wordsToEdit } from "./infer";
 
-const done = { done: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as LineFields;
-const dropped = { dropped: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as LineFields;
+/** A saved line of this kind, as the line above where a new one lands. */
+const above = (fields: Partial<Line>) => lineOn(projectBy(sam, 1), 1, fields);
+const tick = above({ kind: "tick", words: "Ring the garage" });
+const listItem = above({ kind: "plain", listItem: true, words: "Milk" });
+const heading = above({ kind: "heading", words: "Tyres" });
+const plain = above({ kind: "plain", words: "Kwik Fit is cheapest" });
+const blank = above({ kind: "plain", words: "" });
 
-/** A section called "Tyres" holding lines of these kinds. */
-function tyres(...kinds: LineFields[]): Section {
-  return { name: "Tyres", lines: kinds.map((fields, n) => lineOn(projectBy(sam, 1), n, fields)) };
-}
-const tick: LineFields = { kind: "tick" };
-const plain: LineFields = { kind: "plain" };
-const tickHeavy = tyres(tick, tick, plain);
-const plainHeavy = tyres(plain, plain, tick);
-
-describe("cue 0: a list item", () => {
-  test.each(["- Milk", "* Milk", "• Milk", "  -   Milk  "])("%j is a list item, the marker kept as the flag, not the words", (typed) => {
-    expect(infer(typed, undefined)).toEqual({ kind: "plain", listItem: true, words: "Milk", label: "List item" });
-  });
-
-  test("no other cue is tried: a heading or a verb after the marker stays a list item, even in a tick-heavy section", () => {
-    expect(infer("- Tyres:", tickHeavy)).toMatchObject({ kind: "plain", listItem: true, words: "Tyres:" });
-    expect(infer("- Buy milk", tickHeavy)).toMatchObject({ kind: "plain", listItem: true, words: "Buy milk", label: "List item" });
-  });
-
-  test("a bare marker is an empty list item, which ends the list", () => {
-    expect(infer("- ", undefined)).toMatchObject({ kind: "plain", listItem: true, words: "" });
-  });
-
-  test.each(["-5 degrees tonight", "*important", "Milk - and eggs"])("%j has no marker at the start, so isn't one", (typed) => {
-    expect(infer(typed, undefined)).not.toHaveProperty("listItem");
-  });
-});
-
-describe("cue 4: a heading", () => {
+// Scott, 16 Dec: what a line is comes from what's typed, the same way every time.
+describe("a heading: any line ending in ':'", () => {
   test.each([
     ["Tyres:", "Tyres"],
-    ["Who to ask :", "Who to ask"],
-    ["Things to take camping:", "Things to take camping"],
-  ])("%j is a Heading, saved without its colon", (typed, words) => {
+    ["Another heading here:", "Another heading here"],
+    ["These are key features:", "These are key features"],
+    ["  Things to take to the campsite in July:  ", "Things to take to the campsite in July"],
+  ])("%j is a heading, the ':' not kept, with no word limit", (typed, words) => {
     expect(infer(typed, undefined)).toEqual({ kind: "heading", words, label: "Heading" });
   });
 
-  test.each(["Five words is too many:", "Tyres: Kwik Fit", "Call: Jo", ":", "@Jo:", "Ring @Bob:"])("%j isn't a heading", (typed) => {
+  test("a second heading, typed under a first, is a heading (Scott's case on the test site)", () => {
+    expect(infer("These are key features:", heading)).toMatchObject({ kind: "heading" });
+    expect(infer("These are key features:", tick)).toMatchObject({ kind: "heading" });
+  });
+
+  test("a tap on the label never blocks it", () => {
+    expect(infer("Another heading here:", undefined, "plain")).toMatchObject({ kind: "heading" });
+    expect(infer("Another heading here:", undefined, "tick")).toMatchObject({ kind: "heading" });
+  });
+
+  test.each(["Tyres: Kwik Fit", ":", "Ring @Bob:", "@Jo:"])("%j isn't a heading", (typed) => {
     expect(infer(typed, undefined).kind).not.toBe("heading");
   });
+});
 
-  test("comes before the section, so a heading typed into a tick-heavy section is still a heading", () => {
-    expect(infer("Spares:", tickHeavy)).toMatchObject({ kind: "heading", label: "Heading" });
+describe("a list item: '- ' at the start", () => {
+  test.each(["- Milk", "  -   Milk  "])("%j is a list item, the marker kept as the flag", (typed) => {
+    expect(infer(typed, undefined)).toEqual({ kind: "plain", listItem: true, words: "Milk", label: "List item" });
+  });
+
+  test.each(["* Milk", "• Milk", "-5 degrees tonight", "Milk - and eggs"])("%j isn't one: only '- ' is a marker", (typed) => {
+    expect(infer(typed, undefined)).toEqual({ kind: "plain", words: typed.trim(), label: "Plain" });
   });
 });
 
-describe("cue 5: the section", () => {
-  test("the same words get a different label under a tick-heavy section, and the label says why", () => {
-    expect(infer("Spare wheel", undefined)).toEqual({ kind: "plain", words: "Spare wheel", label: "Plain" });
-    expect(infer("Spare wheel", tickHeavy)).toEqual({ kind: "tick", words: "Spare wheel", label: "Tick (like the rest of Tyres)" });
+describe("a Tick: '-- ' or a long dash at the start", () => {
+  test.each(["-- Ring the garage", "—Ring the garage", "— Ring the garage", "  --   Ring the garage"])("%j is a Tick", (typed) => {
+    expect(infer(typed, undefined)).toEqual({ kind: "tick", words: "Ring the garage", label: "Tick" });
   });
 
-  test("a Plain-heavy section overrules the verb list, and says so", () => {
-    expect(infer("Call the garage", plainHeavy)).toEqual({ kind: "plain", words: "Call the garage", label: "Plain (like the rest of Tyres)" });
+  test("no verb guess: 'Ring the garage' alone is Plain", () => {
+    expect(infer("Ring the garage", undefined)).toEqual({ kind: "plain", words: "Ring the garage", label: "Plain" });
+  });
+});
+
+describe("no marker: like the line directly above", () => {
+  test("after a Tick, a Tick: a checklist typed with '--' once", () => {
+    expect(infer("Check the spare", tick)).toEqual({ kind: "tick", words: "Check the spare", label: "Tick (like the line above)" });
   });
 
-  test("a Plain-heavy section isn't named when it agrees with the words anyway", () => {
-    expect(infer("Spare wheel", plainHeavy).label).toBe("Plain");
+  test("after a list item, a list item", () => {
+    expect(infer("Eggs", listItem)).toEqual({ kind: "plain", listItem: true, words: "Eggs", label: "List item (like the line above)" });
   });
 
   test.each([
-    ["two lines", tyres(tick, tick)],
-    ["a tie", tyres(tick, tick, plain, plain)],
-    ["done Ticks, which are a record", tyres(tick, { ...tick, ...done }, { ...tick, ...done }, plain)],
-    ["dropped lines, which are gone from the work", tyres(tick, { ...tick, ...dropped }, { ...tick, ...dropped })],
-    ["headings, which aren't Ticks or Plain", tyres(tick, tick, { kind: "heading" })],
-    ["an empty section", tyres()],
-  ])("has no opinion with %s", (_what, section) => {
-    expect(infer("Spare wheel", section)).toMatchObject({ kind: "plain", label: "Plain" });
+    ["a heading", heading],
+    ["a Plain line", plain],
+    ["a blank line, which resets", blank],
+    ["nothing, at the top", undefined],
+  ])("after %s, Plain", (_case, line) => {
+    expect(infer("Check the spare", line)).toEqual({ kind: "plain", words: "Check the spare", label: "Plain" });
   });
 
-  test("with no opinion, the verb list decides: a tie doesn't overrule it", () => {
-    expect(infer("Call the garage", tyres(tick, tick, plain, plain))).toEqual({ kind: "tick", words: "Call the garage", label: "Tick" });
-  });
-
-  test("a list item counts as Plain", () => {
-    expect(infer("Call the garage", tyres({ ...plain, listItem: true }, { ...plain, listItem: true }, tick)).kind).toBe("plain");
-  });
-
-  test.each(["Tyres Fri", "Tyres 17/12", "Tyres tomorrow", "Tyres 18 Dec", "Tyres Dec 18th"])(
-    "%j still follows the section, but the label doesn't name it: the words hold a date the reader can't read yet",
-    (typed) => {
-      expect(infer(typed, tickHeavy)).toMatchObject({ kind: "tick", label: "Tick" });
-    },
-  );
-
-  test("before anything is typed, the label says what the section would make", () => {
-    expect(infer("", tickHeavy)).toEqual({ kind: "tick", words: "", label: "Tick (like the rest of Tyres)" });
-    expect(infer("", undefined)).toEqual({ kind: "plain", words: "", label: "Plain" });
+  test("a marker always wins, over the line above and over a ':'", () => {
+    expect(infer("- Things to pack:", undefined)).toMatchObject({ kind: "plain", listItem: true, words: "Things to pack:" });
+    expect(infer("- Eggs", tick)).toMatchObject({ kind: "plain", listItem: true });
+    expect(infer("-- Eggs", listItem)).toMatchObject({ kind: "tick" });
+    expect(infer("Eggs:", tick)).toMatchObject({ kind: "heading" });
   });
 });
 
-describe("cue 6: the verb list", () => {
-  test.each(["Call the garage", "pick up the van", "Pick  up the van", "Ask @Jo about Sat", "Pay £30 deposit", "Renew Zoë's pass"])(
-    "%j starts with a verb, then a word: a Tick",
-    (typed) => {
-      expect(infer(typed, undefined)).toMatchObject({ kind: "tick", label: "Tick" });
-    },
-  );
-
-  test.each(["Call: Mon", "Buy 2 tyres", "Callum's number", "Get", "Order number 4471", "Garage to call back"])(
-    "%j isn't a verb then a word: Plain",
-    (typed) => {
-      expect(infer(typed, undefined).kind).toBe("plain");
-    },
-  );
-});
-
-describe("tapping the label (Plain or Tick)", () => {
-  test("Plain keeps the words exactly, whatever cue they hold, apart from a list marker", () => {
-    expect(infer("Tyres:", tickHeavy, "plain")).toEqual({ kind: "plain", words: "Tyres:", label: "Plain" });
-    expect(infer("Call the garage", undefined, "plain")).toEqual({ kind: "plain", words: "Call the garage", label: "Plain" });
-    expect(infer("- Milk", undefined, "plain")).toMatchObject({ kind: "plain", listItem: true });
-  });
-
-  test("Tick makes a Tick, even under a Plain-heavy section, and takes a list marker off the words", () => {
-    expect(infer("Spare wheel", plainHeavy, "tick")).toEqual({ kind: "tick", words: "Spare wheel", label: "Tick" });
-    expect(infer("- Buy milk", undefined, "tick")).toEqual({ kind: "tick", words: "Buy milk", label: "Tick" });
+describe("a tap on the label: this line only", () => {
+  test("Plain or Tick, whatever the marker or the line above", () => {
+    expect(infer("Check the spare", tick, "plain")).toEqual({ kind: "plain", words: "Check the spare", label: "Plain" });
+    expect(infer("- Milk", undefined, "tick")).toEqual({ kind: "tick", words: "Milk", label: "Tick" });
+    expect(infer("-- Milk", undefined, "plain")).toEqual({ kind: "plain", words: "Milk", label: "Plain" });
   });
 });
 
-describe("the section a line goes into", () => {
-  const project = projectBy(sam, 1);
-  const first = lineOn(project, 0, { kind: "tick" });
-  const tyresHeading = lineOn(project, 1, { kind: "heading", words: "Tyres" });
-  const tyre1 = lineOn(project, 2, { kind: "tick" });
-  const tyre2 = lineOn(project, 3, { kind: "tick" });
-  const sparesHeading = lineOn(project, 4, { kind: "heading", words: "Spares" });
-  const spare = lineOn(project, 5);
-  const page: Line[] = [first, tyresHeading, tyre1, tyre2, sparesHeading, spare];
-
-  test("under a heading: the lines up to the next heading", () => {
-    expect(sectionOf(page, tyresHeading.id)).toEqual({ name: "Tyres", lines: [tyre1, tyre2] });
-  });
-
-  test("at the end: the last heading's section", () => {
-    expect(sectionOf(page, "end")).toEqual({ name: "Spares", lines: [spare] });
-    expect(sectionOf(page, sparesHeading.id)).toEqual(sectionOf(page, "end"));
-  });
-
-  test("at the end of a page with no headings: the whole page", () => {
-    const noHeadings = [first, tyre1, tyre2];
-    expect(sectionOf(noHeadings, "end")).toEqual({ name: "the page", lines: noHeadings });
-  });
-
-  test("a heading with nothing under it is an empty section", () => {
-    expect(sectionOf([...page, lineOn(project, 6, { kind: "heading", words: "Notes" })], "end")).toEqual({ name: "Notes", lines: [] });
-  });
-
-  test("a dropped heading starts no section: its lines belong to the heading above", () => {
-    const droppedSpares = { ...sparesHeading, dropped: { by: jo.personId, at: "2026-12-14T09:00:00.000Z" } } as Line;
-    const withDropped = [first, tyresHeading, tyre1, tyre2, droppedSpares, spare];
-
-    expect(sectionOf(withDropped, "end")).toEqual({ name: "Tyres", lines: [tyre1, tyre2, droppedSpares, spare] });
-    // Adding right under the struck-through heading adds to the section it's in.
-    expect(sectionOf(withDropped, droppedSpares.id)).toEqual(sectionOf(withDropped, "end"));
-    // With no heading above it, it's in no section, like the top of the page.
-    expect(sectionOf([first, droppedSpares, spare, tyresHeading, tyre1], droppedSpares.id)).toBeUndefined();
-  });
-
-  test("the top of the page, or a line that isn't a heading, is no section", () => {
-    expect(sectionOf(page, "top")).toBeUndefined();
-    expect(sectionOf(page, first.id)).toBeUndefined();
-  });
+test("an empty box is a blank line", () => {
+  expect(infer("  ", tick)).toEqual({ kind: "plain", words: "", label: "Blank line" });
 });
 
-describe("the line editor: a saved kind changes only for a cue in the new words, or the person's tap", () => {
-  const saved = (fields: Partial<Line>) => lineOn(projectBy(sam, 1), 1, fields);
-
+describe("a pasted line: markers count, but never a heading and never the line above", () => {
   test.each([
-    ["a typo fixed on a Tick stays a Tick, verb or not", saved({ kind: "tick", words: "Measure the gap" }), "Measure the gaps", undefined, { kind: "tick", words: "Measure the gaps", label: "Tick" }],
-    ["a Plain line starting with a verb stays Plain", saved({ kind: "plain", words: "Note" }), "Ring the garage", undefined, { kind: "plain", words: "Ring the garage", label: "Plain" }],
-    ["a list marker makes a list item", saved({ kind: "tick", words: "Milk" }), "- Milk", undefined, { kind: "plain", listItem: true, words: "Milk", label: "List item" }],
-    ["a list item's marker taken away makes it Plain", saved({ kind: "plain", listItem: true, words: "Milk" }), "Milk", undefined, { kind: "plain", words: "Milk", label: "Plain" }],
-    ["a heading's ':' makes a heading", saved({ kind: "plain", words: "Tyres" }), "Tyres:", undefined, { kind: "heading", words: "Tyres", label: "Heading" }],
-    ["a heading's ':' taken away makes it Plain", saved({ kind: "heading", words: "Tyres" }), "Tyres", undefined, { kind: "plain", words: "Tyres", label: "Plain" }],
-    ["the Tick tap", saved({ kind: "plain", words: "Milk" }), "Milk", "tick" as const, { kind: "tick", words: "Milk", label: "Tick" }],
-    ["the Plain tap", saved({ kind: "tick", words: "Milk" }), "Milk", "plain" as const, { kind: "plain", words: "Milk", label: "Plain" }],
-    // A cue counts only if it's new (P19): a pasted "Book a van:" was saved Plain, and stays so.
-    ["a Plain line whose words already end in ':', saved unchanged, stays Plain", saved({ kind: "plain", words: "Book a van:" }), "Book a van:", undefined, { kind: "plain", words: "Book a van:", label: "Plain" }],
-    ["a typo fixed in it stays Plain, ':' and all", saved({ kind: "plain", words: "Book a vna:" }), "Book a van:", undefined, { kind: "plain", words: "Book a van:", label: "Plain" }],
-    ["a Tick whose words end in ':' stays a Tick", saved({ kind: "tick", words: "Ring them:" }), "Ring them back:", undefined, { kind: "tick", words: "Ring them back:", label: "Tick" }],
-    ["the ':' taken away and typed again is still the same cue", saved({ kind: "plain", words: "Book a van:" }), "Book a van", undefined, { kind: "plain", words: "Book a van", label: "Plain" }],
-  ])("%s", (_case, line, typed, escape, shown) => {
-    expect(inferChange(line, typed, escape)).toEqual(shown);
+    ["- passports", { kind: "plain", listItem: true, words: "passports" }],
+    ["-- Book a van", { kind: "tick", words: "Book a van" }],
+    ["Book a van:", { kind: "plain", words: "Book a van:" }],
+    ["Thing 5", { kind: "plain", words: "Thing 5" }],
+  ])("%j", (typed, made) => {
+    expect(inferPasted(typed)).toMatchObject(made);
   });
+});
 
-  test("the words a line opens with in the editor give back its kind", () => {
-    for (const line of [saved({ kind: "plain", listItem: true, words: "Milk" }), saved({ kind: "heading", words: "Tyres" }), saved({ kind: "tick", words: "Milk" })]) {
-      expect(inferChange(line, wordsToEdit(line))).toMatchObject({ kind: line.kind, words: line.words, ...(line.listItem && { listItem: true }) });
-    }
+describe("the line editor: the words open with their marker, and Save reads them again", () => {
+  test.each([
+    [{ kind: "tick", words: "Ring the garage" }, "-- Ring the garage"],
+    [{ kind: "plain", listItem: true, words: "Milk" }, "- Milk"],
+    [{ kind: "heading", words: "Tyres" }, "Tyres:"],
+    [{ kind: "plain", words: "Kwik Fit" }, "Kwik Fit"],
+  ] as const)("%o opens as %j, which reads back as the same kind", (line, opened) => {
+    expect(wordsToEdit(line)).toBe(opened);
+    expect(infer(opened, undefined)).toMatchObject(line);
   });
 });

@@ -118,7 +118,7 @@ One row on a Project's page. Each line has one **kind**, its words, and fields s
 _Avoid_: item, row (in product language), block
 
 **kind**:
-What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from the line's own words and the section it goes under, shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label; the choice lasts for the following lines until Where changes. The line editor works the same way (words, label, escape), and changes a saved kind only for a cue in the new words, shown before Save. The kind never changes by itself.
+What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The only escapes are **Plain** and **Tick**, by tapping the label, for that line only. The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
 _Avoid_: type, format
 
 **Plain**:

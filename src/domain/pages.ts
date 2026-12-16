@@ -95,9 +95,13 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
   return checkIdeaWords(words) === "ok" && !/[\r\n]/.test(words) && (listItem === undefined || kind === "plain");
 }
 
-/** A new line's words, and a key that later adds can make keys beside. */
+/**
+ * A new line's words, and a key that later adds can make keys beside. A blank line (Enter on an empty box: Scott,
+ * 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or field.
+ */
 function newLineWorks(command: AddLine): boolean {
-  return shapeWorks(command) && positionFrom(command.position) !== undefined;
+  const blank = command.words === "" && command.kind === "plain" && command.listItem === undefined;
+  return (blank || shapeWorks(command)) && positionFrom(command.position) !== undefined;
 }
 
 /** The Idea being made into a Project: the actor's own, still unsorted. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Saved } from "../ideas/save-watcher";
-import { checkIdeaWords, inferChange, wordsToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
+import { checkIdeaWords, infer, wordsToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
+import { KindLabel } from "./AddBox";
 import { freshId } from "../fresh-id";
 
 /**
@@ -54,7 +55,8 @@ export function LineEditor({
   // Ready to type (ui check, 16 Dec).
   useEffect(() => input.current?.focus(), []);
 
-  const shown = inferChange(line, text, escape);
+  // Changed words are read again under the rules of the day; a line opened and saved as it was stays as it was (P19).
+  const shown = infer(text, undefined, escape);
   const unticks = line.done !== undefined && shown.kind !== "tick";
   const label = unticks && line.done ? `${shown.label} · no longer ticked (was done by ${who(line.done.by)})` : shown.label;
 
@@ -62,7 +64,7 @@ export function LineEditor({
     event.preventDefault();
     if (busy.current || shown.words === "") return;
     if (checkIdeaWords(shown.words) === "tooLong") return setTooLong(true);
-    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
+    if ((!typing && escape === undefined) || (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem)) return onClose();
     busy.current = true;
     const id = freshId<ActivityId>();
     const saved = await send({
@@ -92,14 +94,7 @@ export function LineEditor({
         Words
       </label>
       <input id="line-words" ref={input} autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
-      <button
-        type="button"
-        className="kind-label"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => (setEscape(shown.kind === "tick" ? "plain" : "tick"), input.current?.focus({ preventScroll: true }))}
-      >
-        {label} <span className="quiet">· make it {shown.kind === "tick" ? "Plain" : "a Tick"}</span>
-      </button>
+      <KindLabel shown={{ ...shown, label }} onTap={(tapped) => (setEscape(tapped), input.current?.focus({ preventScroll: true }))} />
       {tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       {changed && (
         <p className="meta">
