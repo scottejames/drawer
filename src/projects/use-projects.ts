@@ -169,7 +169,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
 
   /**
    * A bare link's title, apart from the save queue (Scott, 16 Dec): asked for once its add is answered, and when a
-   * page read finds one still without it. Once each while the app is open; the server fetches it only once.
+   * page read finds one still without it. Once each while the app is open; the server stops after 3 tries.
    */
   async function titleFor(projectId: ProjectId, lineId: LineId) {
     if (asked.has(lineId)) return;

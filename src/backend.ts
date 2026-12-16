@@ -40,7 +40,7 @@ export interface DrawerApi {
   /** The Circles your verified email has a working invite to, by name only. */
   invitedTo(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
   act(command: Command): Promise<ActAnswer>;
-  /** A bare link's title, fetched once by the server, or none (none found, a name typed, or a failure). */
+  /** A bare link's title, fetched by the server (up to 3 tries), or none (none found, a name typed, or a failure). */
   linkTitle(circleId: Circle["id"], projectId: ProjectId, lineId: LineId): Promise<string | undefined>;
   /** Joins the Circle the invite is for, under this name. Accepted too if you're already in it. */
   joinCircle(invite: JoinBy, name: string): Promise<JoinAnswer>;

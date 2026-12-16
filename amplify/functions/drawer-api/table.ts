@@ -445,7 +445,7 @@ export function linkNamed(table: string, by: PersonId, { circleId, projectId, id
           Key: keys.line(circleId, projectId, id),
           UpdateExpression: `SET ${set.map(([name]) => `#link.#${name} = :${name}`).join(", ")}`,
           ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
-          ExpressionAttributeNames: { "#link": "link", "#url": "url", "#title": "title", "#words": "words", ...("tries" in change && { "#tries": "tries" }) },
+          ExpressionAttributeNames: { ...Object.fromEntries(set.map(([name]) => [`#${name}`, name])), "#link": "link", "#url": "url", "#title": "title", "#words": "words" },
           ExpressionAttributeValues: { ...Object.fromEntries(set.map(([name, value]) => [`:${name}`, value])), ":url": link?.url ?? "", ":none": "" },
         },
       },

@@ -39,7 +39,7 @@ export interface FakeRepository extends Repository {
   people(): Record<string, PersonId>;
 }
 
-export type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
+type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
 
 export function fakeRepository(
   startPeople: Record<string, PersonId>,

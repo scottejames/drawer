@@ -640,16 +640,21 @@ describe("a bare link's title in the table (Scott, 16 Dec)", () => {
     expect(items?.[2]?.ConditionCheck).toMatchObject({ Key: keys.member(home.id, sam.personId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" });
   });
 
-  test("a try that couldn't reach the site is counted, under the same conditions (review 6)", async () => {
+  // Each of the three writes exactly, so no name or value goes unused or missing (review 7, #7); DynamoDB refuses both.
+  const fixed = { "#link": "link", "#url": "url", "#title": "title", "#words": "words" };
+  const where = { ":url": "https://eastwickfarm.example.com", ":none": "" };
+  test.each([
+    [{ title: "Eastwick Farm" }, "SET #link.#title = :title", fixed, { ":title": "Eastwick Farm" }],
+    [{ tries: 2 }, "SET #link.#tries = :tries", { ...fixed, "#tries": "tries" }, { ":tries": 2 }],
+    [{ title: "", tries: 3 }, "SET #link.#title = :title, #link.#tries = :tries", { ...fixed, "#tries": "tries" }, { ":title": "", ":tries": 3 }],
+  ])("%j is written as it is, under the same conditions (review 6)", async (change, UpdateExpression, ExpressionAttributeNames, values) => {
     const { client, send } = clientAnswering(() => ({}));
-    await tableRepository(client, table).nameLink(sam.personId, line, { tries: 2 });
+    await tableRepository(client, table).nameLink(sam.personId, line, change);
     const items = (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
-    expect(items?.[0]?.Update).toMatchObject({
-      Key: key,
-      UpdateExpression: "SET #link.#tries = :tries",
-      ConditionExpression: "#link.#url = :url AND #words = :none AND attribute_not_exists(#link.#title) AND attribute_not_exists(removedAt)",
-      ExpressionAttributeValues: { ":tries": 2, ":url": "https://eastwickfarm.example.com", ":none": "" },
-    });
+    const update = items?.[0]?.Update;
+    expect(update?.UpdateExpression).toStrictEqual(UpdateExpression);
+    expect(update?.ExpressionAttributeNames).toStrictEqual(ExpressionAttributeNames);
+    expect(update?.ExpressionAttributeValues).toStrictEqual({ ...values, ...where });
     expect(items).toHaveLength(3);
   });
 

@@ -183,13 +183,14 @@ async function project(repository: Repository, person: PersonId | undefined, sen
   return projectPage(person, projectId, { ...found, ideas: [], projects: named, lines, activity });
 }
 
-/**
- * A bare link's title (Scott, 16 Dec): fetched once, after the line's add was answered, so it never holds up a save.
- * Only for a line the caller can see. The title, or null: none found, or a name was typed.
- */
 /** How many times the server tries to reach a site for a bare link's title before it gives up. */
 const titleTries = 3;
 
+/**
+ * A bare link's title (Scott, 16 Dec): fetched after the line's add was answered, so it never holds up a save, and
+ * tried again on a later load if the site couldn't be reached, up to `titleTries` (review 6). Only for a line the
+ * caller can see. The title, or null: none found, or a name was typed.
+ */
 async function linkTitle(repository: Repository, person: PersonId | undefined, args: Record<string, unknown> | undefined, titleOf: typeof fetchTitle): Promise<string | null> {
   const circleId = idFrom<CircleId>(args?.["circleId"]);
   const projectId = idFrom<ProjectId>(args?.["projectId"]);

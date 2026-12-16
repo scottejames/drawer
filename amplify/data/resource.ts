@@ -45,7 +45,7 @@ export const schema = a.schema({
     dropped: a.ref("Mark"),
     link: a.ref("Link"),
   }),
-  /** A web address on a line; its words are the name. `title` is fetched once by the server for a bare link (Scott, 16 Dec). */
+  /** A web address on a line; its words are the name. `title` is fetched by the server (up to 3 tries) for a bare link (Scott, 16 Dec). */
   Link: a.customType({ url: a.string().required(), title: a.string() }),
   /** An action's before and after: a line's fields, or a Project's (`removedAt`, `archived`). */
   LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string(), archived: a.ref("Mark") }),
@@ -123,7 +123,7 @@ export const schema = a.schema({
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
   /**
-   * A bare link's title, fetched once by the server and stored (Scott, 16 Dec). The phone asks after the line's add
+   * A bare link's title, fetched by the server (up to 3 tries) and stored (Scott, 16 Dec). The phone asks after the line's add
    * is answered, apart from its save queue. The title, or null.
    */
   linkTitle: a

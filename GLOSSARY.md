@@ -152,7 +152,7 @@ A small gap on a page (about a third of a line), added by pressing Enter on an e
 _Avoid_: spacer, divider
 
 **Link**:
-A web address on a line, shown as a name you can tap. The name is the line's other words, or the page's title (fetched once by the server), or the site name. Any kind of line can have one; only the first address on a line is the link. In code: `Line.link` (`url`, `title`).
+A web address on a line, shown as a name you can tap. The name is the line's other words, or the page's title (fetched by the server, up to 3 tries), or the site name. Any kind of line can have one; only the first address on a line is the link. In code: `Line.link` (`url`, `title`, `tries`).
 _Avoid_: URL (on screen), bookmark
 
 **Date to agree**:

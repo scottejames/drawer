@@ -1,4 +1,4 @@
-// A bare link's title, fetched once by the server (Scott, 16 Dec, Q11). Plain code, no AI. The safety rules: public
+// A bare link's title, fetched by the server, up to 3 tries (Scott, 16 Dec, Q11; review 6). Plain code, no AI. The safety rules: public
 // http and https only, never a private, loopback or link-local address (typed, found by name, or redirected to), at
 // most 3 seconds in all (the name's lookup too), and only the start of the page.
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";

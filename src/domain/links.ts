@@ -2,7 +2,7 @@
 // from the line's kind (P19). Plain code.
 import type { Line } from "./records";
 
-/** A line's link: its address and, for a line that's only a link, the page's title, fetched once by the server. */
+/** A line's link: its address and, for a line that's only a link, the page's title, fetched by the server (up to 3 tries). */
 export interface Link {
   url: string;
   /** Set once by the server; "" when it found none, so it's never fetched again. */
