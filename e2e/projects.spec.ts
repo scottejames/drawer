@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // Runs against the e2e build's fake backend (src/fake-backend.ts), kept in the browser's storage: two pages of one
 // browser are two phones on one server, each with its own sign-in.
 const code = "12345678";
+/** As many lines as one paste may hold: `pasteLimit` in src/domain/pages.ts, which this Node-side file can't import. */
+const pasteLimit = 50;
 
 type Fake = { failNext(calls: number): void; stored(): { lines: { words: string; kind: string; removedAt?: string }[] } };
 
@@ -29,10 +31,16 @@ async function makeProject(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
 
-/** A paste into the add box, as the phone's clipboard sends it, then Add on the lines it shows. */
+/**
+ * A paste into the add box, as the phone's clipboard sends it, then Add on the lines it shows. A long page is pasted
+ * in parts, each as many lines as one paste may hold, one after another.
+ */
 async function paste(page: Page, text: string) {
-  await pasteOnly(page, text);
-  await page.getByRole("button", { name: /^Add \d+ lines$/ }).click();
+  const lines = text.split("\n");
+  for (let start = 0; start < lines.length; start += pasteLimit) {
+    await pasteOnly(page, lines.slice(start, start + pasteLimit).join("\n"));
+    await page.getByRole("button", { name: /^Add \d+ lines$/ }).click();
+  }
 }
 
 async function pasteOnly(page: Page, text: string) {

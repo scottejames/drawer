@@ -1,6 +1,9 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act as reactAct, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ActAnswer } from "../backend";
+import { pasteLimit, type Command, type LineId } from "../domain";
+import { freshId } from "../fresh-id";
+import { fakeHome } from "../fake-backend";
 import { open, pageBy, samAndJo } from "./test-support";
 
 afterEach(() => (cleanup(), vi.restoreAllMocks()));
@@ -125,18 +128,12 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe('After "Jack"');
 });
 
-test("a paste of 11 lines adds each read as typing would, a blank line kept, in order, sent one at a time; Undo takes them all back (ui test 4, #5)", async () => {
+test("a paste of 11 lines adds each read as typing would, a blank line kept, in order, in one command; Undo takes it all back in one step, and Redo puts it all back (Scott, 16 Dec)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Packing", [["Already here", "plain"]]);
-  let inFlight = 0;
-  let most = 0;
+  const sent: Command[] = [];
   const act = sam.api.act;
-  sam.api.act = async (command): Promise<ActAnswer> => {
-    most = Math.max(most, ++inFlight);
-    await new Promise((settle) => setTimeout(settle, 2));
-    inFlight--;
-    return act(command);
-  };
+  sam.api.act = (command) => (sent.push(command), act(command));
   await open(sam, "Packing");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
   const pasted = ["Call the vet", "- passports", "", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`)].join("\n");
@@ -152,21 +149,25 @@ test("a paste of 11 lines adds each read as typing would, a blank line kept, in 
   expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
   expect(screen.getByRole("status").textContent).toBe("Added 11 lines at the top.Undo");
   const expected = ["Call the vet", "passports", "", "Book a van", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
-  await vi.waitFor(() => expect(sam.stored().lines.toSorted((a, b) => (a.position < b.position ? -1 : 1)).map((line) => line.words)).toEqual(expected));
-  expect(most).toBe(1);
+  const live = () => sam.stored().lines.filter((line) => line.removedAt === undefined).toSorted((a, b) => (a.position < b.position ? -1 : 1)).map((line) => line.words);
+  await vi.waitFor(() => expect(live()).toEqual(expected));
+  expect(sent.map((command) => command.type)).toEqual(["addLines"]);
   expect(sam.stored().lines.filter((line) => line.kind !== "plain").map((line) => line.words)).toEqual(["Book a van"]);
   expect(sam.stored().lines.find((line) => line.words === "passports")?.listItem).toBe(true);
 
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
-  await vi.waitFor(() => expect(sam.stored().lines.filter((line) => line.removedAt === undefined).map((line) => line.words)).toEqual(["Already here"]));
+  await vi.waitFor(() => expect(live()).toEqual(["Already here"]));
+  fireEvent.click(await within(screen.getByRole("status")).findByRole("button", { name: "Redo" }));
+  await vi.waitFor(() => expect(live()).toEqual(expected));
+  expect(sent.map((command) => command.type)).toEqual(["addLines", "takeBack", "takeBack"]);
 });
 
-test("a slow paste (3.6 s for 10 on the real table): all 10 show at once, each says Not saved yet until its own answer comes", async () => {
+test("a slow paste: all 10 show at once, each saying Not saved yet until the paste's one answer comes", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Packing", []);
-  const answers: (() => void)[] = [];
+  let answer = () => {};
   const send = sam.api.act;
-  sam.api.act = (command) => new Promise<void>((answer) => answers.push(answer)).then(() => send(command));
+  sam.api.act = (command) => new Promise<void>((answered) => (answer = answered)).then(() => send(command));
   await open(sam, "Packing");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
   const pasted = Array.from({ length: 10 }, (_, n) => `Thing ${n + 1}`);
@@ -176,11 +177,123 @@ test("a slow paste (3.6 s for 10 on the real table): all 10 show at once, each s
 
   const marked = () => lines().filter((line) => line?.startsWith("Thing")).map((line) => line?.endsWith("Not saved yet"));
   expect(marked()).toEqual(pasted.map(() => true));
-  for (let saved = 1; saved <= 3; saved++) {
-    await vi.waitFor(() => expect(answers).toHaveLength(saved));
-    answers[saved - 1]?.();
-    await vi.waitFor(() => expect(marked()).toEqual(pasted.map((_, n) => n >= saved)));
+  answer();
+  await vi.waitFor(() => expect(marked()).toEqual(pasted.map(() => false)));
+});
+
+test(`a paste of more than ${pasteLimit} lines says so and can't be added; ${pasteLimit} can`, async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Packing", []);
+  await open(sam, "Packing");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  const pasteOf = (count: number) => fireEvent.paste(box(), { clipboardData: { getData: () => Array.from({ length: count }, (_, n) => `Thing ${n + 1}`).join("\n") } });
+
+  pasteOf(pasteLimit + 13);
+  expect(screen.getByRole("alert").textContent).toBe(`That's ${pasteLimit + 13} lines: a paste can add up to ${pasteLimit} at a time.`);
+  expect(screen.getByRole("button", { name: `Add ${pasteLimit + 13} lines` })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  pasteOf(pasteLimit);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: `Add ${pasteLimit} lines` }));
+  await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(pasteLimit));
+});
+
+test("a pasted bare link gets its title once the paste is saved, as a typed one does", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Camping", []);
+  await open(sam, "Camping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+
+  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\nhttps://www.eastwickfarm.example.com/camping" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add 2 lines" }));
+
+  expect(await screen.findByRole("link", { name: "Title of eastwickfarm.example.com" })).toBeDefined();
+});
+
+test("Jo drops one line of Sam's paste: his Undo says so, and takes none of it back", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId } = await pageBy(sam, "Packing", []);
+  await open(sam, "Packing");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\nPegs\nMallet" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+  await vi.waitFor(() => expect(storedWords(sam)).toEqual(["Tent", "Pegs", "Mallet"]));
+  const pegs = sam.stored().lines.find((line) => line.words === "Pegs");
+  expect(await jo.api.act({ type: "dropLine", id: freshId(), circleId: fakeHome.id, projectId, lineId: pegs?.id as LineId })).toEqual({ outcome: "accepted" });
+
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Jo has dropped this line since, so nothing was changed.");
+  expect(sam.stored().lines.filter((line) => line.removedAt !== undefined)).toEqual([]);
+});
+
+describe("a paste that doesn't save leaves none of it saved, and one message (Scott, 16 Dec)", () => {
+  /** Sam pastes three lines on a page Jo can read; the paste's first send fails as `fails` says. */
+  async function pasteFailing(fails: (send: () => Promise<ActAnswer>) => Promise<ActAnswer>, beforeAdd = () => {}) {
+    const { sam, jo } = samAndJo();
+    const { projectId } = await pageBy(sam, "Packing", [["Already here", "plain"]]);
+    const send = sam.api.act;
+    let first = true;
+    sam.api.act = (command) => {
+      if (command.type !== "addLines" || !first) return send(command);
+      first = false;
+      return fails(() => send(command));
+    };
+    await open(sam, "Packing");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\nPegs\nMallet" } });
+    beforeAdd();
+    fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+    const josPage = async () => {
+      const page = await jo.api.project(fakeHome.id, projectId);
+      return page.outcome === "found" ? page.lines.map((line) => line.words) : [];
+    };
+    return { sam, josPage };
   }
+  const tryAgainSavesItAll = async ({ sam, josPage }: Awaited<ReturnType<typeof pasteFailing>>) => {
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Not saved yet. Check your connection.Try again"]);
+    expect(lines().filter((line) => line?.endsWith("Not saved yet"))).toHaveLength(3);
+    expect(await josPage()).toEqual(["Already here"]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(storedWords(sam)).toEqual(["Already here", "Tent", "Pegs", "Mallet"]));
+    expect(await josPage()).toEqual(["Tent", "Pegs", "Mallet", "Already here"]);
+  };
+
+  test("the send throws: Not saved yet on every line, nothing on Jo's page, and Try again saves it all at once", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const pasting = await pasteFailing(() => Promise.reject(new Error("Network error")));
+    await screen.findByRole("button", { name: "Try again" });
+    await tryAgainSavesItAll(pasting);
+  });
+
+  test("no answer in 10 s: the same, and the late answer never lands half of it", async () => {
+    let pasting: Awaited<ReturnType<typeof pasteFailing>>;
+    try {
+      pasting = await pasteFailing(() => new Promise<never>(() => {}), () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+      await reactAct(async () => void vi.advanceTimersByTime(9_999));
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      await reactAct(async () => void vi.advanceTimersByTime(1));
+    } finally {
+      vi.useRealTimers();
+    }
+    await tryAgainSavesItAll(pasting);
+  });
+
+  test("refused: no line of it stays on the page, one message says why, and the pasted lines are shown again to add", async () => {
+    const { sam, josPage } = await pasteFailing(async () => ({ outcome: "refused", reason: "invalid" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That didn't save. Check your phone's date and time are right, then try again.");
+    // The page's own lines, not the preview's, which sits among them.
+    const onPage = () => [...document.querySelectorAll("li[data-line]")].map((line) => line.textContent);
+    await vi.waitFor(() => expect(onPage()).toEqual(["Already here"]));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain", "PegsPlain", "MalletPlain"]);
+    expect(await josPage()).toEqual(["Already here"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+    await vi.waitFor(() => expect(storedWords(sam)).toEqual(["Already here", "Tent", "Pegs", "Mallet"]));
+  });
 });
 
 test("under a heading with nothing under it yet: the line goes right under that heading, before the next", async () => {

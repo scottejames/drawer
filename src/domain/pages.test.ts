@@ -20,6 +20,7 @@ import {
   sam,
 } from "./fixtures";
 import { serverTime, type ActivityId, type LineId, type PersonId, type ProjectId } from "./ids";
+import { pasteLimit, type PastedLine } from "./pages";
 import { positionBetween, type Position } from "./position";
 import type { Activity, CircleSnapshot, Idea, Line, PageActivity, Project } from "./records";
 import { projectPage, visibleProjects } from "./visibility";
@@ -225,6 +226,93 @@ describe("adding a line", () => {
     expect(wordsOn(both)).toEqual(["Tick 1", "Spare wheel", "Locking nut", "Tick 2"]);
   });
 
+});
+
+describe("adding a paste: several lines in one command, saved all or nothing (Scott, 16 Dec)", () => {
+  const pastedLine = (n: number, words = `Thing ${n}`, more: Partial<PastedLine> = {}): PastedLine => ({ lineId: lineId(60 + n), words, kind: "plain", position: positions[n] as Position, ...more });
+  const paste = (lines: PastedLine[], cid = id): Command => ({ type: "addLines", id: cid, circleId: home.id, projectId: samsProject.id, lines });
+  const three = [pastedLine(1, "Packing", { kind: "heading" }), pastedLine(2, "passports", { listItem: true }), pastedLine(3, "", { url: "https://pitchup.com/sites/123" })];
+  const pasted = () => {
+    const decision = decide(paste(three, commandId(10)), sam.personId, page([tick(9)]), now);
+    return { snapshot: landed(page([tick(9)]), decision), activity: activityOf(decision) };
+  };
+  const live = (snapshot: CircleSnapshot) => snapshot.lines.filter((line) => line.removedAt === undefined).map((line) => line.words);
+
+  test("writes every line as its own record, moves the Project once, and records one action naming the lines in order, with no words or kinds", () => {
+    const decision = decide(paste(three), jo.personId, page([]), now);
+
+    const made = { projectId: samsProject.id, circleId: home.id, createdBy: jo.personId, createdAt: now, earlier: [] };
+    expect(decision).toEqual({
+      outcome: "accepted",
+      changes: [
+        { kind: "createLine", line: { id: lineId(61), ...made, kind: "heading", words: "Packing", position: positions[1] } },
+        { kind: "createLine", line: { id: lineId(62), ...made, kind: "plain", listItem: true, words: "passports", position: positions[2] } },
+        { kind: "createLine", line: { id: lineId(63), ...made, kind: "plain", words: "", link: { url: "https://pitchup.com/sites/123" }, position: positions[3] } },
+        touch(),
+      ],
+      activity: { id, circleId: home.id, by: jo.personId, at: now, verb: "lines.added", projectId: samsProject.id, lineIds: [lineId(61), lineId(62), lineId(63)], after: {} },
+    });
+  });
+
+  test(`up to ${pasteLimit} lines: one transaction of ${pasteLimit + 3} items (the lines, the Project, the action and the Member check) is well inside DynamoDB's 100`, () => {
+    const most = Array.from({ length: pasteLimit }, (_, n) => pastedLine(n, `Thing ${n}`, { lineId: lineId(100 + n), position: positionBetween(positions[0], undefined) }));
+    expect(accepted(decide(paste(most), sam.personId, page([]), now)).changes).toHaveLength(pasteLimit + 1);
+  });
+
+  test.each([
+    ["no lines", []],
+    [`${pasteLimit + 1} lines`, Array.from({ length: pasteLimit + 1 }, (_, n) => pastedLine(n, `Thing ${n}`, { lineId: lineId(100 + n), position: positions[1] as Position }))],
+    ["one line id twice", [pastedLine(1), pastedLine(2, "Other", { lineId: lineId(61) })]],
+    ["a line with a break in it", [pastedLine(1), pastedLine(2, "Milk\nEggs")]],
+    ["a blank heading", [pastedLine(1), pastedLine(2, "", { kind: "heading" })]],
+    ["a list item that isn't Plain", [pastedLine(1, "Tent", { kind: "tick", listItem: true })]],
+    ["a link that isn't one", [pastedLine(1, "Campsite", { url: "javascript:alert(1)" })]],
+    ["a position that isn't a key", [pastedLine(1, "Tent", { position: "a0" as Position })]],
+  ])("%s is invalid, and nothing of it is written", (_what, lines) => {
+    expect(decide(paste(lines), sam.personId, page([]), now)).toEqual(invalid);
+  });
+
+  test("a line id that's taken is notFound; an archived page is changedSince: none of the paste is written", () => {
+    expect(decide(paste([pastedLine(1), pastedLine(2, "Tick 1", { lineId: lineId(1) })]), sam.personId, page([tick(1)]), now)).toEqual(notFound);
+    expect(decide(paste(three), sam.personId, page([], { projects: [{ ...samsProject, archived: done }] }), now)).toEqual(changedSince);
+  });
+
+  test("Undo takes the whole paste back in one step, Redo puts it all back, and Undo again takes it back again", () => {
+    const { snapshot, activity } = pasted();
+
+    const undo = decide(takeBack(activity.id, commandId(11)), jo.personId, snapshot, now);
+    const hidden = { removedAt: now };
+    expect(undo).toEqual({
+      outcome: "accepted",
+      changes: [...[61, 62, 63].map((n) => ({ kind: "updateLine", projectId: samsProject.id, lineId: lineId(n), before: {}, after: hidden })), { ...touch(), lastActivityWas: activity.id }],
+      activity: { id: commandId(11), circleId: home.id, by: jo.personId, at: now, verb: "takenBack", projectId: samsProject.id, lineIds: activity.lineIds, before: {}, after: hidden, undoes: activity.id },
+    });
+    const undone = landed(snapshot, undo);
+    expect(live(undone)).toEqual(["Tick 9"]);
+
+    const redone = landed(undone, decide(takeBack(commandId(11), commandId(12)), sam.personId, undone, now));
+    expect(live(redone)).toEqual(["Tick 9", "Packing", "passports", ""]);
+    expect(live(landed(redone, decide(takeBack(commandId(12), commandId(13)), sam.personId, redone, now)))).toEqual(["Tick 9"]);
+  });
+
+  test.each([
+    ["ticked", (snapshot: CircleSnapshot) => decide(change(lineId(62), "passports", { kind: "tick", listItem: undefined, id: commandId(11) }), jo.personId, snapshot, now)],
+    ["dropped", (snapshot: CircleSnapshot) => decide(mark("dropLine", lineId(63), commandId(11)), jo.personId, snapshot, now)],
+  ])("Undo is changedSince once Jo has changed one of its lines (%s): no line of it is hidden", (_what, josChange) => {
+    const { snapshot, activity } = pasted();
+    const changed = landed(snapshot, josChange(snapshot));
+
+    expect(decide(takeBack(activity.id), sam.personId, changed, now)).toEqual(changedSince);
+  });
+
+  test("sent again, it's the stored answer with nothing written; another paste under its id is not taken for it", () => {
+    const { snapshot, activity } = pasted();
+
+    expect(decide(paste(three, commandId(10)), sam.personId, snapshot, now)).toEqual({ outcome: "accepted", changes: [], activity });
+    expect(decide(paste([pastedLine(7)], commandId(10)), sam.personId, snapshot, now)).toEqual(invalid);
+    // Not a resend, as its last line differs: the rules answer, and two of its line ids are taken.
+    expect(decide(paste([...three.slice(0, 2), pastedLine(7)], commandId(10)), sam.personId, snapshot, now)).toEqual(notFound);
+  });
 });
 
 describe("changing a line's words", () => {
@@ -760,6 +848,7 @@ test("every accepted page decision moves its Project's lastActivity exactly once
     [decide(makeProject(idea), sam.personId, before, now), 0],
     [decide(rename("Snow tyres"), sam.personId, before, now), 1],
     [decide(add("Milk"), sam.personId, before, now), 1],
+    [decide({ type: "addLines", id, circleId: home.id, projectId: samsProject.id, lines: [{ lineId: lineId(50), words: "Milk", kind: "plain", position: positions[5] as Position }, { lineId: lineId(51), words: "Eggs", kind: "plain", position: positions[6] as Position }] }, sam.personId, before, now), 1],
     [decide(archiving("archiveProject"), sam.personId, before, now), 1],
     [decide(archiving("bringBackProject"), sam.personId, page([], { projects: [{ ...samsProject, archived: done }] }), now), 1],
     [decide(change(lineId(1), "Fit chains"), sam.personId, before, now), 1],
@@ -783,6 +872,7 @@ test("an activity record never holds words", () => {
   const decisions: Decision[] = [
     decide(rename("Secret title"), sam.personId, snapshot, now),
     decide(add("Secret words"), sam.personId, snapshot, now),
+    decide({ type: "addLines", id, circleId: home.id, projectId: samsProject.id, lines: [{ lineId: lineId(50), words: "Secret words", kind: "heading", position: positions[5] as Position }] }, sam.personId, snapshot, now),
     decide(change(lineId(1), "Secret words"), sam.personId, snapshot, now),
     decide(makeProject(idea), sam.personId, snapshot, now),
     decide(archiving("archiveProject"), sam.personId, snapshot, now),

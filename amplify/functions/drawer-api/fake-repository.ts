@@ -9,7 +9,9 @@
 // - REMOVE of a field the condition names, `list_append` onto `earlier`, and `size(#earlier)` and
 //   `#earlier[n].#activityId` conditions behave as written here;
 // - two transactions on one Project at once: one is cancelled (ConditionalCheckFailed, or
-//   TransactionConflict), never both written.
+//   TransactionConflict), never both written;
+// - a paste's transaction, up to 53 items (50 lines, the Project, the action and the Member check), is written
+//   whole or not at all, as one transaction of any size here is, and well inside the function's 10 s (slice 2b).
 import { nameKey, sameFields, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 

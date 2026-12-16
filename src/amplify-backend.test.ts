@@ -290,7 +290,7 @@ describe("drawer-api through AppSync", () => {
         names,
       });
       expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, projectId: project.id });
-      for (const field of ["listItem", "dropped", "reworded", "undoes", "position", "earlier { words activityId }", "link { url title }"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
+      for (const field of ["listItem", "dropped", "reworded", "undoes", "lineIds", "position", "earlier { words activityId }", "link { url title }"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
       // On the Project, and in an archive's before and after, so its Undo can be offered.
       expect(graphql.mock.calls[0]?.[0].query.match(/archived \{ by at \}/g)).toHaveLength(3);
 

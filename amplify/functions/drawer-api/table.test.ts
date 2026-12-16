@@ -1,7 +1,7 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, decideJoin, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
+import { decide, decideJoin, pasteLimit, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
 import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
@@ -528,6 +528,17 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     });
   });
 
+  test(`a paste of ${pasteLimit} lines is one transaction: every line only if new, the Project once, the action, and the Member check, inside DynamoDB's 100 items`, () => {
+    const lines = Array.from({ length: pasteLimit }, (_, n) => ({ lineId: lineId(n), words: `Line ${n}`, kind: "plain" as const, position: positions[0] as Position }));
+    const written = items(decide({ type: "addLines", id: commandId(1), ...on, lines }, sam.personId, page([]), now));
+
+    expect(written).toHaveLength(pasteLimit + 3);
+    expect(written.length).toBeLessThanOrEqual(100);
+    expect(written.slice(0, pasteLimit).map((item) => [item.Put?.Item?.["SK"], item.Put?.ConditionExpression])).toEqual(lines.map((line) => [`${projectSK}#LINE#${line.lineId}`, "attribute_not_exists(PK)"]));
+    expect(written[pasteLimit]).toEqual(touch(commandId(1)));
+    expect(written[pasteLimit + 1]?.Put?.Item).toMatchObject({ SK: `ACT#${commandId(1)}`, verb: "lines.added", lineIds: lines.map((line) => line.lineId) });
+  });
+
   test("no item written holds an undefined value, which the document client would refuse", () => {
     const samsIdea = ideaBy(sam, 1);
     const commands: Command[] = [
@@ -550,6 +561,7 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
       { type: "addLine", id: commandId(2), circleId: home.id, projectId: projectId(5), lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] as Position },
       { type: "addLine", id: commandId(3), circleId: home.id, projectId: projectId(5), lineId: lineId(2), words: "Fit chains", kind: "tick", position: positions[1] as Position },
       { type: "tickLine", id: commandId(4), circleId: home.id, projectId: projectId(5), lineId: lineId(2) },
+      { type: "addLines", id: commandId(5), circleId: home.id, projectId: projectId(5), lines: [3, 4].map((n) => ({ lineId: lineId(n), words: `Line ${n}`, kind: "plain" as const, position: positions[n] as Position })) },
     ];
     let snapshot = homeWith({ ideas: [samsIdea] });
     const decisions = sent.map((command) => {
@@ -603,6 +615,15 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   ])("refuses %s rather than trusting it", async (_what, fields) => {
     const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: lineSK(1), ...tick(1), ...fields } }));
     await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
+  });
+
+  test.each([
+    ["isn't a list", lineId(1)],
+    ["holds something that isn't a line id", [lineId(1), "LINE#2"]],
+  ])("refuses a paste's action whose lines %s", async (_what, lineIds) => {
+    const pasting = { PK: pk, SK: `ACT#${commandId(8)}`, id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "lines.added", projectId: project.id, lineIds, after: {} };
+    const { client } = clientAnswering(() => ({ Item: pasting }));
+    await expect(tableRepository(client, table).activity(home.id, [commandId(8)])).rejects.toThrow(/Stored ACT#.* lineIds/);
   });
 });
 

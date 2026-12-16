@@ -50,7 +50,7 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
     if (ids.some((id) => undone.current.has(id))) return;
     ids.forEach((id) => undone.current.add(id));
     const redoing = toast?.undone === true;
-    // Newest first, so a paste is taken back from its last line up.
+    // Newest first, as each was done after the one before.
     return perform(redoing ? "Redone." : "Undone.", ids.toReversed().map((activityId): Command => ({ type: "takeBack", id: freshId(), circleId, activityId })), !redoing, toast?.made);
   }
 

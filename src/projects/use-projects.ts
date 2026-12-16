@@ -4,6 +4,7 @@ import {
   applyAccepted,
   changedSinceBy,
   decide,
+  linesOf,
   lastActionOnPage,
   needsTitle,
   serverTime,
@@ -136,11 +137,12 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     return true;
   }
 
-  /** The page and line a command acts on, directly or through the action it takes back. */
-  function actedOn(command: Command): { projectId?: ProjectId; lineId?: LineId } {
-    if (command.type !== "takeBack") return { ...("projectId" in command && { projectId: command.projectId }), ...("lineId" in command && { lineId: command.lineId }) };
+  /** The page and lines a command acts on, directly or through the action it takes back: several for a paste. */
+  function actedOn(command: Command): { projectId?: ProjectId; lines: readonly LineId[] } {
+    if (command.type === "addLines") return { projectId: command.projectId, lines: command.lines.map((line) => line.lineId) };
+    if (command.type !== "takeBack") return { ...("projectId" in command && { projectId: command.projectId }), lines: "lineId" in command ? [command.lineId] : [] };
     const target = held.snapshot.activity.find((action) => action.id === command.activityId);
-    return target && "projectId" in target ? target : {};
+    return target && "projectId" in target ? { projectId: target.projectId, lines: linesOf(target) } : { lines: [] };
   }
 
   function nameOf(person: PersonId): string {
@@ -157,7 +159,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
     // Only what this phone hadn't seen when the command was made counts (sim Jo and re-check 8, 16 Dec).
     const knew = command.type === "changeLine" || command.type === "renameProject" ? { change: command.lastChange } : undefined;
-    const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader, seen, knew);
+    const since = changedSinceBy({ projectId: on.projectId, lines: on.lines }, snapshot.activity, reader, seen, knew);
     if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
     const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
@@ -208,12 +210,14 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       edits.current++;
       change((now) => ({ ...now, snapshot: applyAccepted(now.snapshot, shown) }));
     }
-    const { projectId, lineId } = actedOn(command);
-    const waiting = (more: number) => lineId && change((now) => ({ ...now, unsaved: { ...now.unsaved, [lineId]: (now.unsaved[lineId] ?? 0) + more } }));
+    const { projectId, lines } = actedOn(command);
+    // A paste's lines wait for its one answer together.
+    const waiting = (more: number) => lines.length > 0 && change((now) => ({ ...now, unsaved: { ...now.unsaved, ...Object.fromEntries(lines.map((id) => [id, (now.unsaved[id] ?? 0) + more])) } }));
     waiting(1);
     const saved = await watcher.save(command);
     waiting(-1);
-    if (saved.outcome === "accepted" && command.type === "addLine" && command.url !== undefined) void titleFor(command.projectId, command.lineId);
+    const added = command.type === "addLines" ? command.lines : command.type === "addLine" ? [command] : [];
+    if (saved.outcome === "accepted" && projectId) for (const line of added) if (line.url !== undefined) void titleFor(projectId, line.lineId);
     // The server and this phone agree, so the screen is right. (The phone may not hold what the server does, such
     // as a hidden Project an Undo brings back.)
     if (saved.outcome === "accepted" && shown?.outcome === "accepted") return saved;
@@ -222,7 +226,9 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // Only this store changes the Ideas it holds, so one the server didn't take is as it was. A Project that
     // wasn't made goes off the list.
     if (saved.outcome !== "accepted") change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, ideas: before.ideas, ...(command.type === "makeProject" && { projects: snapshot.projects.filter((project) => project.id !== command.projectId) }) } }));
-    const at = { ...(projectId && { projectId }), ...(lineId && { lineId }) };
+    // A refusal is said by its line; a paste's, under the title, as its lines are gone.
+    const [lineId, ...more] = lines;
+    const at = { ...(projectId && { projectId }), ...(lineId && more.length === 0 && { lineId }) };
     if (saved.outcome === "unchanged" && reached) change((now) => ({ ...now, notice: alreadyDone(command, at) }));
     if (saved.outcome !== "refused") return saved;
     // Only a page read just now can say who changed it since, or that it's already as asked.

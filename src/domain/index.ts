@@ -9,8 +9,8 @@ export { linkedPart, linkIn, linkName, needsTitle, siteName, urlWorks, type Link
 export { idFrom, inviteHashFrom, newId, serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
 export { infer, inferEdited, inferPasted, linkToEdit, wordsToEdit, type Escape, type Inferred } from "./inference/infer";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, joinStep, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinStep, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
-export type { AddLine, ArchiveProject, ChangeLine, MakeProject, MarkLine, PageCommand, RenameProject } from "./pages";
+export { pasteLimit, type AddLine, type AddLines, type ArchiveProject, type ChangeLine, type MakeProject, type MarkLine, type PageCommand, type PastedLine, type RenameProject } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";
-export { ideaStates, lineKinds, pageVerbs, sameFields, verbs } from "./records";
+export { ideaStates, lineKinds, linesOf, pageVerbs, sameFields, verbs } from "./records";
 export type { Activity, Circle, CircleSnapshot, EarlierWords, Idea, IdeaActivity, IdeaFields, IdeaState, Invite, Line, LineFields, LineKind, Mark, Member, MemberActivity, PageActivity, PageFields, Project, ProjectFields, Verb } from "./records";
 export { changedSinceBy, lastActionOnPage, isCurrentMember, lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects, type IdeasView, type MemberName, type PageView, type ProjectsView } from "./visibility";

@@ -197,6 +197,16 @@ test("who last acted on a line comes from the newest activity naming it, whateve
   expect(lastActionOn(lineId(9), activity)).toBeUndefined();
 });
 
+test("a paste's action names each of its lines: it's the last action on any of them, and an Undo of it names who changed one since", () => {
+  const paste: PageActivity = { id: commandId(1), circleId: home.id, by: sam.personId, at: serverTime(nowMs - 9 * minutes), verb: "lines.added", projectId: samsProject.id, lineIds: [lineId(1), lineId(2)], after: {} };
+  const josTick: PageActivity = { id: commandId(2), circleId: home.id, by: jo.personId, at: serverTime(nowMs - minutes), verb: "line.ticked", projectId: samsProject.id, lineId: lineId(2), before: {}, after: {} };
+  const izzyElsewhere: PageActivity = { ...josTick, id: commandId(3), by: izzy.personId, at: now, lineId: lineId(5) };
+
+  expect(lastActionOn(lineId(1), [paste, josTick])).toBe(paste);
+  expect(lastActionOn(lineId(2), [paste, josTick])).toBe(josTick);
+  expect(changedSinceBy({ projectId: samsProject.id, lines: [lineId(1), lineId(2)] }, [paste, josTick, izzyElsewhere], sam.personId, [paste])).toBe(josTick);
+});
+
 test("the last action on a line is the one the server took last, even if a slow phone made its id earlier", () => {
   const action = (n: number, by: Member, at: number): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.dropped", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {} });
   // Sam drops the line; Jo brings it back 9 minutes later, under an id her slow phone made before Sam's.
@@ -215,7 +225,7 @@ test("'Jo has changed this since' names the newest action on the line by someone
   const samsOwn = action(3, sam, nowMs);
   const elsewhere = action(4, izzy, nowMs, lineId(2));
 
-  const on = { projectId: samsProject.id, lineId: lineId(1) };
+  const on = { projectId: samsProject.id, lines: [lineId(1)] };
   expect(changedSinceBy(on, [izzysChange, samsOwn, josChange, elsewhere], sam.personId)).toBe(josChange);
   // Only Sam has acted on it since: on another of Sam's devices.
   expect(changedSinceBy(on, [samsOwn, elsewhere], sam.personId)).toBeUndefined();
@@ -226,7 +236,7 @@ test("only actions the phone hadn't seen count: Jo's own change elsewhere is her
   const samsAdd = { ...action(1, sam, nowMs - 30 * minutes), verb: "line.added" as const };
   const samsChange = action(2, sam, nowMs - 9 * minutes);
   const josChangeElsewhere = action(3, jo, nowMs);
-  const on = { projectId: samsProject.id, lineId: lineId(1) };
+  const on = { projectId: samsProject.id, lines: [lineId(1)] };
 
   // Jo's phone had seen Sam's add and change; since then only Jo has acted, on another device.
   expect(changedSinceBy(on, [samsAdd, samsChange, josChangeElsewhere], jo.personId, [samsAdd, samsChange])).toBeUndefined();

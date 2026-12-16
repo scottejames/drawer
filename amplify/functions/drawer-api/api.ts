@@ -317,6 +317,9 @@ function namedBy(command: Command, target: Activity | undefined): Named {
     case "archiveProject":
     case "bringBackProject":
       return { projectId: command.projectId };
+    // Each of its lines, to see that none of their ids is taken.
+    case "addLines":
+      return { projectId: command.projectId, lines: command.lines.map((line) => line.lineId) };
     default:
       return { projectId: command.projectId, lines: [command.lineId] };
   }

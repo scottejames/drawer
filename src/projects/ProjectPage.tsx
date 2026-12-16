@@ -96,10 +96,12 @@ export function ProjectPage({
       page={lines}
       adding={adding}
       onChange={setAdding}
-      onAdd={(text, commands) => {
-        perform(text, commands);
-        const last = commands.at(-1);
-        if (last && "lineId" in last) setTouched(last.lineId);
+      onAdd={(text, command, pasted) => {
+        void perform(text, [command]).then(([saved]) => {
+          // Refused, none of it was saved (Scott, 16 Dec): the paste is shown again, to add once more or not.
+          if (pasted && saved?.outcome === "refused") setAdding((open) => ({ ...(open ?? { ...whereAfter(lines, undefined), text: "" }), pasted }));
+        });
+        setTouched(command.type === "addLines" ? command.lines.at(-1)?.lineId : command.type === "addLine" ? command.lineId : undefined);
       }}
       onClose={() => setAdding(undefined)}
       ids={{ circleId, projectId }}
