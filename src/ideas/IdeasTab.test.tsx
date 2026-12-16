@@ -219,6 +219,20 @@ test("a refused capture puts the words back in the box, with a plain reason", as
   );
   await screen.findByText("No ideas yet.");
   expect(ideaBox().value).toBe("repeat prescription");
+  expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", false);
+});
+
+test("Add is off while the box has no words, as in a page's add box (household check 7)", async () => {
+  openIdeas([]);
+  await screen.findByText("No ideas yet.");
+  const addButton = () => screen.getByRole("button", { name: "Add" });
+  expect(addButton()).toHaveProperty("disabled", true);
+  fireEvent.change(ideaBox(), { target: { value: "   " } });
+  expect(addButton()).toHaveProperty("disabled", true);
+  fireEvent.change(ideaBox(), { target: { value: "repeat prescription" } });
+  expect(addButton()).toHaveProperty("disabled", false);
+  fireEvent.click(addButton());
+  expect(addButton()).toHaveProperty("disabled", true);
 });
 
 test("a refused Archive shows the list as the server has it", async () => {

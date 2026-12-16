@@ -49,6 +49,8 @@ export function IdeasTab({
   const keptCount = useRef(0);
   const addedAgain = useRef(new Set<number>());
 
+  const [blank, setBlank] = useState(true);
+
   async function add(event: FormEvent) {
     event.preventDefault();
     const input = box.current;
@@ -59,6 +61,7 @@ export function IdeasTab({
     setTooLong(check === "tooLong");
     if (check !== "ok") return;
     input.value = "";
+    setBlank(true);
     input.focus();
     await capture(text);
   }
@@ -66,8 +69,10 @@ export function IdeasTab({
   /** The words go back in the box if it's empty, otherwise under "Not saved", if the server refuses them. */
   async function capture(text: string) {
     if (await ideas.capture(text)) return;
-    if (box.current?.value === "") box.current.value = text;
-    else setNotSaved((kept) => [...kept, { key: keptCount.current++, text }]);
+    if (box.current?.value === "") {
+      box.current.value = text;
+      setBlank(false);
+    } else setNotSaved((kept) => [...kept, { key: keptCount.current++, text }]);
   }
 
   function addAgain({ key, text }: { key: number; text: string }) {
@@ -117,8 +122,9 @@ export function IdeasTab({
             <label className="visually-hidden" htmlFor="idea-text">
               New idea
             </label>
-            <input id="idea-text" ref={box} autoComplete="off" placeholder="+ New idea…" onChange={() => setTooLong(false)} />
-            <button type="submit" className="btn btn-secondary">
+            <input id="idea-text" ref={box} autoComplete="off" placeholder="+ New idea…" onChange={(event) => (setTooLong(false), setBlank(checkIdeaWords(event.target.value) === "blank"))} />
+            {/* Off with no words, as in a page's add box (household check 7). */}
+            <button type="submit" className="btn btn-secondary" disabled={blank}>
               Add
             </button>
           </form>
