@@ -335,3 +335,16 @@ test("renaming a link: the editor shows the name and the address apart, and a ne
   expect((await screen.findByRole("link", { name: "Eastwick Farm campsite" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
   await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words: "Eastwick Farm campsite", link: { url: "https://www.eastwickfarm.example.com/camping" } }));
 });
+
+test("a heading can carry a link: it shows as a heading whose words can be tapped (review 5, finding 3)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Camping", []);
+  await open(sam, "Camping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Good sites https://pitchup.com:");
+  add();
+
+  const heading = await screen.findByRole("heading", { name: "Good sites" });
+  expect(within(heading).getByRole("link", { name: "Good sites" }).getAttribute("href")).toBe("https://pitchup.com");
+  await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ kind: "heading", words: "Good sites", link: { url: "https://pitchup.com" } }));
+});

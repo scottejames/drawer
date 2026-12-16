@@ -12,22 +12,37 @@ export interface Link {
 /** Longer than any address a person would type or paste, and short enough to store. */
 const longestUrl = 2000;
 const address = /https?:\/\/[^\s<>"]+/iu;
-/** Punctuation that ends a sentence or closes a bracket, rather than ending the address. */
-const trailing = /[.,;:!?)\]}'"]+$/u;
+/** Punctuation that ends a sentence, rather than the address. */
+const trailing = /[.,;:!?']$/u;
+const closes: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 /** http or https, a site (a name or an IP address, with no user name before it), an optional port, then the rest. */
-const shape = /^https?:\/\/([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*|\[[\da-f:.]+\])(?::\d{1,5})?(?:[/?#]\S*)?$/iu;
+const shape = /^https?:\/\/([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*|\[[\da-f:.]+\])(?::(\d{1,5}))?(?:[/?#]\S*)?$/iu;
 
-/** Whether this is an address a line may link to: http or https only, with a site. */
+/** Whether this is an address a line may link to: http or https only, with a site, and a port that is one. */
 export function urlWorks(url: string): boolean {
-  return url.length <= longestUrl && shape.test(url);
+  const port = shape.exec(url)?.[2];
+  return url.length <= longestUrl && shape.test(url) && (port === undefined || Number(port) <= 65535);
+}
+
+/** The address without what ends the sentence round it: a full stop, or a bracket it doesn't open itself. */
+function withoutTrailing(found: string): string {
+  let url = found;
+  for (;;) {
+    const last = url.at(-1) ?? "";
+    const opens = closes[last];
+    const count = (mark: string) => url.split(mark).length - 1;
+    const unopened = opens !== undefined && count(opens) < count(last);
+    if (!trailing.test(last) && !unopened) return url;
+    url = url.slice(0, -1);
+  }
 }
 
 /** The first web address in the words, and the words without it; the other words are its name. Only one per line. */
 export function linkIn(words: string): { words: string; url?: string } {
   const found = address.exec(words);
   if (found === null) return { words };
-  const url = found[0].replace(trailing, "");
+  const url = withoutTrailing(found[0]);
   if (!urlWorks(url)) return { words };
   const before = words.slice(0, found.index).trimEnd();
   const after = words.slice(found.index + url.length).trimStart();

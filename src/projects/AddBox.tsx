@@ -40,6 +40,7 @@ export function AddBox({
   const above = goesAfter(page, adding.where, adding.after);
   const shown = infer(adding.text, page.find((line) => line.id === above), adding.escape);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
+  // Kept from the first render: the effect below runs once, as the box is made.
   const heldAt = useRef(adding.heldAt);
 
   // The box follows what's added: it's made again under the new line, with the focus. Made after an Add, or a choice

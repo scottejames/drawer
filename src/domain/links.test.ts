@@ -14,11 +14,19 @@ describe("the link on a line", () => {
     expect(linkIn(typed)).toEqual({ words, url });
   });
 
+  test.each([
+    ["Wiki https://en.example.org/wiki/Gate_(fence)", "https://en.example.org/wiki/Gate_(fence)", "Wiki"],
+    ["(see https://a.example.com/x_(y))", "https://a.example.com/x_(y)", "(see)"],
+    ["Map https://a.example.com/[1]", "https://a.example.com/[1]", "Map"],
+  ])("%j: an address keeps its balanced brackets", (typed, url, words) => {
+    expect(linkIn(typed)).toEqual({ words, url });
+  });
+
   test("only the first address is the link; the others stay as typed", () => {
     expect(linkIn("Compare https://a.example.com and https://b.example.com")).toEqual({ words: "Compare and https://b.example.com", url: "https://a.example.com" });
   });
 
-  test.each(["Book the campsite", "pitchup.com", "https://jo@pitchup.com/x", "https://pitchup..com", "ftp://files.example.com/a", "mailto:jo@example.com", "javascript:alert(1)", "https://"])("%j has no link", (typed) => {
+  test.each(["https://pitchup.com:70000/x", "Book the campsite", "pitchup.com", "https://jo@pitchup.com/x", "https://pitchup..com", "ftp://files.example.com/a", "mailto:jo@example.com", "javascript:alert(1)", "https://"])("%j has no link", (typed) => {
     expect(linkIn(typed)).toEqual({ words: typed });
   });
 

@@ -180,13 +180,11 @@ export function ProjectPage({
                       </button>
                     )}
                     {line.link ? (
-                      // A link opens its page; Change opens the editor (Scott, 16 Dec).
+                      // A link opens its page; Change opens the editor (Scott, 16 Dec). A heading's stays a heading.
                       <>
                         <span className="words">
                           {line.listItem && <span aria-hidden="true">• </span>}
-                          <a className="link-name" href={line.link.url} target="_blank" rel="noopener noreferrer">
-                            {name}
-                          </a>
+                          {line.kind === "heading" ? <h3>{linkTo(line.link.url, name)}</h3> : linkTo(line.link.url, name)}
                           {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
                         </span>
                         <button type="button" className="link" aria-label={`Change ${name}`} onClick={openEditor}>
@@ -226,5 +224,13 @@ export function ProjectPage({
         </button>
       )}
     </section>
+  );
+}
+
+function linkTo(url: string, name: string) {
+  return (
+    <a className="link-name" href={url} target="_blank" rel="noopener noreferrer">
+      {name}
+    </a>
   );
 }

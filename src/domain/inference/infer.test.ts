@@ -18,6 +18,10 @@ describe("a heading: any line ending in ':'", () => {
     ["Another heading here:", "Another heading here"],
     ["These are key features:", "These are key features"],
     ["  Things to take to the campsite in July:  ", "Things to take to the campsite in July"],
+    // Colons before the end too (review 5, finding 3).
+    ["Day 1: Saturday:", "Day 1: Saturday"],
+    ["Kit's 10:30 train:", "Kit's 10:30 train"],
+    ["Good sites https://pitchup.com:", "Good sites https://pitchup.com"],
   ])("%j is a heading, the ':' not kept, with no word limit", (typed, words) => {
     expect(infer(typed, undefined)).toEqual({ kind: "heading", words, label: "Heading" });
   });
@@ -91,8 +95,12 @@ describe("a tap on the label: this line only", () => {
   });
 });
 
-test("an empty box is a blank line", () => {
-  expect(infer("  ", tick)).toEqual({ kind: "plain", words: "", label: "Blank line" });
+test.each(["  ", "-", "- ", "--", "-- ", "—", "— "])("%j, a marker with nothing after it, is a blank line", (typed) => {
+  expect(infer(typed, tick)).toEqual({ kind: "plain", words: "", label: "Blank line" });
+});
+
+test("a list of bare links carries on: a line after a list item with no words is a list item", () => {
+  expect(infer("https://b.example.com", above({ kind: "plain", listItem: true, words: "" }))).toMatchObject({ kind: "plain", listItem: true });
 });
 
 describe("a pasted line: markers count, but never a heading and never the line above", () => {
