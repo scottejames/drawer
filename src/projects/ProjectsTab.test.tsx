@@ -82,14 +82,10 @@ test("a list that can't be read says so, and Try again reads it", async () => {
   expect(await screen.findByText(empty)).toBeDefined();
 });
 
-test("a list, or a page, that couldn't load reads again by itself on coming back online (live check, 16 Dec)", async () => {
+test("a page that couldn't load reads again by itself on coming back online (live check, 16 Dec)", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   await pageBy(backend, "Gate", []);
-  backend.failNext(1);
   showTab(backend);
-  await screen.findByRole("button", { name: "Try again" });
-  dispatchEvent(new Event("online"));
-
   const gate = await screen.findByRole("button", { name: "Gate" });
   backend.failNext(1);
   fireEvent.click(gate);

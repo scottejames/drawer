@@ -84,21 +84,6 @@ test("if the list can't load, says so plainly and Try again loads it", async () 
   expect(shownIdeas()).toEqual(["repeat prescription"]);
 });
 
-test.each([
-  ["coming back online", () => dispatchEvent(new Event("online"))],
-  ["coming back to the app", () => document.dispatchEvent(new Event("visibilitychange"))],
-])("a list that couldn't load reads again by itself on %s (live check, 16 Dec)", async (_when, back) => {
-  const backend = fakeBackend({ signedInAs: "sam@example.com", ideas: [idea(1, "repeat prescription")] });
-  backend.failNext(1);
-  render(<IdeasTab api={backend.api} circleId={fakeHome.id} {...alone} />);
-  await screen.findByRole("alert");
-
-  back();
-
-  await screen.findByRole("list", { name: "Your ideas" });
-  expect(screen.queryByRole("alert")).toBeNull();
-});
-
 test("someone no longer in the Circle is asked to get an invite", async () => {
   openIdeas([], { ideas: async () => ({ outcome: "refused", reason: "notFound" }) });
 

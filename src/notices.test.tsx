@@ -1,10 +1,21 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { Toast, useTapsWatched } from "./notices";
+import { LoadFailed, Toast, useTapsWatched } from "./notices";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+test("something that couldn't load is tried again on coming back online, or back to the app (live check, 16 Dec)", () => {
+  const onRetry = vi.fn();
+  render(<LoadFailed onRetry={onRetry}>Couldn't load.</LoadFailed>);
+  dispatchEvent(new Event("online"));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(onRetry).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(onRetry).toHaveBeenCalledTimes(3);
 });
 
 /** Puts each element with this class at `top` px down a 768 px screen (jsdom's). */
