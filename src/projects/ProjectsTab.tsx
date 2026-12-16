@@ -6,6 +6,12 @@ import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
 import { dayWord } from "./who-when";
 
+/** The page open, and whether it opens with the add box (a Project just made). */
+export interface OpenPage {
+  projectId: ProjectId;
+  adding?: true;
+}
+
 /** The Circle's Projects, newest activity first, and each one's page. A Project starts as an Idea. */
 export function ProjectsTab({
   projects,
@@ -18,8 +24,7 @@ export function ProjectsTab({
 }: {
   projects: Projects;
   undoable: ReturnType<typeof useUndoable>;
-  /** The page open, and whether it opens with the add box (a Project just made). */
-  open: { projectId: ProjectId; adding?: true } | undefined;
+  open: OpenPage | undefined;
   onOpen: (open: { projectId: ProjectId }) => void;
   /** Back to the list, which is read again. */
   onClose: () => void;

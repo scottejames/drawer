@@ -187,7 +187,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     if (!reached) change((now) => ({ ...now, snapshot: before, ...(projectId ? { pages: { ...now.pages, [projectId]: "failed" } } : { list: "failed" }) }));
     // Only this store changes the Ideas it holds, so one the server didn't take is as it was. A Project that
     // wasn't made goes off the list.
-    if (saved.outcome !== "accepted") change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, ideas: before.ideas, ...(command.type === "makeProject" && { projects: unmade(snapshot, command) }) } }));
+    if (saved.outcome !== "accepted") change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, ideas: before.ideas, ...(command.type === "makeProject" && { projects: snapshot.projects.filter((project) => project.id !== command.projectId) }) } }));
     const at = { ...(projectId && { projectId }), ...(lineId && { lineId }) };
     if (saved.outcome === "unchanged" && reached) change((now) => ({ ...now, notice: alreadyDone(command, at) }));
     if (saved.outcome !== "refused") return saved;
@@ -244,7 +244,3 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
 }
 
 export type Projects = ReturnType<typeof useProjects>;
-
-function unmade(snapshot: CircleSnapshot, { projectId }: { projectId: ProjectId }): CircleSnapshot["projects"] {
-  return snapshot.projects.filter((project) => project.id !== projectId);
-}

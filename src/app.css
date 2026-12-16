@@ -81,13 +81,11 @@ input:focus { border-color: var(--spruce); outline: none; }
 .tick-box { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--spruce); background: var(--card); color: #fff; font-weight: 700; }
 .tick-box[aria-pressed="true"] { background: var(--spruce); }
 .tick-box[aria-pressed="true"] + .words { color: var(--muted); }
-.add-box { display: grid; gap: 4px; margin: 8px 0; }
-.add-box input { }
+.add-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0; }
 .add-inline { list-style: none; padding: 0 8px; }
 .adding { padding-bottom: 60vh; }
 /* The add box keeps itself put (AddBox); Chrome's own scroll anchoring would fight it, and Safari has none. */
 html:has(.adding) { overflow-anchor: none; }
-.add-box { grid-template-columns: minmax(0, 1fr); }
 .add-box select { flex: 1; min-width: 0; }
 .pasted { margin: 0; padding: 0 0 0 4px; list-style: none; }
 .kind-label { justify-self: start; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-align: left; }

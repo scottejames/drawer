@@ -5,7 +5,7 @@ import { freshId } from "./fresh-id";
 import { IdeasTab } from "./ideas/IdeasTab";
 import { RetryAlert, useTapsWatched } from "./notices";
 import { useRefresh } from "./projects/refresh";
-import { ProjectsTab } from "./projects/ProjectsTab";
+import { ProjectsTab, type OpenPage } from "./projects/ProjectsTab";
 import { useUndoable } from "./projects/undoable";
 import { useProjects } from "./projects/use-projects";
 
@@ -32,11 +32,12 @@ export function CircleTabs({
   useTapsWatched();
   const projects = useProjects(api, circleId, (now) => onUnsaved("projects", now));
   const undoable = useUndoable(projects.act, circleId);
-  /** Ideas is read only once first opened, then kept: hiding it mustn't drop Ideas still waiting to save. */
-  const [ideasOpened, setIdeasOpened] = useState(false);
-  /** Each time Ideas is shown again, it's read again. */
+  /**
+   * The times Ideas was shown (or asked to read again). It's made, and read, when first shown, then kept: hiding it
+   * mustn't drop Ideas still waiting to save. Each time after, it's read again.
+   */
   const [ideasShown, setIdeasShown] = useState(0);
-  const [open, setOpen] = useState<{ projectId: ProjectId; adding?: true }>();
+  const [open, setOpen] = useState<OpenPage>();
   /** Ideas being made into a Project, by their words, until the server answers. */
   const [waiting, setWaiting] = useState(new Map<IdeaId, string>());
   /** Each Make it a project made here, so Undo of one goes back to Ideas. */
@@ -73,7 +74,7 @@ export function CircleTabs({
     window.scrollTo(0, open ? 0 : listScroll.current);
   }, [open]);
 
-  function openPage(page: { projectId: ProjectId; adding?: true }) {
+  function openPage(page: OpenPage) {
     if (open === undefined) listScroll.current = scrollY;
     if (history.state?.drawer !== "page") history.pushState({ drawer: "page" }, "");
     setOpen(page);
@@ -89,11 +90,7 @@ export function CircleTabs({
 
   function show(next: Tab) {
     onTab(next);
-    if (next === "ideas") {
-      // The first time, opening it reads it.
-      if (ideasOpened) setIdeasShown((count) => count + 1);
-      setIdeasOpened(true);
-    }
+    if (next === "ideas") setIdeasShown((count) => count + 1);
     // Like coming back to the app: the list is read again (household check, 16 Dec).
     else if (open === undefined) void projects.readList();
   }
@@ -154,9 +151,9 @@ export function CircleTabs({
       <div hidden={tab !== "projects"}>
         <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={openPage} onClose={() => closePage()} onUndo={undo} onToIdeas={() => show("ideas")} />
       </div>
-      {ideasOpened && (
+      {ideasShown > 0 && (
         <div hidden={tab !== "ideas"}>
-          <IdeasTab api={api} circleId={circleId} onUnsaved={(now) => onUnsaved("ideas", now)} making={making} onMake={make} readAgain={ideasShown} settled={projects.idle} />
+          <IdeasTab api={api} circleId={circleId} onUnsaved={(now) => onUnsaved("ideas", now)} making={making} onMake={make} readAgain={ideasShown - 1} settled={projects.idle} />
         </div>
       )}
     </>

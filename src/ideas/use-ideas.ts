@@ -50,16 +50,16 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
   }, [watcher]);
 
   /** The list as the server has it, once nothing queued is left to show on top of it. */
-  const reload = useCallback(
-    async function readAgain(): Promise<void> {
+  const reload = useCallback(async () => {
+    let before, answer;
+    // Read again while a change on screen crossed the read.
+    do {
       await watcher.idle();
-      const before = edits.current;
-      const answer = await api.ideas(circleId);
-      if (edits.current !== before) return readAgain();
-      setList(listFrom(answer));
-    },
-    [api, circleId, watcher],
-  );
+      before = edits.current;
+      answer = await api.ideas(circleId);
+    } while (edits.current !== before);
+    setList(listFrom(answer));
+  }, [api, circleId, watcher]);
 
   const change = (update: (ideas: readonly IdeaShown[]) => readonly IdeaShown[]) => {
     edits.current++;

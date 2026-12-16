@@ -4,6 +4,12 @@ import { afterEach } from "vitest";
 Element.prototype.scrollIntoView = () => {};
 window.scrollTo = () => {};
 window.scrollBy = () => {};
+// Nor does it watch sizes: the add box's observer just never fires (only the e2e checks it).
+window.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 // A step back in history (a page's Back) arrives a moment later, as in a browser: let it land in the test that
 // took it, not the next one.

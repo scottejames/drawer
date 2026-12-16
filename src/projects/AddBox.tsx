@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
-import { checkIdeaWords, infer, placedAt, placesFor, sectionInto, sectionOf, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { checkIdeaWords, infer, type AddLine, placedAt, placesFor, sectionInto, sectionOf, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -55,12 +55,11 @@ export function AddBox({
     keep();
     const scrolled = () => (held = topNow());
     addEventListener("scroll", scrolled, { passive: true });
-    // Not in every browser (nor jsdom): without it, only the move after an Add is kept.
-    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(keep);
-    resized?.observe(input.closest("section") ?? document.body);
+    const resized = new ResizeObserver(keep);
+    resized.observe(input.closest("section") ?? document.body);
     return () => {
       removeEventListener("scroll", scrolled);
-      resized?.disconnect();
+      resized.disconnect();
     };
   }, []);
 
@@ -72,16 +71,29 @@ export function AddBox({
   }
   const atNow = () => box.current?.getBoundingClientRect().top;
 
-  const addLine = (lineId: LineId, line: { words: string; kind: Line["kind"]; listItem?: true }, position: Line["position"]): Command => ({
+  const addLine = (line: Inferred, position: Line["position"]): AddLine => ({
     type: "addLine",
     id: freshId(),
     ...ids,
-    lineId,
+    lineId: freshId(),
     words: line.words,
     kind: line.kind,
     ...(line.listItem && { listItem: true }),
     position,
   });
+
+  /** Adds these lines one after another, says where, and holds the box under the last, with `next` for what follows. */
+  function addLines(lines: readonly Inferred[], where: Where, after: LineId | undefined, say: (place: string) => string, next: (last: LineId) => Partial<Adding>) {
+    const positions = placesFor(page, where, after, lines.length);
+    const commands = lines.flatMap((line, n) => {
+      const position = positions[n];
+      return position ? [addLine(line, position)] : [];
+    });
+    const [first, last] = [commands[0], commands.at(-1)];
+    if (!first || !last) return;
+    onAdd(say(placeText(first.position)), commands);
+    onChange({ ...adding, after: last.lineId, pasted: undefined, heldAt: atNow(), ...next(last.lineId) });
+  }
 
   function add(event: FormEvent) {
     event.preventDefault();
@@ -91,14 +103,10 @@ export function AddBox({
       return;
     }
     if (checkIdeaWords(shown.words) === "tooLong") return onChange({ ...adding, tooLong: true });
-    const lineId = freshId<LineId>();
+    const text = shown.listItem ? "- " : "";
     // A new heading goes at the end, and the next lines go under it.
-    const [position] = shown.kind === "heading" ? placesFor(page, "end") : placesFor(page, adding.where, adding.after);
-    if (position === undefined) return;
-    const said = shown.kind === "heading" ? `Added a heading at the end: ${shown.words}.` : `Added${placeText(position)}: ${shown.label}.`;
-    onAdd(said, [addLine(lineId, shown, position)]);
-    const next = shown.kind === "heading" ? { where: lineId, escape: undefined } : {};
-    onChange({ ...adding, after: lineId, ...next, text: shown.listItem ? "- " : "", heldAt: atNow() });
+    if (shown.kind === "heading") return addLines([shown], "end", undefined, () => `Added a heading at the end: ${shown.words}.`, (lineId) => ({ where: lineId, escape: undefined, text }));
+    addLines([shown], adding.where, adding.after, (place) => `Added${place}: ${shown.label}.`, () => ({ text }));
   }
 
   /** A paste of several lines is shown first, each chosen as Plain (a list item stays one), in order. */
@@ -112,17 +120,8 @@ export function AddBox({
     onChange({ ...adding, pasted, tooLong: false });
   }
 
-  function addPasted(pasted: Inferred[]) {
-    const positions = placesFor(page, adding.where, adding.after, pasted.length);
-    const lineIds = pasted.map(() => freshId<LineId>());
-    const commands = pasted.flatMap((line, n) => {
-      const [lineId, position] = [lineIds[n], positions[n]];
-      return lineId && position ? [addLine(lineId, line, position)] : [];
-    });
-    if (positions[0] === undefined) return;
-    onAdd(`Added ${commands.length} lines${placeText(positions[0])}.`, commands);
-    onChange({ ...adding, after: lineIds.at(-1), pasted: undefined, heldAt: atNow() });
-  }
+  const addPasted = (pasted: Inferred[]) => addLines(pasted, adding.where, adding.after, (place) => `Added ${pasted.length} lines${place}.`, () => ({}));
+
 
   if (adding.pasted) {
     const { pasted } = adding;
