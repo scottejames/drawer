@@ -107,16 +107,6 @@ function startsSection(line: Line): boolean {
 }
 
 /**
- * Whether `words` are `typed` as `infer` could save them: trimmed, and perhaps without the list marker or
- * a heading's ":". The server checks an Idea's words added to a Project with this, without inferring again
- * (ADR 0006 D10).
- */
-export function keepsWords(typed: string, words: string): boolean {
-  const trimmed = typed.trim();
-  return [trimmed, trimmed.replace(listMarker, ""), trimmed.replace(/\s*:$/u, "")].includes(words);
-}
-
-/**
  * The line editor's label (ADR 0005): the same cues and taps as adding, but a saved kind changes only for a new cue
  * in the words (a list marker, a heading's ":") or the person's tap, never for the section or the verb list. So
  * fixing a typo leaves a Tick a Tick. A kind made by a cue the new words no longer have becomes Plain. A ":" the

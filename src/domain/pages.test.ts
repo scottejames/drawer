@@ -113,18 +113,7 @@ const change = (line: LineId, words: string, more: Partial<Extract<Command, { ty
 const mark = (type: "tickLine" | "untickLine" | "dropLine" | "bringBackLine", line: LineId, cid = id): Command => ({ type, id: cid, circleId: home.id, projectId: samsProject.id, lineId: line });
 const takeBack = (activityId: ActivityId, cid = commandId(2)): Command => ({ type: "takeBack", id: cid, circleId: home.id, activityId });
 const makeProject = (idea: Idea, project = projectId(6), cid = id): Command => ({ type: "makeProject", id: cid, circleId: home.id, ideaId: idea.id, projectId: project });
-const addIdea = (idea: Idea, words: string, more: Partial<Extract<Command, { type: "addIdeaToProject" }>> = {}): Command => ({
-  type: "addIdeaToProject",
-  id,
-  circleId: home.id,
-  ideaId: idea.id,
-  projectId: samsProject.id,
-  lineId: lineId(60),
-  words,
-  kind: "plain",
-  position: positionBetween(undefined, undefined),
-  ...more,
-});
+const archiving = (type: "archiveProject" | "bringBackProject", cid = id, project: ProjectId = samsProject.id): Command => ({ type, id: cid, circleId: home.id, projectId: project });
 
 describe("making a Project", () => {
   test("keeps the title as typed on the Project, and only ids in the activity", () => {
@@ -553,53 +542,89 @@ describe("from an Idea", () => {
     expect(decide(takeBack(commandId(99)), jo.personId, made, now)).toEqual(notFound);
   });
 
-  test("Add to a Project: words that make a Heading are added as one, and the Idea is sorted", () => {
-    const decision = decide(addIdea(idea, "Tyres", { kind: "heading" }), sam.personId, withIdea(), now);
-
-    expect(decision).toMatchObject({
-      changes: [
-        { kind: "createLine", line: { words: "Tyres", kind: "heading" } },
-        { kind: "updateIdea", ideaId: idea.id, before: { state: "unsorted" }, after: { state: "added" } },
-        touch(),
-      ],
-      activity: { verb: "line.added", lineId: lineId(60), after: { kind: "heading" }, idea: { id: idea.id, after: { state: "added" } } },
-    });
-  });
-
-  test("Add to a Project, as a list item, keeps the words without the marker", () => {
-    const listed = { ...idea, text: "- Locking wheel nut" };
-
-    expect(decide(addIdea(listed, "Locking wheel nut", { listItem: true }), sam.personId, { ...page([]), ideas: [listed] }, now)).toMatchObject({
-      changes: [{ line: { words: "Locking wheel nut", listItem: true } }, { after: { state: "added" } }, touch()],
-    });
-  });
-
-  test("Add to a Project with words that aren't the Idea's is invalid", () => {
-    expect(decide(addIdea(idea, "Something else"), sam.personId, withIdea(), now)).toEqual(invalid);
-  });
-
-  test("Add to a Project, taken back: the line goes and the Idea is unsorted again", () => {
-    const added = landed(withIdea(), decide(addIdea(idea, "Tyres", { kind: "heading", id: commandId(10) }), sam.personId, withIdea(), now));
-    const undone = landed(added, decide(takeBack(commandId(10)), sam.personId, added, now));
-
-    expect(undone.ideas).toEqual([idea]);
-    expect(wordsOn(undone)).toEqual([]);
-  });
-
   test("an Idea already sorted or deleted is changedSince", () => {
     const sorted = { ...idea, state: "promoted" as const };
 
     expect(decide(makeProject(sorted), sam.personId, { ...page([]), ideas: [sorted] }, now)).toEqual(changedSince);
-    expect(decide(addIdea(sorted, "Tyres:"), sam.personId, { ...page([]), ideas: [sorted] }, now)).toEqual(changedSince);
   });
 
-  test("Jo can't make a Project from Sam's Idea, or add it to one: notFound, the same as a missing Idea", () => {
+  test("Jo can't make a Project from Sam's Idea: notFound, the same as a missing Idea", () => {
     const missing = { ...idea, id: ideaId(99) };
 
     expect(decide(makeProject(idea), jo.personId, withIdea(), now)).toEqual(notFound);
     expect(decide(makeProject(missing), jo.personId, withIdea(), now)).toEqual(notFound);
-    expect(decide(addIdea(idea, "Tyres"), jo.personId, withIdea(), now)).toEqual(notFound);
-    expect(decide(addIdea(missing, "Tyres"), jo.personId, withIdea(), now)).toEqual(notFound);
+  });
+});
+
+describe("archiving a Project (Scott, 16 Dec): it leaves the list, stays whole, and is read-only until brought back", () => {
+  const archived = { ...samsProject, archived: done };
+  const onArchived = (lines: Line[] = [tick(1)], more: Partial<Omit<CircleSnapshot, "circle" | "members">> = {}) => page(lines, { projects: [archived], ...more });
+
+  test("anyone in the Circle can archive it: who and when are kept on the Project", () => {
+    const decision = decide(archiving("archiveProject"), jo.personId, page([tick(1)]), now);
+
+    expect(decision).toEqual({
+      outcome: "accepted",
+      changes: [touch(samsProject, { before: {}, after: { archived: { by: jo.personId, at: now } } })],
+      activity: { id, circleId: home.id, by: jo.personId, at: now, verb: "project.archived", projectId: samsProject.id, before: {}, after: { archived: { by: jo.personId, at: now } } },
+    });
+  });
+
+  test("Bring back clears it, keeping who archived it in the activity", () => {
+    expect(decide(archiving("bringBackProject"), sam.personId, onArchived(), now)).toEqual({
+      outcome: "accepted",
+      changes: [touch(archived, { before: { archived: done }, after: {} })],
+      activity: { id, circleId: home.id, by: sam.personId, at: now, verb: "project.broughtBack", projectId: samsProject.id, before: { archived: done }, after: {} },
+    });
+  });
+
+  test("nothing is lost: the archived page still reads in full, and the list still has it, marked", () => {
+    const snapshot = landed(page([tick(1, { done })]), decide(archiving("archiveProject"), jo.personId, page([tick(1, { done })]), now));
+
+    expect(pageOf(snapshot)?.lines).toEqual([tick(1, { done })]);
+    expect(visibleProjects(sam.personId, snapshot)).toMatchObject({ projects: [{ id: samsProject.id, archived: { by: jo.personId, at: now } }] });
+  });
+
+  test.each([
+    ["rename", rename("Snow tyres")],
+    ["add a line", add("Milk")],
+    ["change a line", change(lineId(1), "Fit chains")],
+    ["tick", mark("tickLine", lineId(1))],
+    ["drop", mark("dropLine", lineId(1))],
+  ])("%s on an archived page is changedSince: someone archived it since", (_what, command) => {
+    expect(decide(command, sam.personId, onArchived(), now)).toEqual(changedSince);
+  });
+
+  test("archiving twice, or bringing back one that isn't archived, is changedSince: someone got there first", () => {
+    expect(decide(archiving("archiveProject"), sam.personId, onArchived(), now)).toEqual(changedSince);
+    expect(decide(archiving("bringBackProject"), sam.personId, page([]), now)).toEqual(changedSince);
+  });
+
+  test("Undo of an archive brings it back, Undo of that archives it again, and that can be undone too", () => {
+    const before = page([tick(1)]);
+    const archivedNow = landed(before, decide(archiving("archiveProject", commandId(10)), jo.personId, before, now));
+    const undone = landed(archivedNow, decide(takeBack(commandId(10), commandId(11)), jo.personId, archivedNow, now));
+    const redone = landed(undone, decide(takeBack(commandId(11), commandId(12)), jo.personId, undone, now));
+
+    expect(undone.projects[0]?.archived).toBeUndefined();
+    expect(redone.projects[0]?.archived).toEqual({ by: jo.personId, at: now });
+    expect(decide(takeBack(commandId(12), commandId(13)), jo.personId, redone, now).outcome).toBe("accepted");
+  });
+
+  test("while it's archived, an earlier action on it or its lines can't be taken back: it's read-only", () => {
+    const before = page([tick(1)]);
+    const ticked = landed(before, decide(mark("tickLine", lineId(1), commandId(10)), sam.personId, before, now));
+    const archivedNow = landed(ticked, decide(archiving("archiveProject", commandId(11)), jo.personId, ticked, now));
+
+    expect(decide(takeBack(commandId(10), commandId(12)), sam.personId, archivedNow, now)).toEqual(changedSince);
+  });
+
+  test("taking back the archive after Sam brought it back is changedSince", () => {
+    const before = page([]);
+    const archivedNow = landed(before, decide(archiving("archiveProject", commandId(10)), jo.personId, before, now));
+    const brought = landed(archivedNow, decide(archiving("bringBackProject", commandId(11)), sam.personId, archivedNow, now));
+
+    expect(decide(takeBack(commandId(10), commandId(12)), jo.personId, brought, now)).toEqual(changedSince);
   });
 });
 
@@ -615,7 +640,8 @@ describe("a missing or hidden Project or line answers like one that was never th
     ["untick", mark("untickLine", lineId(1))],
     ["drop", mark("dropLine", lineId(1))],
     ["bring back", mark("bringBackLine", lineId(1))],
-    ["add an Idea", addIdea(idea, idea.text)],
+    ["archive", archiving("archiveProject")],
+    ["bring back the Project", archiving("bringBackProject")],
   ];
 
   test.each(commands)("%s", (_what, command) => {
@@ -623,7 +649,7 @@ describe("a missing or hidden Project or line answers like one that was never th
 
     expect(decide(command, sam.personId, missing, now)).toEqual(notFound);
     expect(decide(command, sam.personId, { ...missing, projects: [hiddenProject], lines: [tick(1)] }, now)).toEqual(notFound);
-    if ("lineId" in command && command.type !== "addLine" && command.type !== "addIdeaToProject") {
+    if ("lineId" in command && command.type !== "addLine") {
       expect(decide(command, sam.personId, { ...missing, projects: [samsProject], lines: [removedLine] }, now)).toEqual(notFound);
     }
   });
@@ -716,7 +742,8 @@ test("every accepted page decision moves its Project's lastActivity exactly once
     [decide(makeProject(idea), sam.personId, before, now), 0],
     [decide(rename("Snow tyres"), sam.personId, before, now), 1],
     [decide(add("Milk"), sam.personId, before, now), 1],
-    [decide(addIdea(idea, idea.text), sam.personId, before, now), 1],
+    [decide(archiving("archiveProject"), sam.personId, before, now), 1],
+    [decide(archiving("bringBackProject"), sam.personId, page([], { projects: [{ ...samsProject, archived: done }] }), now), 1],
     [decide(change(lineId(1), "Fit chains"), sam.personId, before, now), 1],
     [decide(mark("tickLine", lineId(1)), sam.personId, before, now), 1],
     [decide(mark("untickLine", lineId(2)), sam.personId, before, now), 1],
@@ -741,7 +768,7 @@ test("an activity record never holds words", () => {
     decide(add("Secret words"), sam.personId, snapshot, now),
     decide(change(lineId(1), "Secret words"), sam.personId, snapshot, now),
     decide(makeProject(idea), sam.personId, snapshot, now),
-    decide(addIdea(idea, idea.text), sam.personId, snapshot, now),
+    decide(archiving("archiveProject"), sam.personId, snapshot, now),
   ];
 
   for (const decision of decisions) {

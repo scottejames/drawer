@@ -275,9 +275,9 @@ function namedBy(command: Command, target: Activity | undefined): Named {
     case "makeProject":
       return { ideaId: command.ideaId, projectId: command.projectId };
     case "renameProject":
+    case "archiveProject":
+    case "bringBackProject":
       return { projectId: command.projectId };
-    case "addIdeaToProject":
-      return { ideaId: command.ideaId, projectId: command.projectId, lines: [command.lineId] };
     default:
       return { projectId: command.projectId, lines: [command.lineId] };
   }

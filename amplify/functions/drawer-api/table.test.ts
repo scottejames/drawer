@@ -517,6 +517,16 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     });
   });
 
+  test("archiving sets who and when on the Project, only if nobody archived it meanwhile and it's still the newest action there", () => {
+    const command: Command = { type: "archiveProject", id: commandId(8), circleId: home.id, projectId: project.id };
+    expect(items(decide(command, jo.personId, homeWith({ projects: [project] }), now))[0]?.Update).toMatchObject({
+      UpdateExpression: "SET #f0 = :after0, #lastActivity = :activity, #lastActivityAt = :at",
+      ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(#f0) AND #lastActivity = :was",
+      ExpressionAttributeNames: { "#f0": "archived" },
+      ExpressionAttributeValues: { ":after0": { by: jo.personId, at: now } },
+    });
+  });
+
   test("no item written holds an undefined value, which the document client would refuse", () => {
     const samsIdea = ideaBy(sam, 1);
     const commands: Command[] = [
@@ -567,8 +577,10 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   test("reads a Project, a line and the page's activity by key, and nothing for ids that aren't there", async () => {
     const line = tick(1, { done: marked, earlier: [{ words: "Tyres", activityId: commandId(7) }] });
     const ticking: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.ticked", projectId: project.id, lineId: line.id, before: {}, after: { done: marked } };
+    const archiving: PageActivity = { id: commandId(10), circleId: home.id, by: jo.personId, at: now, verb: "project.archived", projectId: project.id, before: {}, after: { archived: marked } };
+    const archived = { ...project, archived: marked };
     const capturing = captureOf(ideaBy(sam, 1), 9);
-    const stored: Record<string, object> = { [projectSK]: project, [lineSK(1)]: line, [`ACT#${ticking.id}`]: ticking, [`ACT#${capturing.id}`]: capturing };
+    const stored: Record<string, object> = { [projectSK]: archived, [lineSK(1)]: line, [`ACT#${ticking.id}`]: ticking, [`ACT#${archiving.id}`]: archiving, [`ACT#${capturing.id}`]: capturing };
     const { client, send } = clientAnswering((command) =>
       command instanceof QueryCommand
         ? { Items: Object.entries(stored).filter(([sk]) => sk.startsWith(`${command.input.ExpressionAttributeValues?.[":prefix"]}`)).map(([SK, item]) => ({ PK: pk, SK, ...item })) }
@@ -576,9 +588,9 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     );
     const repository = tableRepository(client, table);
 
-    expect(await repository.projects(home.id, [project.id, projectId(9)])).toEqual([project]);
+    expect(await repository.projects(home.id, [project.id, projectId(9)])).toEqual([archived]);
     expect(await repository.lines(home.id, project.id, [line.id, lineId(9)])).toEqual([line]);
-    expect(await repository.activityOn(home.id, project.id)).toEqual([ticking]);
+    expect(await repository.activityOn(home.id, project.id)).toEqual([ticking, archiving]);
     expect(send.mock.calls.every(([command]) => (command as GetCommand | QueryCommand).input.ConsistentRead === true)).toBe(true);
   });
 

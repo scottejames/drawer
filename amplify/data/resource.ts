@@ -28,6 +28,8 @@ export const schema = a.schema({
     earlier: a.ref("EarlierWords").required().array().required(),
     lastActivity: a.id().required(),
     lastActivityAt: a.string().required(),
+    /** Who archived it, and when: it's then in the Archived row, read-only until brought back. */
+    archived: a.ref("Mark"),
   }),
   Line: a.customType({
     id: a.id().required(),
@@ -42,7 +44,8 @@ export const schema = a.schema({
     done: a.ref("Mark"),
     dropped: a.ref("Mark"),
   }),
-  LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string() }),
+  /** An action's before and after: a line's fields, or a Project's (`removedAt`, `archived`). */
+  LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string(), archived: a.ref("Mark") }),
   IdeaFields: a.customType({ state: a.string().required(), deletedIn: a.id() }),
   /** The Idea an action sorted: sent only to that Idea's author. */
   SortedIdea: a.customType({ id: a.id().required(), before: a.ref("IdeaFields").required(), after: a.ref("IdeaFields").required() }),

@@ -14,14 +14,14 @@ const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", 
 const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
 const marks = (["tickLine", "untickLine", "dropLine", "bringBackLine"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
-const addIdeaToProject = { ...page, type: "addIdeaToProject", ideaId: ideaId(1), lineId: lineId(2), words: "Tyres", kind: "heading", position: positions[1] };
+const archiving = (["archiveProject", "bringBackProject"] as const).map((type) => ({ ...page, type }));
 
 describe("reading a command at the boundary", () => {
   test.each([capture, deletion, takeBack, invite])("reads $type, keeping the words exactly as sent", (sent) => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
-  test.each([createProject, renameProject, addLine, changeLine, ...marks, makeProject, addIdeaToProject])("reads $type on a page, and nothing else that was sent", (sent) => {
+  test.each([createProject, renameProject, addLine, changeLine, ...marks, makeProject, ...archiving])("reads $type on a page, and nothing else that was sent", (sent) => {
     expect(commandFrom({ ...sent, createdBy: "someone else", done: { by: "someone else" }, earlier: [] })).toEqual(sent);
   });
 
@@ -74,8 +74,9 @@ describe("reading a command at the boundary", () => {
     ["a tick with no line", { ...marks[0], lineId: undefined }],
     ["a tick with no Project", { ...marks[0], projectId: undefined }],
     ["Make a Project with no Idea", { ...makeProject, ideaId: undefined }],
-    ["Add to a Project with no position", { ...addIdeaToProject, position: undefined }],
-    ["Add to a Project with no Idea", { ...addIdeaToProject, ideaId: undefined }],
+    ["Add to a Project, which is no longer a command (Scott, 16 Dec)", { ...page, type: "addIdeaToProject", ideaId: ideaId(1), lineId: lineId(2), words: "Tyres", kind: "heading", position: positions[1] }],
+    ["an archive with no Project", { ...archiving[0], projectId: undefined }],
+    ["a Bring back of a Project with no Project", { ...archiving[1], projectId: undefined }],
     ["JSON that doesn't parse", "{ type: captureIdea"],
     ["JSON that isn't an object", "42"],
     ["null", null],

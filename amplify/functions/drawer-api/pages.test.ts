@@ -228,7 +228,7 @@ describe("many writes to one page at once", () => {
   });
 });
 
-describe("the Idea side of Make a Project and Add to a Project, raced", () => {
+describe("the Idea side of Make a Project, raced", () => {
   const idea = ideaBy(sam, 1);
   const making = (id = commandId(1)): Command => ({ type: "makeProject", id, circleId: home.id, ideaId: idea.id, projectId: projectId(5) });
 
@@ -238,14 +238,6 @@ describe("the Idea side of Make a Project and Add to a Project, raced", () => {
 
     expect(await act(repository, "sub-sam", making())).toEqual(changedSince);
     expect(repository.stored(home.id)).toMatchObject({ projects: [], ideas: [{ state: "deleted" }] });
-  });
-
-  test("his two devices sort the same Idea at once, one adding it to a Project: the Make a Project is changedSince", async () => {
-    const repository = fakeRepository(people, [page([], { ideas: [idea] })]);
-    landsFirst(repository, sam, { type: "addIdeaToProject", id: commandId(2), ...on, ideaId: idea.id, lineId: lineId(1), words: idea.text, kind: "plain", position: positions[0] as Position });
-
-    expect(await act(repository, "sub-sam", making())).toEqual(changedSince);
-    expect(repository.stored(home.id)).toMatchObject({ projects: [{ id: samsProject.id }], ideas: [{ state: "added" }] });
   });
 
   test("a resend of Make a Project whose first delivery lands between its reads is answered as done: one Project", async () => {

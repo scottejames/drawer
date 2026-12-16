@@ -65,10 +65,12 @@ export interface Project {
   lastActivityAt: ServerTime;
   /** Set by taking back its creation (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
+  /** Who archived it, and when: it leaves the list for the Archived row, and is read-only until brought back. */
+  archived?: Mark;
 }
 
-/** The one field an action can change on a Project, apart from its title. */
-export type ProjectFields = Pick<Project, "removedAt">;
+/** The fields an action can change on a Project, apart from its title. */
+export type ProjectFields = Pick<Project, "removedAt" | "archived">;
 
 export const lineKinds = ["plain", "heading", "tick"] as const;
 /** Slice 2's kinds. Waiting on and Date arrive in slice 3. */
@@ -93,6 +95,9 @@ export interface LineFields {
   removedAt?: ServerTime;
 }
 
+/** The fields an action on a page can change: a line's, or a Project's. */
+export type PageFields = LineFields & ProjectFields;
+
 /** One row on a Project's page. Its kind was inferred once, as it was typed, and is never worked out again (ADR 0005). */
 export interface Line extends LineFields {
   id: LineId;
@@ -112,6 +117,8 @@ export const verbs = ["idea.captured", "idea.deleted", "takenBack", "member.invi
 export const pageVerbs = [
   "project.created",
   "project.renamed",
+  "project.archived",
+  "project.broughtBack",
   "line.added",
   "line.changed",
   "line.ticked",
@@ -151,18 +158,18 @@ export interface MemberActivity extends Recorded {
 
 /**
  * An action on a Project's page: on the Project itself (no `lineId`) or on one line. A Project's fields
- * are only `removedAt`. Words are never here: a change keeps the words it replaced in the record's `earlier`.
+ * are only `removedAt` and `archived`. Words are never here: a change keeps the words it replaced in the record's `earlier`.
  */
 export interface PageActivity extends Recorded {
   verb: (typeof pageVerbs)[number] | "takenBack";
   projectId: ProjectId;
   lineId?: LineId;
   /** Absent for a create: there was nothing before. Holds only the fields it changed. */
-  before?: LineFields;
-  after: LineFields;
+  before?: PageFields;
+  after: PageFields;
   /** It replaced the words (or the title), which are now the newest entry in `earlier`, under this activity's id. */
   reworded?: true;
-  /** The Idea it sorted: made into this Project, or added to it as this line. */
+  /** The Idea it sorted: made into this Project. */
   idea?: { id: IdeaId; before: IdeaFields; after: IdeaFields };
   /** Set on a take-back: the activity it took back. */
   undoes?: ActivityId;

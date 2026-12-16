@@ -120,9 +120,9 @@ const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
   ideas(circleId: $circleId) { outcome ideas { id text state deletedIn } }
 }`;
 const earlier = "earlier { words activityId }";
-const projectFields = `id createdBy createdAt title ${earlier} lastActivity lastActivityAt`;
 const mark = "{ by at }";
-const lineFields = `kind listItem done ${mark} dropped ${mark} removedAt`;
+const projectFields = `id createdBy createdAt title ${earlier} lastActivity lastActivityAt archived ${mark}`;
+const lineFields = `kind listItem done ${mark} dropped ${mark} removedAt archived ${mark}`;
 const projectsQuery = /* GraphQL */ `query Projects($circleId: ID!) {
   projects(circleId: $circleId) { outcome reason projects { ${projectFields} } reader names { personId name } }
 }`;

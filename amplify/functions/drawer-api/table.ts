@@ -29,6 +29,7 @@ import {
   type Joining,
   type Line,
   type LineFields,
+  type PageFields,
   type LineId,
   type Mark,
   type Member,
@@ -380,7 +381,7 @@ function activityFrom(item: Item): Activity {
 function pageActivityFrom(item: Item, recorded: Pick<PageActivity, "id" | "circleId" | "by" | "at">): PageActivity {
   const optionals = {
     lineId: optional(item, "lineId", idFrom<LineId>),
-    before: optional(item, "before", lineFields),
+    before: optional(item, "before", pageFields),
     reworded: optional(item, "reworded", isTrue),
     idea: optional(item, "idea", sortedIdea),
     undoes: optional(item, "undoes", idFrom<ActivityId>),
@@ -389,13 +390,14 @@ function pageActivityFrom(item: Item, recorded: Pick<PageActivity, "id" | "circl
     ...recorded,
     verb: field(item, "verb", oneOf([...pageVerbs, "takenBack"] as const)),
     projectId: field(item, "projectId", idFrom<ProjectId>),
-    after: field(item, "after", lineFields),
+    after: field(item, "after", pageFields),
     ...present(optionals),
   };
 }
 
 function projectFrom(item: Item): Project {
   const removedAt = optional(item, "removedAt", time);
+  const archived = optional(item, "archived", mark);
   return {
     id: field(item, "id", idFrom<ProjectId>),
     circleId: field(item, "circleId", idFrom<CircleId>),
@@ -405,7 +407,7 @@ function projectFrom(item: Item): Project {
     earlier: field(item, "earlier", earlierWords),
     lastActivity: field(item, "lastActivity", idFrom<ActivityId>),
     lastActivityAt: field(item, "lastActivityAt", time),
-    ...present({ removedAt }),
+    ...present({ removedAt, archived }),
   };
 }
 
@@ -442,6 +444,11 @@ const lineFields = (value: unknown): LineFields | undefined => {
     dropped: optional(stored, "dropped", mark),
     removedAt: optional(stored, "removedAt", time),
   });
+};
+/** An action's `before` or `after`: a line's fields, or a Project's. */
+const pageFields = (value: unknown): PageFields | undefined => {
+  const ofLine = lineFields(value);
+  return ofLine && { ...ofLine, ...present({ archived: optional(value as Item, "archived", mark) }) };
 };
 const earlierWords = (value: unknown): EarlierWords[] | undefined => {
   if (!Array.isArray(value)) return undefined;

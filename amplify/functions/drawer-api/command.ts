@@ -76,8 +76,9 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
       return lineId ? { type: sent["type"], ...page, lineId } : undefined;
     case "makeProject":
       return ideaId ? { type: "makeProject", ...page, ideaId } : undefined;
-    case "addIdeaToProject":
-      return ideaId && lineId && shown && position ? { type: "addIdeaToProject", ...page, ideaId, lineId, ...shown, position } : undefined;
+    case "archiveProject":
+    case "bringBackProject":
+      return { type: sent["type"], ...page };
     default:
       return undefined;
   }

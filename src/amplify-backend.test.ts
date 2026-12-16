@@ -248,6 +248,8 @@ describe("drawer-api through AppSync", () => {
       graphql.mockResolvedValueOnce({ data: { projects: { outcome: "found", reason: null, projects: [project], reader: sam, names } } });
       expect(await api.projects(circleId)).toStrictEqual({ outcome: "found", projects: [{ ...project, circleId }], reader: sam, names });
       expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
+      // An archived Project goes in the Archived row, which names who archived it.
+      expect(graphql.mock.calls[0]?.[0].query).toContain("archived { by at }");
 
       graphql.mockResolvedValueOnce({ data: { projects: { outcome: "refused", reason: "notFound", projects: null, reader: null, names: null } } });
       expect(await api.projects(circleId)).toEqual({ outcome: "refused", reason: "notFound" });
@@ -266,6 +268,8 @@ describe("drawer-api through AppSync", () => {
       });
       expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, projectId: project.id });
       for (const field of ["listItem", "dropped", "reworded", "undoes", "position", "earlier { words activityId }"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
+      // On the Project, and in an archive's before and after, so its Undo can be offered.
+      expect(graphql.mock.calls[0]?.[0].query.match(/archived \{ by at \}/g)).toHaveLength(3);
 
       graphql.mockResolvedValueOnce({ data: { project: { outcome: "refused", reason: "notFound", project: null, lines: null, activity: null, reader: null, names: null } } });
       expect(await api.project(circleId, project.id as never)).toEqual({ outcome: "refused", reason: "notFound" });
