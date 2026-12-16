@@ -1,6 +1,6 @@
 // Test support only: an in-memory Backend for component tests and the end-to-end build (`vite build --mode e2e`).
 // Commands and joins go through the real domain core, so the fake refuses exactly what drawer-api would.
-import type { Backend } from "./backend";
+import type { Backend, JoinBy } from "./backend";
 import {
   applyAccepted,
   circlesInvitedTo,
@@ -8,6 +8,7 @@ import {
   decideJoin,
   workingInviteTo,
   inviteWorks,
+  joinStep,
   nameKey,
   needsTitle,
   projectPage,
@@ -26,6 +27,7 @@ import {
   type Member,
   type PersonId,
   type Project,
+  type ServerTime,
 } from "./domain";
 import { freshId } from "./fresh-id";
 import { inviteHashOf } from "./invites/invite-link";
@@ -104,7 +106,24 @@ export function fakeBackend(
     failures--;
     return true;
   };
+  /** As drawer-api reads a link: the invite under the token's hash, and the Circle the signed-in person joined with it. */
+  const byLink = async (server: ServerState, token: string) => {
+    const tokenHash = await inviteHashOf(token);
+    const joined = server.joins.some((join) => join.person === person() && join.invite === tokenHash);
+    return { invite: server.invites.find((one) => one.tokenHash === tokenHash), joinedWith: joined ? fakeHome.id : undefined };
+  };
   const person = () => (signedInAs === undefined ? undefined : now().people[signedInAs]);
+  /**
+   * What drawer-api reads for a join, or for its check: by link, the invite and the Circle joined with it; by
+   * Circle, the email's own invites; then the person's Member item there.
+   */
+  const joinRead = async (server: ServerState, by: JoinBy, at: ServerTime) => {
+    const joiner = person();
+    const { invite, joinedWith } = "token" in by ? await byLink(server, by.token) : { invite: workingInviteTo(by.circleId, server.invites, signedInAs, at), joinedWith: joiner && by.circleId };
+    const works = inviteWorks(invite, signedInAs, at);
+    const member = works || joinedWith ? server.home.members.find((m) => m.personId === joiner) : undefined;
+    return { works, snapshot: { invite, email: signedInAs, person: joiner, joinedWith, member } };
+  };
   const member = () => now().home.members.some((m) => m.personId === person());
 
   return {
@@ -188,37 +207,20 @@ export function fakeBackend(
         keep({ ...server, home: { ...server.home, lines: named } });
         return title;
       },
+      checkInvite: async (token) => {
+        if (dropped()) return { outcome: "failed" };
+        const at = serverTime(Date.now());
+        const step = joinStep((await joinRead(now(), { token }, at)).snapshot, at);
+        return step.outcome === "doesntWork" ? step : { outcome: step.outcome, circle: fakeHome };
+      },
       // As drawer-api's joinCircle does, in one step: the fake has no races to reload after.
       joinCircle: async (by, name) => {
         if (dropped()) return { outcome: "failed" };
         const server = now();
         const at = serverTime(Date.now());
-        const joiner = person();
-        // As drawer-api reads it: by link, the invite and the Circle joined with it; by Circle, the email's own invites.
-        let invite: Invite | undefined;
-        let joinedWith: CircleId | undefined;
-        if ("token" in by) {
-          const tokenHash = await inviteHashOf(by.token);
-          invite = server.invites.find((one) => one.tokenHash === tokenHash);
-          joinedWith = server.joins.some((join) => join.person === joiner && join.invite === tokenHash) ? fakeHome.id : undefined;
-        } else {
-          invite = workingInviteTo(by.circleId, server.invites, signedInAs, at);
-          joinedWith = joiner && by.circleId;
-        }
-        const works = inviteWorks(invite, signedInAs, at);
-        const decision = decideJoin(
-          name,
-          {
-            invite,
-            email: signedInAs,
-            person: joiner,
-            joinedWith,
-            member: works || joinedWith ? server.home.members.find((m) => m.personId === joiner) : undefined,
-            nameTaken: works && server.home.members.some((m) => nameKey(m.name) === nameKey(name)),
-          },
-          at,
-          { person: freshId(), activity: freshId() },
-        );
+        const { works, snapshot } = await joinRead(server, by, at);
+        const nameTaken = works && server.home.members.some((m) => nameKey(m.name) === nameKey(name));
+        const decision = decideJoin(name, { ...snapshot, nameTaken }, at, { person: freshId(), activity: freshId() });
         if (decision.outcome === "refused") return decision;
         if (decision.outcome === "joined" && signedInAs !== undefined) {
           const { joining } = decision;
