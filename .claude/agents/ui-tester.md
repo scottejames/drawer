@@ -25,7 +25,7 @@ Read `docs/PRINCIPLES.md` in full first; if it has principles not listed here, w
 | **P11 Phone lean, desk deep** | Reorganising controls crowding the phone, or desk-only actions missing on desk. Tap targets under 44 px on the phone. Text cut off at 390 px. |
 | **P1, P2 Next thing, everything to hand** | The next step's phone number or reference isn't reachable from the next step without leaving the page. |
 | **P4 Structure never grit** | Capture needs more than one sentence and one tap. A required field the person didn't ask for. |
-| **Privacy** (ADR 0003, "Only for") | Anyone sees, by row, direct link, Ask, a count, "See also", a suggestion or a note, something on a page they're not on. Jo must never see "Jo's present"; Izzy must never see Christmas or "Izzy's 21st". |
+| **Privacy** (MODEL §4, "Only for") | Anyone sees, by row, direct link, Ask, a count, "See also", a suggestion or a note, something on a page they're not on. Jo must never see "Jo's present"; Izzy must never see Christmas or "Izzy's 21st". |
 | **P14 Software for dates** | A wrong weekday, a wrong year, or US day/month order anywhere a date is shown. |
 
 P7, P8, P9, P10, P12 and P18 are about process, data or infrastructure. Note anything the screen shows against them, but don't hunt.

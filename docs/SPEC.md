@@ -23,7 +23,7 @@ Built for this family first, but each family is a separate Circle from day one. 
 
 ## 4. Core model (in plain words)
 - **Idea** → one sentence, waiting in the **Ideas** list, a private inbox you empty: make it a Project, put it off with **Later**, or **Archive** it (Bring back is in the Archived row). The Idea itself is visible only to its author, in every state. Making it into a Project copies its words there as the title, where the Project's audience sees them. Every Project starts as an Idea (Scott, 16 Dec).
-- **Project** → a title, who can see it, a page of **lines**, and its **Notes** ([ADR 0004](adr/0004-project-page-is-lines.md)). The page is like a short wiki page: people add lines in the order they want and make their own sections with headings. There's no fixed Info or Steps section.
+- **Project** → a title, who can see it, a page of **lines**, and its **Notes** ([MODEL](MODEL.md) §3). The page is like a short wiki page: people add lines in the order they want and make their own sections with headings. There's no fixed Info or Steps section.
 - **line** → one row on the page, with one **kind**: Plain (including a **list item**), Heading, Tick, Waiting on or Date. People just type; plain code works out the kind from what's typed, shows it in a label before saving, and stores it ([ADR 0005](adr/0005-meaning-inferred-at-entry.md), as amended 16 Dec). "- " at the start makes a list item, "-- " a Tick, and ":" at the end a heading; a line with none is like the line above it. Enter on an empty box adds a blank line. Each line records who added it and when; a Drop leaves a trace.
 - **Next step** → at most one open Tick pinned as the next step, by a tap. A page doesn't have to have one. Projects have **no due dates**; **Dates** are real-world dates (appointments, deadlines) typed into a line.
 - **Step** → a Tick. Anyone can do it by default; "@Jo" or "Jo to …" makes it Jo's to do. Ticking it is one tap and records who and when.
@@ -62,7 +62,7 @@ Principle 14 applies: **AI for what it's good at, software for everything else.*
 | AI does | Plain software does |
 |---|---|
 | Turn a sentence, a note or a photo into Suggestions: new lines, Info and Dates | Store, list, order and link everything |
-| Nothing on a page's structure: a line's kind is plain code, and people make their own sections ([ADR 0006 D7](adr/0006-reconcile-0003-with-lines.md#d7-ai-doesnt-structure-a-page-corrects-0001)) | Permissions and private items |
+| Nothing on a page's structure: a line's kind is plain code, and people make their own sections ([MODEL](MODEL.md) §1) | Permissions and private items |
 | Research small gaps without being asked (the garage's phone number and address), always with a source | Dates and reminders |
 | Spot that a new Project involves a known Thing ("use Smiths Garage again?") | Search, and working out a line's kind as it's typed ([ADR 0005](adr/0005-meaning-inferred-at-entry.md)) |
 | Answer Asks from accepted Info and Notes, saying where the answer came from | Who did what, and when |
@@ -79,7 +79,7 @@ None by default. The only push is a heads-up the day before a **Date**. Changes 
 ## 9. Accounts and data
 - Sign-in by an emailed one-time code (Cognito's own passwordless sign-in, so SES is set up for sending; P18), no passwords. Members are invited by email: the app makes a link, and someone signed in with that email can also join from the app without it.
 - Anyone can be a full Member, wherever they live.
-- **v1 builds one Circle (Home), but the data model is designed for several per person** ([ADR 0003](adr/0003-data-model-and-privacy.md), [`rounds/circles.md`](rounds/circles.md)). Several Circles come after the family trial: gathered views across Circles, capture into your own Ideas with confirmation before an item reaches a shared Circle, and busy blocks. No rules are set for particular kinds of Circle; what Circles people make will emerge.
+- **v1 builds one Circle (Home), but the data model is designed for several per person** ([MODEL](MODEL.md) §1, [`rounds/circles.md`](rounds/circles.md)). Several Circles come after the family trial: gathered views across Circles, capture into your own Ideas with confirmation before an item reaches a shared Circle, and busy blocks. No rules are set for particular kinds of Circle; what Circles people make will emerge.
 - All data is encrypted at rest and kept in a UK/EU region. Members decide what's sensitive, and the app doesn't police content.
 
 ## 10. Tech (see [ADR 0001](adr/0001-stack.md))
