@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ActAnswer } from "../backend";
 import { open, pageBy, samAndJo } from "./test-support";
 
@@ -122,7 +122,7 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   add();
   // Review 4, Q1: a heading went to the end of the page, and the page jumped there.
   await vi.waitFor(() => expect(lines().filter((line) => !line?.includes("Add"))).toEqual(["First things", "Spare wheel", "Jack", "Intro", "Tyres", "Nut", "Garage", "Ring"]));
-  expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Under Spare wheel");
+  expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe('After "Jack"');
 });
 
 test("a paste of 11 lines adds each read as typing would, a blank line kept, in order, sent one at a time; Undo takes them all back (ui test 4, #5)", async () => {
@@ -541,4 +541,76 @@ test("Enter pressed again fast after an add doesn't add gaps; a pause, then Ente
     vi.useRealTimers();
   }
   await vi.waitFor(() => expect(sam.stored().lines.map(({ words }) => words)).toEqual(["milk", ""]));
+});
+
+describe("Where says exactly where the next line lands, and it lands there (household check 7)", () => {
+  /** The page's lines in order, without the add box's row. */
+  const inOrder = () => lines().filter((line) => !line?.includes("Where"));
+  const whereSays = () => screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent;
+  const paste = (text: string) => {
+    fireEvent.paste(box(), { clipboardData: { getData: () => text } });
+    fireEvent.click(screen.getByRole("button", { name: /^Add \d+ lines$/u }));
+  };
+
+  test("a fresh page: the top, then after each line added", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Camping", []);
+    await open(sam, "Camping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    expect(whereSays()).toBe("Top of the page");
+    type("Tent");
+    add();
+    expect(whereSays()).toBe('After "Tent"');
+    type("Mallet");
+    add();
+    expect(whereSays()).toBe('After "Mallet"');
+    await vi.waitFor(() => expect(inOrder()).toEqual(["Tent", "Mallet"]));
+  });
+
+  test("a page with a heading: under it, then after the line added", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Camping", [["Kit", "heading"], ["Stove", "plain"]]);
+    await open(sam, "Camping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    expect(whereSays()).toBe("Under Kit");
+    type("Tent");
+    add();
+    expect(whereSays()).toBe('After "Tent"');
+    type("Mallet");
+    add();
+    await vi.waitFor(() => expect(inOrder()).toEqual(["Kit", "Tent", "Mallet", "Stove"]));
+  });
+
+  test("a page opened again starts at the same place every time", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Camping", [["Tent", "plain"], ["Mallet", "plain"]]);
+    await open(sam, "Camping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    expect(whereSays()).toBe("Top of the page");
+    type("Pegs");
+    add();
+    expect(whereSays()).toBe('After "Pegs"');
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await vi.waitFor(() => expect(inOrder()).toEqual(["Pegs", "Tent", "Mallet"]));
+
+    cleanup();
+    await open(sam, "Camping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    expect(whereSays()).toBe("Top of the page");
+  });
+
+  test("typed, then pasted, then typed: each lands after the last, as Where says", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Camping", [["Stove", "plain"]]);
+    await open(sam, "Camping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    type("Tent");
+    add();
+    paste("Pegs\nMallet");
+    expect(whereSays()).toBe('After "Mallet"');
+    type("Torch");
+    add();
+    await vi.waitFor(() => expect(inOrder()).toEqual(["Tent", "Pegs", "Mallet", "Torch", "Stove"]));
+    expect(whereSays()).toBe('After "Torch"');
+  });
 });

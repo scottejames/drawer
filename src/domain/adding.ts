@@ -29,6 +29,14 @@ export function goesAfter(page: readonly Line[], where: Where, after?: LineId): 
   return page.some((line) => line.id === after) ? after : lastOf(page, where);
 }
 
+/**
+ * The line the next one follows, for Where to say so ("After "Tent""), when that isn't what the choice alone says: the
+ * line just added or changed, still on the page, other than the heading Where names (household check 7).
+ */
+export function following(page: readonly Line[], where: Where, after?: LineId): Line | undefined {
+  return after === where ? undefined : page.find((line) => line.id === after);
+}
+
 /** The line a new one at `where` goes after; none at the top. A heading that isn't there any more means the end. */
 function lastOf(page: readonly Line[], where: Where): LineId | undefined {
   if (where === "top") return undefined;

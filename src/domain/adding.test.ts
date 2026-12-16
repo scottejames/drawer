@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { goesAfter, placedAt, placesFor, whereAfter } from "./adding";
+import { following, goesAfter, placedAt, placesFor, whereAfter } from "./adding";
 import { lineOn, projectBy, sam } from "./fixtures";
 import { byPosition } from "./position";
 import type { Line } from "./records";
@@ -103,3 +103,15 @@ describe("the line the next one goes after, where the add box sits so the new li
   });
 });
 
+
+describe("what Where says: the line the next one follows, when it isn't just the choice (household check 7)", () => {
+  test.each([
+    ["the top", "top" as const, undefined, undefined],
+    ["under a heading, opened there", tyres.id, tyres.id, undefined],
+    ["after the line just added", "top" as const, nut.id, nut],
+    ["after the line just added under a heading", tyres.id, nut.id, nut],
+    ["a line that's gone: the choice again, as goesAfter does", "end" as const, lineOn(project, 9).id, undefined],
+  ])("%s", (_case, where, after, line) => {
+    expect(following(page, where, after)).toBe(line);
+  });
+});

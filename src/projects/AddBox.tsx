@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import { checkIdeaWords, goesAfter, infer, inferPasted, linkIn, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { checkIdeaWords, following, goesAfter, infer, inferPasted, linkIn, linkName, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -43,6 +43,7 @@ export function AddBox({
   // A line with no marker is like the line directly above where it lands (Scott, 16 Dec).
   const above = goesAfter(page, adding.where, adding.after);
   const shown = infer(adding.text, page.find((line) => line.id === above), adding.escape);
+  const follows = following(page, adding.where, adding.after);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
   // Kept from the first render: the effect below runs once, as the box is made.
   const heldAt = useRef(adding.heldAt);
@@ -175,9 +176,14 @@ export function AddBox({
       <KindLabel shown={shown} onTap={(escape) => (onChange({ ...adding, escape }), box.current?.focus({ preventScroll: true }))} />
       {adding.tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       <div className="field-row">
-        {/* Always shown, so where a line goes is never a surprise (Scott, 16 Dec). */}
+        {/* Always shown, and always where the next line lands, so it's never a surprise (Scott, 16 Dec; household check 7). */}
         <label htmlFor="add-where">Where</label>
-        <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, heldAt: atNow() })}>
+        <select
+          id="add-where"
+          value={follows?.id ?? adding.where}
+          onChange={(event) => event.target.value !== follows?.id && onChange({ ...adding, where: event.target.value as Where, after: undefined, heldAt: atNow() })}
+        >
+          {follows && <option value={follows.id}>After {follows.words === "" && !follows.link ? "the blank line" : `"${linkName(follows)}"`}</option>}
           <option value="top">Top of the page</option>
           {headings.map((heading) => (
             <option key={heading.id} value={heading.id}>
