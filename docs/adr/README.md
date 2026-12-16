@@ -11,4 +11,4 @@ One file per decision. A later ADR can amend an earlier one; the earlier file th
 | [0005](0005-meaning-inferred-at-entry.md) | Accepted 15 Dec 2026; amended by 0006 | A line's kind is inferred by plain code as it's typed, shown in a label, then stored and never re-read. |
 | [0006](0006-reconcile-0003-with-lines.md) | Accepted 15 Dec 2026 | Reconciles 0003 with pages of lines: taking someone off, Undo of edited words, removal, the pinned next step, "new", and what is still open for slice 2. |
 
-**Where to start:** 0003 for the shape of everything, read with 0006, which wins wherever 0003 is marked *superseded*.
+**Where to start:** [`docs/MODEL.md`](../MODEL.md), the current model. 0003, 0004 and 0006 were merged into it on 16 Dec 2026 and are kept as history. A new decision gets a new ADR here and its result goes into MODEL.md.

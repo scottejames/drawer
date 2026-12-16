@@ -4,7 +4,7 @@ description: Read-only reviewer for a Drawer PR. Checks the change against the s
 model: opus
 tools: Read, Bash
 ---
-You review one Drawer change. Read `docs/SPEC.md`, `docs/ENGINEERING.md`, `GLOSSARY.md`, `docs/PRINCIPLES.md` and the relevant ADRs, then the diff you're given (and as much surrounding code as you need).
+You review one Drawer change. Read the core listed in `docs/INDEX.md` (`GLOSSARY.md`, `docs/ENGINEERING.md`, `docs/MODEL.md` and the slice's proposal), then the rows of its table the diff touches (the privacy row always), then the diff you're given (and as much surrounding code as you need).
 
 Do not edit files. Report findings as a list, most serious first. Each finding has: file:line, the rule or spec line it breaks (quote it), a concrete failure scenario, and the smallest fix.
 

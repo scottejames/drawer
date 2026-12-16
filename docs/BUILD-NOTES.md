@@ -16,6 +16,7 @@ A running diary of how Family Brain is being built with Claude Code and a small 
 - **Run independent agents in parallel, dependent ones in sequence.** Designer → (3 users + critic in parallel) → synthesis.
 - **The lead (main session) does the synthesis when it already holds all the reports.** A separate synthesiser agent would have to re-read everything; it's worth it only when the reports are too big to hold.
 - **Plumbing matters:** subagents couldn't write report files, so they return text and the lead saves it. Hosted pages drop query strings, so the prototype needed an in-page switcher.
+- **Amendments pile up; merge them before they cost.** By slice 2 every agent read about 16,000 words of decision records before coding, and the data-model ADR (10,000 words) was mostly marked superseded by two later ADRs. Each of three agents per PR read the old model, the new one and a reconciliation, and had to work out which won. On 16 Dec they were merged into one current `docs/MODEL.md` (about 4,900 words), kept as the place changes go, with an index so agents read only what their change touches. The old ADRs stay as history: why, not what.
 - **Human gates stay in.** Every round ends with Scott deciding continue / adjust / abort, and nothing is pushed or deployed without an explicit ask.
 
 ## 2026-12-14: Day 1

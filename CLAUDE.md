@@ -7,6 +7,7 @@ Status, open decisions and what's next live in the owner's private project track
 ## Where things live
 - `docs/SPEC.md`: what we're building. `GLOSSARY.md`: the words to use, in UI and code.
 - `docs/PRINCIPLES.md`: design principles, numbered. Cite them as P1, P2…; P19 (meaning is inferred once, shown, then stored) governs anything that reads a line's words.
+- `docs/INDEX.md`: which doc to read for which change; agents read its core, then only the rows they need. `docs/MODEL.md`: the current data model, privacy and history rules (ADRs 0003, 0004 and 0006 merged; those are now history).
 - `docs/adr/`: decisions. ADRs with the status **Proposed** aren't settled yet; check with the owner before building on them.
 - `docs/rounds/`: one file per design round or proposal, holding the condensed reviews and a "Lead's synthesis". Read the latest round file before changing the prototype.
 - `docs/SCENARIOS.md` and `docs/scenarios-nonlinear.md`: what the simulated users work through.
