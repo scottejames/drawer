@@ -3,7 +3,7 @@ import type { DrawerApi, IdeaShown } from "./backend";
 import type { ActivityId, CircleId, IdeaId, ProjectId } from "./domain";
 import { freshId } from "./fresh-id";
 import { IdeasTab } from "./ideas/IdeasTab";
-import { RetryAlert } from "./notices";
+import { RetryAlert, useTapsWatched } from "./notices";
 import { useRefresh } from "./projects/refresh";
 import { ProjectsTab } from "./projects/ProjectsTab";
 import { useUndoable } from "./projects/undoable";
@@ -29,6 +29,7 @@ export function CircleTabs({
   /** Told whenever a tab starts or stops having changes the server hasn't answered, so leaving can warn. */
   onUnsaved: (tab: Tab, unsaved: boolean) => void;
 }) {
+  useTapsWatched();
   const projects = useProjects(api, circleId, (now) => onUnsaved("projects", now));
   const undoable = useUndoable(projects.act, circleId);
   /** Ideas is read only once first opened, then kept: hiding it mustn't drop Ideas still waiting to save. */

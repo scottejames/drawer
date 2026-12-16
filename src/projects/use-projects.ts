@@ -232,6 +232,8 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     },
     act,
     nameOf,
+    /** Whether words are typed in the add box or an editor and not yet sent. */
+    typing: () => typing.size > 0,
     typed(box: "add" | "edit", words: boolean) {
       if (words) typing.add(box);
       else typing.delete(box);

@@ -45,6 +45,13 @@ export function ProjectPage({
     perform(text, [{ type, id: freshId(), circleId, projectId, lineId: line.id }]);
   }
 
+  /** Archive leaves the page, so words typed and not added are asked about, as leaving the app does (decision 52). */
+  function archive() {
+    if (projects.typing() && !window.confirm("The words you've typed aren't added yet, and archiving loses them. Archive anyway?")) return;
+    void perform(`Archived ${title}.`, [{ type: "archiveProject", id: freshId(), circleId, projectId }]);
+    onBack();
+  }
+
   const status = projects.pages[projectId] ?? "loading";
   const page = projects.reader && projectPage(projects.reader, projectId, projects.snapshot);
   const reader = projects.reader;
@@ -180,7 +187,7 @@ export function ProjectPage({
         </ul>
       )}
       {editable && (
-        <button type="button" className="link" onClick={() => (perform(`Archived ${title}.`, [{ type: "archiveProject", id: freshId(), circleId, projectId }]), onBack())}>
+        <button type="button" className="link" onClick={archive}>
           Archive
         </button>
       )}

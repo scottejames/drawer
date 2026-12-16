@@ -104,7 +104,7 @@ Removing an Idea, a note or other item. It's recorded and can be taken back; not
 _Avoid_: Dismiss (the old word)
 
 **Taking back** *(internal)*:
-Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo**, or **Bring back** for a dropped line. Taking back is itself an action, so it can be taken back. If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
+Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo**, or **Bring back** for a dropped line. Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
 _Avoid_: revert, rollback
 
 **Activity** *(internal)*:

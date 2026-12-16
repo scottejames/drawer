@@ -15,8 +15,19 @@ export function useToast<T>() {
 }
 
 /** What was tapped last, so the toast it brings doesn't cover it. Read only when a toast is placed. */
-let lastTapped: Element | null = null;
-document.addEventListener("click", (event) => (lastTapped = event.target instanceof Element ? event.target : null), true);
+let lastTapped: Element | undefined;
+
+/** Watches taps while the app is shown, for the toast; the toast comes after the tap, so it can't watch itself. */
+export function useTapsWatched() {
+  useEffect(() => {
+    const tapped = (event: MouseEvent) => (lastTapped = event.target as Element);
+    document.addEventListener("click", tapped, true);
+    return () => {
+      document.removeEventListener("click", tapped, true);
+      lastTapped = undefined;
+    };
+  }, []);
+}
 
 /**
  * As in the round-10 prototype: at the bottom, unless an open form (the add box, a line's editor) or the line just
@@ -38,12 +49,12 @@ function place(toast: HTMLOutputElement | null) {
 export function Toast({ text, onUndo, undoLabel = "Undo" }: { text: string; onUndo?: () => void; undoLabel?: "Undo" | "Redo" }) {
   const shown = useRef<HTMLOutputElement>(null);
   // On every render, as a new toast follows a new tap; and as the page scrolls.
-  useLayoutEffect(() => place(shown.current));
   useLayoutEffect(() => {
     const scrolled = () => place(shown.current);
+    scrolled();
     addEventListener("scroll", scrolled, { passive: true });
     return () => removeEventListener("scroll", scrolled);
-  }, []);
+  });
   return (
     <output className="toast" ref={shown}>
       {text}

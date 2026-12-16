@@ -68,3 +68,21 @@ test("Jo archives while Sam has the page open: Sam's tick says so, and the page 
   expect(screen.queryByRole("button", { name: /Tick Ring Smiths Garage/ })).toBeNull();
   expect(sam.stored().lines[0]?.done).toBeUndefined();
 });
+
+test("Archive with words typed and not added asks first, as leaving does (review nit)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Winter tyres", []);
+  await open(sam, "Winter tyres");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  fireEvent.change(screen.getByLabelText("Add a line"), { target: { value: "Ring Smiths Garage" } });
+  const asked = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  expect(asked).toHaveBeenCalledWith("The words you've typed aren't added yet, and archiving loses them. Archive anyway?");
+  expect(screen.getByLabelText<HTMLInputElement>("Add a line").value).toBe("Ring Smiths Garage");
+  expect(screen.queryByRole("status")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  expect(screen.getByRole("status").textContent).toBe("Archived Winter tyres.Undo");
+  asked.mockRestore();
+});

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { Toast } from "./notices";
+import { Toast, useTapsWatched } from "./notices";
 
 afterEach(() => {
   cleanup();
@@ -37,8 +37,32 @@ test("the toast sits at the bottom, unless the add box or an editor is in the lo
   expect(screen.getByRole("status").classList.contains("toast-top")).toBe(true);
 });
 
+function TapsWatched() {
+  useTapsWatched();
+  return null;
+}
+
 test("nor the line just tapped, low on the screen", () => {
   placed({ line: 700 });
+  render(
+    <ul>
+      <TapsWatched />
+      <li className="line">
+        <button type="button">Tick Ring Smiths Garage</button>
+      </li>
+    </ul>,
+  );
+  fireEvent.click(screen.getByRole("button"));
+
+  render(<Toast text="Ticked." />);
+
+  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(true);
+});
+
+test("taps are watched only while the app is shown (review nit: a listener at import ran in every test file)", () => {
+  placed({ line: 700 });
+  const { unmount } = render(<TapsWatched />);
+  unmount();
   render(
     <ul>
       <li className="line">
@@ -50,7 +74,7 @@ test("nor the line just tapped, low on the screen", () => {
 
   render(<Toast text="Ticked." />);
 
-  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(true);
+  expect(screen.getByRole("status").classList.contains("toast-top")).toBe(false);
 });
 
 test("and it moves as the page scrolls", () => {
