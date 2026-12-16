@@ -39,6 +39,25 @@ describe("sign-in by emailed code", () => {
     expect(auth.confirmSignIn).not.toHaveBeenCalled();
   });
 
+  // Checked against the live pool (16 Dec): in that state Amplify takes the code as the choice of sign-in and throws
+  // InvalidParameterException ("The selected challenge must be one of the supported challenges"), every time, which
+  // said "Something went wrong" where a real account's wrong code says "That code isn't right".
+  test("a code typed after that is a wrong code, every time, without asking Cognito: the same as for a real account", async () => {
+    auth.signIn.mockResolvedValue(step("CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION"));
+    auth.confirmSignIn.mockRejectedValue(cognitoError("InvalidParameterException"));
+    await signIn.sendCode("nobody@example.com");
+
+    expect(await signIn.confirmCode("12345678")).toBe("wrongCode");
+    expect(await signIn.confirmCode("87654321")).toBe("wrongCode");
+    expect(auth.confirmSignIn).not.toHaveBeenCalled();
+
+    // A new code for an email with an account is checked as usual.
+    auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_EMAIL_CODE"));
+    auth.confirmSignIn.mockResolvedValue(step("DONE"));
+    await signIn.sendCode("sam@example.com");
+    expect(await signIn.confirmCode("12345678")).toBe("signedIn");
+  });
+
   test("any other next step, such as a password, is a failure", async () => {
     auth.signIn.mockResolvedValue(step("CONFIRM_SIGN_IN_WITH_PASSWORD"));
 

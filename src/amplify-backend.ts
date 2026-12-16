@@ -39,6 +39,13 @@ function answerFor<A>(error: unknown, known: Record<string, A>): A | "failed" {
   return known[name] ?? "failed";
 }
 
+/**
+ * Whether the last code was "sent" to an email with no account. Cognito then waits for a choice of sign-in, not a
+ * code, so any code typed is answered as wrong, every time, without asking it: the same answer a real account's wrong
+ * code gets, so the screen never says which emails have one.
+ */
+let noAccount = false;
+
 const cognitoSignIn: SignIn = {
   isSignedIn: async () => {
     try {
@@ -50,17 +57,22 @@ const cognitoSignIn: SignIn = {
     }
   },
   sendCode: async (email) => {
+    noAccount = false;
     try {
       const { nextStep } = await signIn({ username: email, options: { authFlowType: "USER_AUTH", preferredChallenge: "EMAIL_OTP" } });
       if (nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_EMAIL_CODE") return "codeSent";
       // Cognito's answer for an email with no account: answered like a sent code, so the screen never says which emails have one.
-      if (nextStep.signInStep === "CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION") return "codeSent";
+      if (nextStep.signInStep === "CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION") {
+        noAccount = true;
+        return "codeSent";
+      }
       return answerFor(new Error(`Sign-in asked for ${nextStep.signInStep}, not an emailed code`), sendCodeErrors);
     } catch (error) {
       return answerFor(error, sendCodeErrors);
     }
   },
   confirmCode: async (code) => {
+    if (noAccount) return "wrongCode";
     try {
       const { nextStep } = await confirmSignIn({ challengeResponse: code });
       if (nextStep.signInStep === "DONE") return "signedIn";

@@ -29,6 +29,7 @@ Check in this order:
 When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
 - 15 Dec 2026, PR #4 (core rules): a command reusing another Member's activity id gets `notFound`, but a missing id gets `invalid`, so the answer reveals the id exists. Check that *every* refusal reason (not just notFound) is the same whether the thing is missing or someone else's.
 - 15 Dec 2026, live try of PR #11 (the owner): signing in with an email that has no account showed "Check your connection", because real Cognito answers with a choice of sign-in, which the fake never did. And an invitee who signed in without the link was stuck at "Ask someone for an invite". Both reviews passed them.
+- 16 Dec 2026, household live check: for an email with no account, a wrong code said "Something went wrong" where a real account's says "That code isn't right", which is untrue and tells which emails have accounts. PR #12 fixed `sendCode` for Cognito's choice-of-sign-in answer but no review asked what the *next* step (`confirmCode`) does in that state. For every state a fix handles, follow it to the step after.
 - 15 Dec 2026, PR #5: Copilot found a resend race, a write that didn't re-check membership, a misleading answer after retries ran out, a timing difference on Undo, and one loader that read before checking membership.
 
 Say plainly if there's nothing serious. Don't pad with style nits; list at most five nits at the end.
