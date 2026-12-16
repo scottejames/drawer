@@ -170,7 +170,9 @@ function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSna
   if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
   const { line, project } = found;
   if (project.archived !== undefined || line.dropped !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
-  if (!shapeWorks(command)) return refused("invalid");
+  // A link line may have no words of its own: its title or site name shows instead (review 7).
+  const bareLink = command.words === "" && line.link !== undefined && (command.listItem === undefined || command.kind === "plain");
+  if (!bareLink && !shapeWorks(command)) return refused("invalid");
   const next: LineFields = { kind: command.kind, listItem: command.listItem, done: command.kind === "tick" ? line.done : undefined };
   // A done Tick made into another kind loses its tick: only if the label said so.
   if (line.done !== undefined && next.done === undefined && !command.untick) return refused("changedSince");

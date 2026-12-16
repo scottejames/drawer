@@ -238,6 +238,12 @@ describe("changing a line's words", () => {
     });
   });
 
+  test("a bare link's kind changes and its words stay \"\", so its title still names it (review 7); a line with no link can't have none", () => {
+    const bare = lineOn(samsProject, 1, { words: "", link: { url: "https://pitchup.com" } });
+    expect(decide(change(bare.id, ""), sam.personId, page([bare]), now)).toMatchObject({ outcome: "accepted", changes: [{ after: { kind: "tick" } }, touch()] });
+    expect(decide(change(lineId(1), ""), sam.personId, page([tick(1)]), now)).toEqual({ outcome: "refused", reason: "invalid" });
+  });
+
   test("a cue in the new words changes the kind, and a list item made a Tick loses its bullet", () => {
     const item = lineOn(samsProject, 1, { listItem: true, words: "Spares" });
 

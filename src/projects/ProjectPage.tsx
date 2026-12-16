@@ -129,7 +129,7 @@ export function ProjectPage({
               run && `added by ${who(line.createdBy)}, ${dayWord(line.createdAt, now)}${run > 1 ? ` (${run} lines)` : ""}`,
               projects.unsaved[line.id] && "Not saved yet",
             ].filter(Boolean);
-            const name = line.link ? linkName({ ...line, link: line.link }) : line.words;
+            const name = linkName(line);
             const openEditor = () => setEditing(line.id);
             return [
               <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}${line.words === "" && line.link === undefined ? " blank" : ""}`}>

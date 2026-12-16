@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { lineOn, projectBy, sam } from "../fixtures";
 import type { Line } from "../records";
-import { infer, inferPasted, wordsToEdit } from "./infer";
+import { infer, inferEdited, inferPasted, linkToEdit, wordsToEdit } from "./infer";
 
 /** A saved line of this kind, as the line above where a new one lands. */
 const above = (fields: Partial<Line>) => lineOn(projectBy(sam, 1), 1, fields);
@@ -141,5 +141,34 @@ describe("the line editor: the words open with their marker, and Save reads them
   ] as const)("%o opens as %j, which reads back as the same kind", (line, opened) => {
     expect(wordsToEdit(line)).toBe(opened);
     expect(infer(opened, undefined)).toMatchObject(line);
+  });
+});
+
+describe("editing a link line (review 7): the box shows its name, and the kind is judged with the address put back", () => {
+  const url = "https://www.eastwickfarm.example.com/camping";
+  const link = (fields: Partial<Line>) => above({ words: "", link: { url }, ...fields });
+
+  test.each([
+    ["a bare link", link({}), "eastwickfarm.example.com"],
+    ["a bare link with its title", link({ link: { url, title: "Eastwick Farm" } }), "Eastwick Farm"],
+    ["a named Tick", link({ kind: "tick", words: "Book it" }), "-- Book it"],
+    ["a heading", link({ kind: "heading", words: "Good sites" }), "Good sites:"],
+    ["a line with no link", above({ words: "Ring Smiths" }), "Ring Smiths"],
+  ])("%s opens with its name and marker", (_what, line, opened) => {
+    expect(linkToEdit(line)).toBe(opened);
+  });
+
+  test.each([
+    ["Read this:", link({ words: "Read this:" }), undefined, { kind: "plain", words: "Read this:" }],
+    ["Good sites:", link({ kind: "heading", words: "Good sites" }), undefined, { kind: "heading", words: "Good sites" }],
+    ["Good sites:", link({ kind: "heading", words: "Good sites" }), "keepPlain", { kind: "plain", words: "Good sites:" }],
+    // An address typed in the box stays as words; only the line's own address comes back out.
+    ["See https://pitchup.com too", link({ words: "Campsite" }), undefined, { kind: "plain", words: "See https://pitchup.com too" }],
+    [url, link({ words: "Campsite" }), undefined, { kind: "plain", words: url }],
+    // The box as it opened: the words stay as stored, "" for a bare link, whatever the kind becomes.
+    ["eastwickfarm.example.com", link({}), "tick", { kind: "tick", words: "" }],
+    ["Eastwick Farm", link({ link: { url, title: "Eastwick Farm" } }), undefined, { kind: "plain", words: "" }],
+  ] as const)("%j on %#", (text, line, escape, read) => {
+    expect(inferEdited(text, line, escape)).toMatchObject(read);
   });
 });

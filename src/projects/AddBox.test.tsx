@@ -348,6 +348,28 @@ test("renaming a link: the editor shows the name and the address apart, and a ne
   await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words: "Eastwick Farm campsite", link: { url: "https://www.eastwickfarm.example.com/camping" } }));
 });
 
+test("a bare link made a Tick keeps no words of its own, so its title still names it; an address typed as its name stays words (review 7)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Camping", []);
+  await open(sam, "Camping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("https://www.eastwickfarm.example.com/camping");
+  add();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Plain/u }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ kind: "tick", words: "", link: { title: "Title of eastwickfarm.example.com" } }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
+  fireEvent.change(screen.getByLabelText("Link name"), { target: { value: "-- See https://pitchup.com too" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() =>
+    expect(sam.stored().lines[0]).toMatchObject({ kind: "tick", words: "See https://pitchup.com too", link: { url: "https://www.eastwickfarm.example.com/camping" } }),
+  );
+});
+
 test("a heading can carry a link: it shows as a heading whose words can be tapped (review 5, finding 3)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Camping", []);

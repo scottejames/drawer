@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Saved } from "../ideas/save-watcher";
-import { checkIdeaWords, infer, linkIn, linkName, wordsToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
+import { checkIdeaWords, inferEdited, linkName, linkToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
 import { KindLabel } from "./AddBox";
 import { freshId } from "../fresh-id";
 
@@ -39,8 +39,7 @@ export function LineEditor({
   onClose: (saved?: boolean) => void;
 }) {
   // A link's name box shows its name as the page does (title or site), so a bare link never opens as a blank line.
-  const name = line.link ? linkName({ ...line, link: line.link }) : line.words;
-  const [opened] = useState(() => wordsToEdit({ ...line, words: name }));
+  const [opened] = useState(() => linkToEdit(line));
   const [text, setText] = useState(opened);
   const typing = text !== opened;
   useEffect(() => {
@@ -60,20 +59,16 @@ export function LineEditor({
   // Ready to type (ui check, 16 Dec).
   useEffect(() => input.current?.focus(), []);
 
-  // Read under the rules of the day, and Save does what the label shows (Scott, 16 Dec, Q14). A link's kind is judged
-  // with its address back in, as typing did, so "Read this: https://…" stays Plain (ui test 4); the name is then the
-  // words without it.
-  const url = line.link?.url;
-  const read = infer(url === undefined ? text : withAddress(text, url, line.kind), undefined, escape);
-  const shown = url === undefined ? read : { ...read, words: linkIn(read.words).words };
+  // Read under the rules of the day, and Save does what the label shows (Scott, 16 Dec, Q14).
+  const shown = inferEdited(text, line, escape);
   const unticks = line.done !== undefined && shown.kind !== "tick";
   const label = unticks && line.done ? `${shown.label} · no longer ticked (was done by ${who(line.done.by)})` : shown.label;
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy.current || shown.words === "") return;
+    if (busy.current || (shown.words === "" && !line.link)) return;
     if (checkIdeaWords(shown.words) === "tooLong") return setTooLong(true);
-    if (shown.words === name && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
+    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
     busy.current = true;
     const id = freshId<ActivityId>();
     const saved = await send({
@@ -103,7 +98,8 @@ export function LineEditor({
         {line.link ? "Link name" : "Words"}
       </label>
       <input id="line-words" ref={input} autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
-      <KindLabel shown={{ ...shown, label }} onTap={(tapped) => (setEscape(tapped), input.current?.focus({ preventScroll: true }))} />
+      {/* A bare link isn't a blank line: the label goes by the name the line shows. */}
+      <KindLabel shown={{ ...shown, label, words: linkName({ ...line, words: shown.words }) }} onTap={(tapped) => (setEscape(tapped), input.current?.focus({ preventScroll: true }))} />
       {/* The name above, the address apart: a new name keeps it (Scott, 16 Dec). */}
       {line.link && (
         <p className="meta">
@@ -133,9 +129,4 @@ export function LineEditor({
       </div>
     </form>
   );
-}
-
-/** The name box's words with the address put back where typing had it: before a heading's ":", otherwise at the end. */
-function withAddress(text: string, url: string, kind: Line["kind"]): string {
-  return kind === "heading" && /:\s*$/u.test(text) ? text.replace(/\s*:\s*$/u, ` ${url}:`) : `${text} ${url}`;
 }

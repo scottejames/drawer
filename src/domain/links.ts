@@ -70,8 +70,8 @@ export function siteName(url: string): string {
 }
 
 /** What a link shows: the words typed with it, or the page's title, or the site name. */
-export function linkName(line: Pick<Line, "words"> & { link: Link }): string {
-  return line.words || line.link.title || siteName(line.link.url);
+export function linkName(line: Pick<Line, "words" | "link">): string {
+  return line.link === undefined ? line.words : line.words || line.link.title || siteName(line.link.url);
 }
 
 /** A link's name split where another address starts: only the words before it are the link, the rest plain. */
