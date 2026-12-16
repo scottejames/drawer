@@ -693,10 +693,17 @@ async function outlined(page: Page, name: string | RegExp) {
     return { border: parseFloat(style.borderTopWidth), colour: style.borderTopColor, height: element.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight) || 20, padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) };
   });
   expect(look.border, `${name} border`).toBeGreaterThan(0);
-  expect(look.colour, `${name} border colour`).not.toBe("rgba(0, 0, 0, 0)");
+  // The outlined edge, 3:1 against the card (ui check 6), not the faint line a plain .btn has.
+  expect(look.colour, `${name} border colour`).toBe("rgb(130, 140, 132)");
   expect(look.height, `${name} height`).toBeGreaterThanOrEqual(44);
   // One line of words: no taller than one line and its padding, or the 44 px minimum.
   expect(look.height, `${name} on one line`).toBeLessThanOrEqual(Math.max(48, look.lineHeight * 1.5 + look.padding + 4));
+}
+
+/** Getting out, or going somewhere, is a word: no border. */
+async function word(page: Page, name: string) {
+  const control = page.getByRole("button", { name, exact: true });
+  expect(await control.evaluate((element) => parseFloat((globalThis as unknown as Styled).getComputedStyle(element).borderTopWidth)), `${name} is a word`).toBe(0);
 }
 
 test("anything that changes something is an outlined button; getting out stays a word (Scott, 16 Dec)", async ({ page }) => {
@@ -704,8 +711,11 @@ test("anything that changes something is an outlined button; getting out stays a
   await page.goto("/");
   await signIn(page, "sam@example.com");
   const long = "Ring the council about the broken fence at the end of the garden before the weekend";
+  await page.getByRole("tab", { name: "Projects" }).click();
+  await word(page, "Go to Ideas");
   await makeProject(page, long);
   const box = page.getByLabel("Add a line");
+  await word(page, "Close");
   await box.fill("Gate https://www.eastwickfarm.example.com/camping");
   await box.press("Enter");
   await box.fill("Hinges");
@@ -718,6 +728,8 @@ test("anything that changes something is an outlined button; getting out stays a
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: "Hinges and screws" }).click();
   await outlined(page, "Undo that change");
+  await outlined(page, "Drop");
+  await word(page, "Cancel");
   await page.getByRole("button", { name: "Drop" }).click();
   await outlined(page, "Bring back");
   await outlined(page, "Archive");
@@ -726,9 +738,7 @@ test("anything that changes something is an outlined button; getting out stays a
   await outlined(page, `Bring back ${long}`);
   await page.getByRole("button", { name: new RegExp(`^${long}`) }).click();
   await outlined(page, "Bring back");
-  // Getting out stays a word.
-  const back = page.getByRole("button", { name: "‹ Projects" });
-  expect(await back.evaluate((element) => parseFloat((globalThis as unknown as Styled).getComputedStyle(element).borderTopWidth))).toBe(0);
+  await word(page, "‹ Projects");
   expect(errors).toEqual([]);
 });
 

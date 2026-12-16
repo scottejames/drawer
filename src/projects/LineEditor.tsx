@@ -126,10 +126,10 @@ export function LineEditor({
         <button type="submit" className="btn btn-primary">
           Save
         </button>
-        <button type="button" className="btn" onClick={() => (perform("Dropped.", [{ type: "dropLine", id: freshId(), ...ids, lineId: line.id }]), onClose(true))}>
+        <button type="button" className="btn btn-secondary" onClick={() => (perform("Dropped.", [{ type: "dropLine", id: freshId(), ...ids, lineId: line.id }]), onClose(true))}>
           Drop
         </button>
-        <button type="button" className="btn" onClick={() => onClose()}>
+        <button type="button" className="link" onClick={() => onClose()}>
           Cancel
         </button>
       </div>

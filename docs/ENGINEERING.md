@@ -51,10 +51,10 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - A context does one job, and its hook throws outside its provider.
 
 ### Buttons and words (Scott, 16 Dec)
-- **Anything that changes something is a button; anything that navigates or gets you out stays a word** (`.link`: ‹ Projects, Invite, Sign out, Use a different email, Not now, Close).
-- One filled main action per screen (`.btn-primary`: Add, Sign in, Join). Every other action is outlined (`.btn .btn-secondary`): Bring back, Archive, Change, Undo that change, Add again, Try again, and "+ Add a line" full width under the lines (`.btn-wide`). Archive isn't red: it can always be undone.
-- An outlined button's edge is `--edge`, at least 3:1 against the card, so it shows on a bright phone.
-- On a row, an action is compact (`.btn-compact`): 44 px, narrow, its words on one line and apart from the words before it, so the row doesn't grow; a row keeps 12 px between it and the card's edge.
+- **Anything that changes something is a button; anything that navigates or gets you out stays a word** (`.link`: ‹ Projects, Go to Ideas, Invite, Sign out, Use a different email, Not now, Close, Cancel).
+- One filled main action per screen (`.btn-primary`: Add, Sign in, Join). Every other action is outlined (`.btn .btn-secondary`): Bring back, Archive, Change, Drop, Undo that change, Add again, Try again (on joining too), and "+ Add a line" full width under the lines. A plain `.btn` with no `.btn-secondary` isn't used. Archive isn't red: it can always be undone.
+- An outlined button's edge is #828c84, at least 3:1 against the card, so it shows on a bright phone.
+- On a row, an action is compact (`.btn-compact`): 44 px (`--row-tap`), narrow, its words on one line and apart from the words before it, so the row doesn't grow; a row keeps 12 px between it and the card's edge.
 
 ## 5. Amplify Gen2
 - **No `a.model()` tables** (ADR 0003, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket. Amplify always adds an identity pool and an IAM mode on the API: keep the pool without guest access and its roles without permissions, treat a caller without a user-pool `sub` as nobody, and pin both with CDK assertion tests (`amplify/backend.test.ts`).

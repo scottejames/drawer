@@ -125,7 +125,7 @@ export function ProjectPage({
         </p>
       )}
       {editable && !adding && (
-        <button type="button" className="btn btn-secondary btn-wide" onClick={() => setAdding({ ...whereAfter(lines, touched), text: keptWords({ circleId, projectId }) ?? "" })}>
+        <button type="button" className="btn btn-secondary add-a-line" onClick={() => setAdding({ ...whereAfter(lines, touched), text: keptWords({ circleId, projectId }) ?? "" })}>
           + Add a line
         </button>
       )}

@@ -54,7 +54,7 @@ export function ProjectsTab({
           {current.length === 0 ? (
             <div className="empty">
               <p className="quiet">Projects start as Ideas. Capture one, then tap it and choose Make it a project.</p>
-              <button type="button" className="btn btn-secondary" onClick={onToIdeas}>
+              <button type="button" className="link" onClick={onToIdeas}>
                 Go to Ideas
               </button>
             </div>

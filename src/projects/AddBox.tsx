@@ -139,7 +139,7 @@ export function AddBox({
           <button type="button" className="btn btn-primary" onClick={() => addPasted(pasted)}>
             Add {pasted.length} lines
           </button>
-          <button type="button" className="btn" onClick={() => onChange({ ...adding, pasted: undefined })}>
+          <button type="button" className="link" onClick={() => onChange({ ...adding, pasted: undefined })}>
             Cancel
           </button>
         </div>
@@ -187,7 +187,7 @@ export function AddBox({
           <option value="end">At the end</option>
         </select>
         {/* Never asks: typed words are kept for next time (Scott, 16 Dec). */}
-        <button type="button" className="btn" onClick={onClose}>
+        <button type="button" className="link" onClick={onClose}>
           Close
         </button>
       </div>
