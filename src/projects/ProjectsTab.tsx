@@ -13,6 +13,7 @@ export function ProjectsTab({
   undoable,
   open,
   onOpen,
+  onClose,
   onUndo,
   onToIdeas,
 }: {
@@ -20,7 +21,9 @@ export function ProjectsTab({
   undoable: ReturnType<typeof useUndoable>;
   /** The page open, and whether it opens with the add box (a Project just made). */
   open: { projectId: ProjectId; adding?: true } | undefined;
-  onOpen: (open: { projectId: ProjectId } | undefined) => void;
+  onOpen: (open: { projectId: ProjectId }) => void;
+  /** Back to the list, which is read again. */
+  onClose: () => void;
   onUndo: (ids: readonly ActivityId[]) => void;
   onToIdeas: () => void;
 }) {
@@ -33,12 +36,6 @@ export function ProjectsTab({
 
   const who = (person: PersonId) => (person === projects.reader ? "you" : projects.nameOf(person));
 
-  function back() {
-    onOpen(undefined);
-    projects.clearProblem();
-    void readList();
-  }
-
   const shown = projects.reader && visibleProjects(projects.reader, projects.snapshot);
   const all = shown?.outcome === "found" ? shown.projects : [];
   const current = all.filter((project) => project.archived === undefined);
@@ -46,7 +43,7 @@ export function ProjectsTab({
   const [now] = useState(() => new Date());
   return (
     <>
-      {open && <ProjectPage key={open.projectId} projects={projects} undoable={undoable} projectId={open.projectId} adding={open.adding} onBack={back} />}
+      {open && <ProjectPage key={open.projectId} projects={projects} undoable={undoable} projectId={open.projectId} adding={open.adding} onBack={onClose} />}
       {!open && projects.list === "loading" && <p className="quiet">Loading projects…</p>}
       {!open && projects.list === "failed" && <RetryAlert onRetry={() => void readList()}>Couldn't load the projects. Check your connection.</RetryAlert>}
       {!open && projects.list === "notFound" && <p>Ask someone for an invite.</p>}

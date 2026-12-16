@@ -22,6 +22,7 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
   - A refusal ("Jo has changed this since…") is said by the line it's about, or under the title, not at the foot of a long page.
   - Ticking a line Jo had already ticked says quietly "Already done by Jo." by the line.
   - A line's editor opens ready to type.
+- **Getting around:** the browser's Back on a page goes back to the list (a plain History API step, no router), and the list keeps its scroll position when you come back to it.
 - Decisions 34 (revised) and 55 in [`src/domain/README.md`](src/domain/README.md).
 
 ## Slice 2: Project pages, on the phone: changing a line (16 Dec 2026)

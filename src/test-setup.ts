@@ -1,3 +1,10 @@
-// Run before every jsdom test file (vite.config.ts). jsdom has no layout, so it leaves out scrolling; the add box
-// scrolls itself into view.
+import { afterEach } from "vitest";
+// Run before every jsdom test file (vite.config.ts). jsdom has no layout, so it leaves out scrolling, which the add
+// box and the list do for themselves (tests that check it spy on these).
 Element.prototype.scrollIntoView = () => {};
+window.scrollTo = () => {};
+window.scrollBy = () => {};
+
+// A step back in history (a page's Back) arrives a moment later, as in a browser: let it land in the test that
+// took it, not the next one.
+afterEach(() => new Promise((settle) => setTimeout(settle, 5)));

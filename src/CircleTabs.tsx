@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "./backend";
 import type { ActivityId, CircleId, IdeaId, ProjectId } from "./domain";
 import { freshId } from "./fresh-id";
@@ -36,6 +36,49 @@ export function CircleTabs({
   const [open, setOpen] = useState<{ projectId: ProjectId; adding?: true }>();
   /** Each Make it a project made here, so Undo of one goes back to Ideas. */
   const makes = useRef(new Set<ActivityId>());
+  /** How far down the list was when a page opened: coming back keeps it (ui check, 16 Dec). */
+  const listScroll = useRef(0);
+  const { clearProblem, readList } = projects;
+
+  /** Set while the app itself takes the page's step back, which it has already acted on. */
+  const steppingBack = useRef(false);
+
+  /** Back on the list, read again. A notice is kept only for an Undo whose answer is still to come. */
+  const closed = useCallback(
+    (keepNotice: boolean) => {
+      setOpen(undefined);
+      if (!keepNotice) clearProblem();
+      void readList();
+    },
+    [clearProblem, readList],
+  );
+
+  // A page is a step in the browser's history, so its Back goes back to the list (ui check, 16 Dec). Plain History
+  // API: one step, no router. A reload opens on the list, so a step left from before it is forgotten.
+  useEffect(() => {
+    if (history.state?.drawer === "page") history.replaceState(null, "");
+    const back = () => (steppingBack.current ? (steppingBack.current = false) : closed(false));
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, [closed]);
+  // Braces: Chrome's scrollTo now returns a promise, which React would take for a cleanup.
+  useLayoutEffect(() => {
+    window.scrollTo(0, open ? 0 : listScroll.current);
+  }, [open]);
+
+  function openPage(page: { projectId: ProjectId; adding?: true }) {
+    if (open === undefined) listScroll.current = scrollY;
+    if (history.state?.drawer !== "page") history.pushState({ drawer: "page" }, "");
+    setOpen(page);
+  }
+
+  /** Back to the list at once, and the browser's step back with it, if the page took one. */
+  function closePage(keepNotice = false) {
+    closed(keepNotice);
+    if (history.state?.drawer !== "page") return;
+    steppingBack.current = true;
+    history.back();
+  }
 
   function show(next: Tab) {
     onTab(next);
@@ -54,7 +97,7 @@ export function CircleTabs({
     makes.current.add(id);
     projects.made(projectId, idea);
     undoable.perform(`Made ${idea.text.trim()} a project.`, [{ type: "makeProject", id, circleId, ideaId: idea.id, projectId }]);
-    setOpen({ projectId, adding: true });
+    openPage({ projectId, adding: true });
     onTab("projects");
   }
 
@@ -63,7 +106,7 @@ export function CircleTabs({
     undoable.undo(ids);
     const unmade = open && projects.held().snapshot.projects.find((project) => project.id === open.projectId)?.removedAt !== undefined;
     if (!unmade || !ids.some((id) => makes.current.has(id))) return;
-    setOpen(undefined);
+    closePage(true);
     show("ideas");
   }
 
@@ -83,7 +126,7 @@ export function CircleTabs({
           refused once Sam is back on Ideas). */}
       {notice && notice.projectId !== open?.projectId && <p role={notice.quiet ? undefined : "alert"}>{notice.text}</p>}
       <div hidden={tab !== "projects"}>
-        <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={setOpen} onUndo={undo} onToIdeas={() => show("ideas")} />
+        <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={openPage} onClose={() => closePage()} onUndo={undo} onToIdeas={() => show("ideas")} />
       </div>
       {ideasOpened && (
         <div hidden={tab !== "ideas"}>

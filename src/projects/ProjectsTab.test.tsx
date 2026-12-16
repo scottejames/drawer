@@ -152,3 +152,39 @@ test("a page opened while a change waits for Try again says why it isn't loading
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("list", { name: "Lines" })).toBeDefined();
 });
+
+test("the browser's Back on a page goes back to the list (ui check, 16 Dec), and the app's Back takes that step back too", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Gate", []);
+  showTab(sam);
+  fireEvent.click(await screen.findByRole("button", { name: "Gate" }));
+  await screen.findByRole("heading", { name: "Gate" });
+
+  act(() => history.back());
+  expect(await screen.findByRole("list", { name: "Projects" })).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "Gate" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Gate" }));
+  expect(history.state).toEqual({ drawer: "page" });
+  back();
+  expect(await screen.findByRole("list", { name: "Projects" })).toBeDefined();
+  await vi.waitFor(() => expect(history.state).toBeNull());
+});
+
+test("coming back to the list keeps its own scroll position; a page opens at its top", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Gate", []);
+  showTab(sam);
+  // As Chrome's does now (e2e, 16 Dec: an effect returning it broke Sign out).
+  const scrolled = vi.spyOn(window, "scrollTo").mockImplementation((() => Promise.resolve()) as never);
+  vi.spyOn(window, "scrollY", "get").mockReturnValue(420);
+  fireEvent.click(await screen.findByRole("button", { name: "Gate" }));
+  expect(scrolled).toHaveBeenLastCalledWith(0, 0);
+
+  back();
+
+  await screen.findByRole("list", { name: "Projects" });
+  expect(scrolled).toHaveBeenLastCalledWith(0, 420);
+  expect(() => cleanup()).not.toThrow();
+  vi.restoreAllMocks();
+});
