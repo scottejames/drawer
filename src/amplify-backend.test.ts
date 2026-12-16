@@ -51,15 +51,14 @@ describe("sign-in by emailed code", () => {
   // Checked against the live pool (16 Dec): in that state Amplify takes the code as the choice of sign-in and throws
   // InvalidParameterException ("The selected challenge must be one of the supported challenges"), every time, which
   // said "Something went wrong" where a real account's wrong code says "That code isn't right".
-  test("a code typed after that is a wrong code, without asking Cognito, and the third has expired: the same as for a real account", async () => {
+  test("a code typed after that is a wrong code, without asking Cognito, and the second has expired: the same as for a real account", async () => {
     auth.signIn.mockResolvedValue(step("CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION"));
     auth.confirmSignIn.mockRejectedValue(cognitoError("InvalidParameterException"));
     await signIn.sendCode("nobody@example.com");
 
-    // Review B1, 16 Dec: "wrong code" for ever told the two apart after three tries.
+    // Review B1, 16 Dec: "wrong code" for ever told the two apart. Live, a real account expires on the 2nd.
     expect(await confirm("12345678")).toBe("wrongCode");
-    expect(await confirm("87654321")).toBe("wrongCode");
-    expect(await confirm("11111111")).toBe("expired");
+    expect(await confirm("87654321")).toBe("expired");
     expect(auth.confirmSignIn).not.toHaveBeenCalled();
 
     // A new code for an email with an account is checked as usual.

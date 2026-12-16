@@ -40,9 +40,10 @@ function answerFor<A>(error: unknown, known: Record<string, A>): A | "failed" {
 }
 
 // An email with no account must look like one with an account on screen (review B1, 16 Dec): its codes are wrong,
-// then expire, as a real account's do, and every code's answer takes at least the same time. Guesses, to be confirmed
-// on the sandbox (a live check owed): the wrong codes Cognito allows a sign-in session, and the session's lifetime.
-const expiresOnWrongCode = 3;
+// then expire, as a real account's do, and every code's answer takes at least the same time. Seen on the test site
+// (household check, 16 Dec, 3 runs): a real account's 2nd wrong code says expired (once, in fast repeats, its 1st).
+// The 800 ms floor held on both (800 to 803 ms). The session's lifetime is still a guess: a live check owed.
+const expiresOnWrongCode = 2;
 const sessionMs = 3 * 60_000;
 /** No answer to a code comes sooner, so a quick "wrong" doesn't give away an email with no account. */
 const answerFloorMs = 800;
