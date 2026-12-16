@@ -4,6 +4,7 @@ import {
   applyAccepted,
   changedSinceBy,
   decide,
+  lastActionOnPage,
   needsTitle,
   serverTime,
   type CircleId,
@@ -160,11 +161,23 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
   }
 
-  /** Someone else's tick got there first: the line is as Sam wanted, and he's told whose it is (household check, 16 Dec). */
+  /**
+   * Someone else got there first: the line or Project is as Sam wanted, and he's told whose it is (household checks,
+   * 16 Dec): a tick, or an Archive or Bring back of the same Project at the same time.
+   */
   function alreadyDone(command: Command, at: Omit<Notice, "text">): Notice | undefined {
-    const done = command.type === "tickLine" ? held.snapshot.lines.find((line) => line.id === command.lineId)?.done : undefined;
-    if (done === undefined) return undefined;
-    return { text: `Already done by ${done.by === held.reader ? "you, on another device" : nameOf(done.by)}.`, quiet: true, ...at };
+    const { snapshot, reader } = held;
+    const who = (person: PersonId | undefined) => (person === undefined ? "Someone" : person === reader ? "You, on another device," : nameOf(person));
+    const said = (text: string): Notice => ({ text, quiet: true, ...at });
+    if (command.type === "tickLine") {
+      const done = snapshot.lines.find((line) => line.id === command.lineId)?.done;
+      return done && said(`Already done by ${done.by === reader ? "you, on another device" : nameOf(done.by)}.`);
+    }
+    if (command.type !== "archiveProject" && command.type !== "bringBackProject") return undefined;
+    const project = snapshot.projects.find((each) => each.id === command.projectId);
+    if (command.type === "archiveProject") return project?.archived && said(`${who(project.archived.by)} archived this already.`);
+    const back = lastActionOnPage(command.projectId, snapshot.activity.filter((action) => action.verb === "project.broughtBack"));
+    return project && project.archived === undefined ? said(`${who(back?.by)} brought this back already.`) : undefined;
   }
 
   /**
@@ -210,9 +223,10 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     const at = { ...(projectId && { projectId }), ...(lineId && { lineId }) };
     if (saved.outcome === "unchanged" && reached) change((now) => ({ ...now, notice: alreadyDone(command, at) }));
     if (saved.outcome !== "refused") return saved;
-    // Only a page read just now can say who changed it since.
+    // Only a page read just now can say who changed it since, or that it's already as asked.
+    const already = reached && command.type !== "tickLine" ? alreadyDone(command, at) : undefined;
     const text = reached ? why(command, saved.reason) : whyRefused(command.id, saved.reason);
-    change((now) => ({ ...now, notice: { text, ...at } }));
+    change((now) => ({ ...now, notice: already ?? { text, ...at } }));
     return saved;
   }
 

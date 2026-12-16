@@ -102,3 +102,29 @@ test("Archive with words typed and not added asks first, as leaving does (review
   expect(screen.getByRole("status").textContent).toBe("Archived Winter tyres.Undo");
   asked.mockRestore();
 });
+
+test("both bring back the same Project at once: the second is told it's back already, not that it changed (household check 7)", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId } = await pageBy(sam, "Gate", []);
+  await sam.api.act({ type: "archiveProject", id: freshId(), circleId: fakeHome.id, projectId });
+  showTab(sam);
+  fireEvent.click(await screen.findByRole("button", { name: "Archived (1)" }));
+  await jo.api.act({ type: "bringBackProject", id: freshId(), circleId: fakeHome.id, projectId });
+
+  fireEvent.click(screen.getByRole("button", { name: "Bring back Gate" }));
+
+  expect(await screen.findByText("Jo brought this back already.")).toBeDefined();
+  expect(screen.queryByText(/changed this since/u)).toBeNull();
+  expect(listed()).toEqual(["Gate"]);
+});
+
+test("both archive the same Project at once: the second is told it's archived already", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId } = await pageBy(sam, "Gate", []);
+  await open(sam, "Gate");
+  await jo.api.act({ type: "archiveProject", id: freshId(), circleId: fakeHome.id, projectId });
+
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+
+  expect(await screen.findByText("Jo archived this already.")).toBeDefined();
+});
