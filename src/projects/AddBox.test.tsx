@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ActAnswer } from "../backend";
 import { open, pageBy, samAndJo } from "./test-support";
 
-afterEach(cleanup);
+afterEach(() => (cleanup(), vi.restoreAllMocks()));
 
 const box = () => screen.getByLabelText<HTMLInputElement>("Add a line");
 const label = () => screen.getByRole("button", { name: /· make it/ });
@@ -472,25 +472,57 @@ test("the Add button never adds a blank line, so fast taps add a line once; only
   await vi.waitFor(() => expect(sam.stored().lines.map(({ words, listItem }) => [words, listItem])).toEqual([["double tap", true], ["", undefined]]));
 });
 
-test("Close with typed words asks first, as Archive does; 'no' keeps them (ui test 4, #7)", async () => {
+test("leaving never asks: words typed and not added are kept on this phone, and come back in the open box (Scott, 16 Dec, review 7 #4)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Shopping", []);
   await open(sam, "Shopping");
+  const asked = vi.spyOn(window, "confirm");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
   type("Ring the vet");
-  const asked = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
 
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(asked).toHaveBeenCalledWith("The words you've typed aren't added yet. Close and lose them?");
-  expect(box().value).toBe("Ring the vet");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByLabelText("Add a line")).toBeNull();
-
-  // An empty box just closes.
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(asked).toHaveBeenCalledTimes(2);
-  asked.mockRestore();
+  expect(box().value).toBe("Ring the vet");
+
+  fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Shopping" }));
+  expect((await screen.findByLabelText<HTMLInputElement>("Add a line")).value).toBe("Ring the vet");
+
+  // A reload: the app made anew.
+  cleanup();
+  await open(sam, "Shopping");
+  expect((await screen.findByLabelText<HTMLInputElement>("Add a line")).value).toBe("Ring the vet");
+  expect(asked).not.toHaveBeenCalled();
+
+  // Adding them is the end of them; so is emptying the box.
+  add();
+  type("Buy");
+  type("");
+  cleanup();
+  await open(sam, "Shopping");
+  expect(screen.queryByLabelText("Add a line")).toBeNull();
+});
+
+test("a line's changed words, not saved, are kept too, and it opens changing again; Save is the end of them (review 7 #4)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Shopping", [["Ring the vet", "plain"], ["Milk", "plain"]]);
+  await open(sam, "Shopping");
+  fireEvent.click(screen.getByRole("button", { name: /^Milk/u }));
+  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Milk, semi-skimmed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Milk/u }));
+  expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("Milk, semi-skimmed");
+
+  cleanup();
+  await open(sam, "Shopping");
+  expect((await screen.findByLabelText<HTMLInputElement>("Words")).value).toBe("Milk, semi-skimmed");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() => expect(storedWords(sam)).toEqual(["Ring the vet", "Milk, semi-skimmed"]));
+
+  cleanup();
+  await open(sam, "Shopping");
+  expect(screen.queryByLabelText("Words")).toBeNull();
 });
 
 test("Enter pressed again fast after an add doesn't add gaps; a pause, then Enter, does (ui re-check 5, #1)", async () => {

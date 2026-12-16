@@ -11,6 +11,9 @@ window.ResizeObserver = class {
   disconnect() {}
 };
 
+// Words kept on this phone (the add box's, Scott, 16 Dec) are one test's only.
+afterEach(() => localStorage.clear());
+
 // A step back in history (a page's Back) arrives a moment later, as in a browser: let it land in the test that
 // took it, not the next one.
 afterEach(() => new Promise((settle) => setTimeout(settle, 5)));

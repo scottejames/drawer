@@ -186,8 +186,8 @@ export function AddBox({
           ))}
           <option value="end">At the end</option>
         </select>
-        {/* Typed words are never lost without asking, as for Archive (ui test 4). */}
-        <button type="button" className="btn" onClick={() => (shown.words === "" || window.confirm("The words you've typed aren't added yet. Close and lose them?")) && onClose()}>
+        {/* Never asks: typed words are kept for next time (Scott, 16 Dec). */}
+        <button type="button" className="btn" onClick={onClose}>
           Close
         </button>
       </div>

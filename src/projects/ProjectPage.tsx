@@ -3,6 +3,7 @@ import { goesAfter, lastActionOn, linkedPart, linkName, projectPage, whereAfter,
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
+import { keepWords, keptWords } from "./kept-words";
 import { LineEditor } from "./LineEditor";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
@@ -32,6 +33,7 @@ export function ProjectPage({
   /** The line last added or changed here in this visit: the add box opens in its section. */
   const [touched, setTouched] = useState<LineId>();
   const [editing, setEditing] = useState<LineId>();
+  const [restored, setRestored] = useState(false);
   /** The line whose editor just closed: the focus goes back to it, not to the page (ui test 2, N3). */
   const closedEditor = useRef<LineId>(undefined);
   useEffect(() => {
@@ -47,6 +49,11 @@ export function ProjectPage({
     typed("add", typing);
     return () => typed("add", false);
   }, [typed, typing]);
+  // Kept on this phone while the box is open, so leaving never asks and never loses them (Scott, 16 Dec).
+  const addText = adding?.text;
+  useEffect(() => {
+    if (addText !== undefined) keepWords({ circleId, projectId }, typing ? addText : undefined);
+  }, [circleId, projectId, addText, typing]);
 
   function mark(line: Line, type: "tickLine" | "untickLine" | "bringBackLine", text: string) {
     perform(text, [{ type, id: freshId(), circleId, projectId, lineId: line.id }]);
@@ -72,6 +79,15 @@ export function ProjectPage({
   // A refusal, or a note, is said where it happened: by its line, or under the title (ui and household checks, 16 Dec).
   const notice = projects.notice?.projectId === projectId ? projects.notice : undefined;
   const byLine = notice?.lineId !== undefined && lines.some((line) => line.id === notice.lineId);
+  // Coming back, words kept from last time are back in their box, open: the add box's, or else a line's. Set as the
+  // page is first shown, so it never shows without them.
+  if (!restored && editable) {
+    setRestored(true);
+    const kept = keptWords({ circleId, projectId });
+    const changing = lines.find((line) => line.dropped === undefined && keptWords({ circleId, projectId, line: line.id }) !== undefined);
+    if (kept !== undefined) setAdding((open) => open ?? { ...whereAfter(lines, undefined), text: kept });
+    else if (changing) setEditing(changing.id);
+  }
   const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
   // The box sits where the next line goes, so it's added next to the box, in sight (Scott, 16 Dec).
   const anchor = adding && goesAfter(lines, adding.where, adding.after);
@@ -109,7 +125,7 @@ export function ProjectPage({
         </p>
       )}
       {editable && !adding && (
-        <button type="button" className="btn btn-secondary btn-wide" onClick={() => setAdding({ ...whereAfter(lines, touched), text: "" })}>
+        <button type="button" className="btn btn-secondary btn-wide" onClick={() => setAdding({ ...whereAfter(lines, touched), text: keptWords({ circleId, projectId }) ?? "" })}>
           + Add a line
         </button>
       )}

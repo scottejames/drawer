@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import type { Saved } from "../ideas/save-watcher";
 import { checkIdeaWords, inferEdited, linkName, linkToEdit, type ActivityId, type Command, type Escape, type Line, type PageActivity, type ProjectId } from "../domain";
 import { KindLabel } from "./AddBox";
+import { keepWords, keptWords } from "./kept-words";
 import { freshId } from "../fresh-id";
 
 /**
@@ -40,12 +41,16 @@ export function LineEditor({
 }) {
   // A link's name box shows its name as the page does (title or site), so a bare link never opens as a blank line.
   const [opened] = useState(() => linkToEdit(line));
-  const [text, setText] = useState(opened);
+  // Words changed and not saved are kept on this phone, and come back here (Scott, 16 Dec).
+  const box = { ...ids, line: line.id };
+  const [text, setText] = useState(() => keptWords(box) ?? opened);
   const typing = text !== opened;
   useEffect(() => {
     typed("edit", typing);
     return () => typed("edit", false);
   }, [typed, typing]);
+  const { circleId, projectId } = ids;
+  useEffect(() => keepWords({ circleId, projectId, line: line.id }, typing ? text : undefined), [circleId, projectId, line.id, typing, text]);
   const [escape, setEscape] = useState<Escape>();
   const [tooLong, setTooLong] = useState(false);
   /** The line's last change when the editor opened: a Save names it, so anyone's change since is never overwritten. */
@@ -68,7 +73,7 @@ export function LineEditor({
     event.preventDefault();
     if (busy.current || (shown.words === "" && !line.link)) return;
     if (checkIdeaWords(shown.words) === "tooLong") return setTooLong(true);
-    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return onClose();
+    if (shown.words === line.words && shown.kind === line.kind && shown.listItem === line.listItem) return (keepWords(box, undefined), onClose());
     busy.current = true;
     const id = freshId<ActivityId>();
     const saved = await send({
@@ -84,6 +89,7 @@ export function LineEditor({
     });
     busy.current = false;
     if (saved.outcome === "accepted") {
+      keepWords(box, undefined);
       toast(`Saved: ${shown.label}.`, [id]);
       return onClose(true);
     }

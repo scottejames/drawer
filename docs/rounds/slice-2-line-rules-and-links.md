@@ -34,7 +34,7 @@ He then went through each kind of line with the lead (Q1 to Q13). This file reco
 10. **Any kind of line can have a link.** The address is a field on the line, separate from its kind. "-- Book the campsite https://…" is a Tick whose words can be tapped.
 11. **The title:**
     - The line saves at once, showing the site name.
-    - The server then fetches the page's title once and stores it. It's never fetched again.
+    - The server then fetches the page's title and stores it. If a fetch fails, the next load of the page tries again, up to 3 tries in all; then the site name stays for good (amended after review 6).
     - Safety:
       - public http and https only;
       - no private, loopback or link-local addresses, and no redirect to one;
@@ -51,7 +51,15 @@ Links open in a new tab, with a 44 px tap target. Words are kept as typed.
 14. **Save always does what the label shows.** An old Plain "These are key features:" opens in the editor labelled Heading, and Save makes it a heading. To keep it Plain, tap the label first ("Heading · make it Plain"). Kept Plain, the label offers "make it a Heading", so a second tap puts it back (review 6).
 15. **A blank line is a small visible gap,** about a third of a line. A tap on it still opens the editor, and the tap area is the whole gap. This is an exception to the 44 px tap target: Scott chose the gap.
 16. **"- Things to pack:" is a list item.** The marker at the start wins over the ":" at the end.
-17. **A paste is read exactly as typing would** (ui test 4, from Q1's "any line"): a line ending in ":" is a heading, a line with no marker follows the line above it, and an empty line is a blank line. This replaces "pasted lines are Plain, except '- ' list items".
+17. **A paste is read exactly as typing would** (Scott, from ui test 4 and Q1's "any line"): a line ending in ":" is a heading, a line with no marker follows the line above it, and an empty line is a blank line. This replaces "pasted lines are Plain, except '- ' list items".
+
+## After review 6 (Scott, 16 Dec)
+18. **Buttons and words.** Anything that changes something is a button: one filled main action (Add, Save), the rest outlined (Drop, Change, Bring back, Try again, Undo that change), compact on a row. Anything that only takes you somewhere, or away, is a word: "‹ Projects", Close, Cancel, "Go to Ideas". The rule is in ENGINEERING §4.
+19. **A title is tried up to 3 times** (amends item 11's "fetched once"), so a site that's briefly down still gets its name; after the third miss the line keeps its site name.
+20. **An Idea's Bring back has Undo**, like every other change on the Ideas tab.
+
+## After review 7 (Scott, 16 Dec)
+21. **Leaving never asks, and the typed words are kept.** Words typed in the add box, or changed in a line's editor, and not yet added or saved stay on this phone through Close, Cancel, the Projects tab, "‹ Projects" or a reload. Coming back to the page puts them back in their box, open. Adding or saving them, or emptying the box, clears them. Close no longer asks "Discard?". The browser's "Leave site?" warning stays as it was, and Archive still asks.
 
 ## Not changed
 - Lines saved before this change keep their kinds.
