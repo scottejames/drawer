@@ -7,7 +7,7 @@ import type { Line } from "./records";
 export type Where = "top" | "end" | LineId;
 
 /**
- * Keys for `count` new lines, in order, at `where`: the top, the end, or the end of a heading's section. With
+ * Keys for `count` new lines, in order, at `where`: the top, the end, or right under a heading. With
  * `after` (the line just added in this go), right after it instead, so lines typed one after another keep their
  * order. `page` is the page's lines in order.
  */
@@ -37,13 +37,14 @@ export function following(page: readonly Line[], where: Where, after?: LineId): 
   return after === where ? undefined : page.find((line) => line.id === after);
 }
 
-/** The line a new one at `where` goes after; none at the top. A heading that isn't there any more means the end. */
+/**
+ * The line a new one at `where` goes after: none at the top; the heading itself under a heading, so the line lands
+ * right under it, where it's seen, whether Where opened there or it was picked (re-check 8: picked, it meant the end
+ * of the section); the last line at the end, or under a heading that isn't there any more.
+ */
 function lastOf(page: readonly Line[], where: Where): LineId | undefined {
   if (where === "top") return undefined;
-  const heading = page.findIndex((line) => line.id === where && startsSection(line));
-  if (where === "end" || heading === -1) return page.at(-1)?.id;
-  const next = page.findIndex((line, n) => n > heading && startsSection(line));
-  return page[next === -1 ? page.length - 1 : next - 1]?.id;
+  return page.find((line) => line.id === where && startsSection(line))?.id ?? page.at(-1)?.id;
 }
 
 function startsSection(line: Line): boolean {

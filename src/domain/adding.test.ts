@@ -23,7 +23,8 @@ function wordsWith(lines: readonly Line[], keys: readonly string[]): string[] {
 describe("where a new line goes", () => {
   test.each([
     ["the top of the page", "top" as const, ["New 1", "Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring"]],
-    ["under a heading: the end of its section", tyres.id, ["Intro", "Tyres", "Nut", "Pressure", "New 1", "Garage", "Ring"]],
+    // One choice, one place: right under the heading, where it's seen, whether opened there or picked (re-check 8).
+    ["under a heading: right under it", tyres.id, ["Intro", "Tyres", "New 1", "Nut", "Pressure", "Garage", "Ring"]],
     ["the end", "end" as const, ["Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring", "New 1"]],
   ])("%s", (_where, where, words) => {
     expect(wordsWith(page, placesFor(page, where))).toEqual(words);
@@ -46,11 +47,11 @@ describe("where a new line goes", () => {
     expect(wordsWith(tied, placesFor(tied, tyres.id, nut.id))).toEqual(["Intro", "Tyres", "Nut", "Twin", "New 1", "Pressure", "Garage", "Ring"]);
   });
 
-  test("under a heading with nothing under it, or one that's dropped (its lines are the section above's), and on an empty page", () => {
+  test("under a heading with nothing under it, or one that's been dropped since (the end), and on an empty page", () => {
     const empty = [tyres, garage, ring];
     expect(wordsWith(empty, placesFor(empty, tyres.id))).toEqual(["Tyres", "New 1", "Garage", "Ring"]);
     const dropped = page.map((line) => (line.id === garage.id ? { ...garage, dropped: { by: sam.personId, at: garage.createdAt } } : line));
-    expect(wordsWith(dropped, placesFor(dropped, tyres.id))).toEqual(["Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring", "New 1"]);
+    expect(wordsWith(dropped, placesFor(dropped, garage.id))).toEqual(["Intro", "Tyres", "Nut", "Pressure", "Garage", "Ring", "New 1"]);
     expect(wordsWith([], placesFor([], "top"))).toEqual(["New 1"]);
   });
 });
@@ -95,7 +96,7 @@ describe("where a line went, for the toast (ui check, 16 Dec: it said 'at the to
 describe("the line the next one goes after, where the add box sits so the new line is next to it", () => {
   test.each([
     ["the top: none, so the box sits above the page", "top" as const, undefined, undefined],
-    ["a heading: the last line of its section", tyres.id, undefined, pressure.id],
+    ["a heading: the heading itself", tyres.id, undefined, tyres.id],
     ["the end: the last line", "end" as const, undefined, ring.id],
     ["after the line just added", tyres.id, nut.id, nut.id],
   ])("%s", (_case, where, after, line) => {

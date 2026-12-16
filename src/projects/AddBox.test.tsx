@@ -18,11 +18,11 @@ const storedWords = (backend: ReturnType<typeof samAndJo>["sam"]) => backend.sto
 
 test("a line with no marker is like the line above where it lands; a tap on the label is for that line only", async () => {
   const { sam } = samAndJo();
-  await pageBy(sam, "Winter tyres", [["Tyres", "heading"], ["Get tyre 1", "tick"], ["Garage", "heading"], ["Kwik Fit is cheapest", "plain"]]);
+  await pageBy(sam, "Winter tyres", [["Garage", "heading"], ["Kwik Fit is cheapest", "plain"], ["Tyres", "heading"], ["Get tyre 1", "tick"]]);
   await open(sam, "Winter tyres");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  // Mid-page, under Tyres: the line above is a Tick.
-  fireEvent.change(screen.getByLabelText("Where"), { target: { value: sam.stored().lines[0]?.id } });
+  // At the end: the line above is a Tick.
+  fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
 
   type("Pressure 32 psi");
   expect(label().textContent).toBe("Tick (like the line above) · make it Plain");
@@ -38,10 +38,10 @@ test("a line with no marker is like the line above where it lands; a tap on the 
   type("Spare wheel");
   expect(label().textContent).toBe("Tick (like the line above) · make it Plain");
   add();
-  await vi.waitFor(() => expect(lines().slice(0, 5)).toEqual(["Tyres", "Get tyre 1", "Pressure 32 psi", "Locking nut", "Spare wheel"]));
+  await vi.waitFor(() => expect(lines().slice(2, 7)).toEqual(["Tyres", "Get tyre 1", "Pressure 32 psi", "Locking nut", "Spare wheel"]));
   await vi.waitFor(() => expect(sam.stored().lines.filter((line) => line.kind === "tick").map((line) => line.words)).toEqual(["Get tyre 1", "Locking nut", "Spare wheel"]));
 
-  fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
+  fireEvent.change(screen.getByLabelText("Where"), { target: { value: "top" } });
   type("Ring Smiths Garage");
   expect(label().textContent).toBe("Plain · make it a Tick");
 });
@@ -579,6 +579,20 @@ describe("Where says exactly where the next line lands, and it lands there (hous
     type("Mallet");
     add();
     await vi.waitFor(() => expect(inOrder()).toEqual(["Kit", "Tent", "Mallet", "Stove"]));
+  });
+
+  test("\"Under Packing\" is one place, right under the heading, whether it opened there or was picked (re-check 8, F2)", async () => {
+    const { sam } = samAndJo();
+    const { added } = await pageBy(sam, "Camping", [["Packing", "heading"], ["Tent", "plain"], ["Food", "heading"]]);
+    await open(sam, "Camping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    type("s1");
+    add();
+    fireEvent.change(screen.getByLabelText("Where"), { target: { value: added[0]?.lineId } });
+    expect(whereSays()).toBe("Under Packing");
+    type("s2");
+    add();
+    await vi.waitFor(() => expect(inOrder()).toEqual(["Packing", "s2", "s1", "Tent", "Food"]));
   });
 
   test("a page opened again starts at the same place every time", async () => {
