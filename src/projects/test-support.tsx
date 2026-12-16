@@ -1,7 +1,7 @@
 // Test support only (imported by tests, so never in the build): Sam's and Jo's phones on one fake server, and
 // pages made through the API.
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { positionBetween, type ActivityId, type Command, type IdeaId, type LineId, type LineKind, type Position, type ProjectId } from "../domain";
 import { fakeBackend, fakeHome, type FakeBackend } from "../fake-backend";
 import { freshId } from "../fresh-id";
@@ -48,5 +48,8 @@ export function showTab(backend: FakeBackend, onUnsaved: (tab: Tab, unsaved: boo
 export async function open(backend: FakeBackend, title: string) {
   showTab(backend);
   fireEvent.click(await screen.findByRole("button", { name: title }));
-  return within(await screen.findByRole("list", { name: "Lines" }));
+  // The page, once read (an empty page has no list of lines).
+  await screen.findByRole("heading", { name: title });
+  await vi.waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+  return within(screen.getByRole("region", { name: title }));
 }

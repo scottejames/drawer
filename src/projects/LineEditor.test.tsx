@@ -172,3 +172,19 @@ test("a pasted 'Book a van:', saved Plain, opened and saved unchanged or with a 
 
   await vi.waitFor(() => expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["Book a van:", "plain"], ["Boxes", "plain"]]));
 });
+
+test("the label's tap leaves the typing in Words, and Save or Cancel gives the focus back to the line (ui test 2, N3)", async () => {
+  const { sam } = samAndJo();
+  const { page } = await onePage(sam, "Ring the garage");
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+
+  fireEvent.click(label());
+  expect(document.activeElement).toBe(words());
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(page.getByRole("button", { name: "Ring the garage" }));
+
+  fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+  fireEvent.change(words(), { target: { value: "Ring Smiths Garage" } });
+  save();
+  await vi.waitFor(() => expect(document.activeElement).toBe(page.getByRole("button", { name: "Ring Smiths Garage" })));
+});

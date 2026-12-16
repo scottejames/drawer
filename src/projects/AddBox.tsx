@@ -40,8 +40,9 @@ export function AddBox({
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
   const heldAt = useRef(adding.heldAt);
 
-  // The box follows what's added: it's made again under the new line, with the focus. Made after an Add, the page
-  // scrolls by as much as the box moved, so the next tap lands on Add again; otherwise only as far as it must (P20).
+  // The box follows what's added: it's made again under the new line, with the focus. Made after an Add, or a choice
+  // in Where (which is asking: ui test 2, N2), the page scrolls by as much as the box moved, so the box stays under
+  // the finger and the next tap lands on Add again; otherwise only as far as it must (P20).
   // While it's open, anything above it that grows or shrinks ("Not saved yet" coming and going) is scrolled away
   // too, so the box stays under the finger (ui check, 16 Dec).
   useLayoutEffect(() => {
@@ -49,8 +50,8 @@ export function AddBox({
     if (input === null) return;
     input.focus({ preventScroll: true });
     const topNow = () => input.getBoundingClientRect().top;
-    let held = heldAt.current ?? topNow();
     if (heldAt.current === undefined) input.scrollIntoView({ block: "nearest" });
+    let held = heldAt.current ?? topNow();
     const keep = () => window.scrollBy(0, topNow() - held);
     keep();
     const scrolled = () => (held = topNow());
@@ -169,14 +170,20 @@ export function AddBox({
           Add
         </button>
       </div>
-      <button type="button" className="kind-label" onClick={() => onChange({ ...adding, escape: switchTo[shown.kind] })}>
+      {/* The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3). */}
+      <button
+        type="button"
+        className="kind-label"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => (onChange({ ...adding, escape: switchTo[shown.kind] }), box.current?.focus({ preventScroll: true }))}
+      >
         {shown.label} <span className="quiet">· make it {switchTo[shown.kind] === "tick" ? "a Tick" : "Plain"}</span>
       </button>
       {adding.tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       <div className="field-row">
         {/* Always shown, so where a line goes is never a surprise (Scott, 16 Dec). */}
         <label htmlFor="add-where">Where</label>
-        <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, escape: undefined })}>
+        <select id="add-where" value={adding.where} onChange={(event) => onChange({ ...adding, where: event.target.value as Where, after: undefined, escape: undefined, heldAt: atNow() })}>
           <option value="top">Top of the page</option>
           {headings.map((heading) => (
             <option key={heading.id} value={heading.id}>

@@ -470,3 +470,79 @@ test("with a long first section (53 lines), + Add a line opens the box in view, 
   await expect(lines(page).nth(1)).toContainText("Wrapping paper");
   expect(errors).toEqual([]);
 });
+
+test("Undo of a Make on Ideas shows Undone. with Redo, which works (ui test 2, N1: the toast was in the hidden panel)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Fix the gate");
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("tab", { name: "Ideas" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Fix the gate" })).toBeVisible();
+
+  const redo = page.getByRole("status").getByRole("button", { name: "Redo" });
+  await expect(redo).toBeVisible();
+  await redo.click();
+
+  await expect(page.getByRole("status")).toHaveText("Redone.Undo");
+  await expect(page.getByRole("button", { name: "Fix the gate" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Projects" }).click();
+  await expect(page.getByRole("button", { name: "Fix the gate" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("picking At the end in Where takes the page to the box, focused, and the line lands in view (ui test 2, N2)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Moving house");
+  await paste(page, Array.from({ length: 56 }, (_, n) => `Box ${n + 1}`).join("\n"));
+  await page.getByRole("button", { name: "‹ Projects" }).click();
+  await page.getByRole("button", { name: "Moving house" }).click();
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  const box = page.getByLabel("Add a line");
+
+  await page.getByLabel("Where").selectOption({ label: "At the end" });
+
+  await expect(box).toBeInViewport();
+  await expect(box).toBeFocused();
+  await box.fill("Ring the removal firm");
+  await box.press("Enter");
+  await expect(lines(page).last()).toContainText("Ring the removal firm");
+  await expect(lines(page).last()).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test("a tap on the label keeps the typing in the box: Enter then adds the line (ui test 2, N3)", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Shopping");
+  const box = page.getByLabel("Add a line");
+  await box.fill("Buy cheese");
+  await page.getByRole("button", { name: /make it/ }).click();
+
+  await expect(box).toBeFocused();
+  await expect(page.getByRole("button", { name: /make it/ })).toHaveText("Plain · make it a Tick");
+  await page.keyboard.press("Enter");
+
+  await expect(lines(page)).toHaveText(["Buy cheese"]);
+});
+
+test("the Add button stays put when the first line is added to an empty page (ui test 2, N5), and an empty page has no empty card (N6)", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Shopping");
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("ul.page")).toHaveCount(0);
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  const before = await add.boundingBox();
+
+  await page.getByLabel("Add a line").fill("Milk");
+  await page.getByLabel("Add a line").press("Enter");
+
+  await expect(lines(page)).toHaveCount(1);
+  const after = await add.boundingBox();
+  expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(1);
+  expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(1);
+});

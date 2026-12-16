@@ -22,6 +22,7 @@ Scott's model of 16 Dec ([`docs/rounds/slice-2-proposal.md`](docs/rounds/slice-2
   - The toast moves to the top when the add box, an editor or the line you just tapped is in the lower half of the screen, so it never covers them (as in the round-10 prototype).
 - **Make it a project waits for the server** (review, 16 Dec): it's sent once the Idea itself is saved, and the page opens once the Project is made; until then Ideas says "Making … a project…". If you've typed, or moved to another tab or page, by the time it's made, you stay where you are and the toast offers **Open** (review 4). A refused Make leaves you on Ideas, told why once. Undo of a Make goes back to Ideas once the server has taken it back; refused, you stay on the page. A Delete straight after an Undo waits for the Undo. **Not saved yet** shows on either tab.
 - **Coming back to the app, or a pull down, on Ideas reads Ideas** (it read the Projects list).
+- **From the ui test on the test site** (16 Dec): Redo after Undo of a Make shows on Ideas and sorts the Idea again; picking **At the end** in Where keeps the box under your finger, focused; tapping the label leaves the typing in the box, so Enter adds; closing a line's editor puts the focus back on the line; the Add button holds still for the first line; an empty page has no empty card.
 - **Archive asks first** when words are typed in the add box or an editor and not added, as leaving the app does.
 - **Saying what happened:**
   - After an Undo the toast says "Undone." with **Redo**; after a Redo, "Redone." with Undo.

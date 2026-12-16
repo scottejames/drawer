@@ -234,3 +234,16 @@ test("Where always shows its choice, on a page with no headings too", async () =
 
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Top of the page");
 });
+
+test("the label's tap leaves the typing in the box, so Enter adds (ui test 2, N3)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Shopping", []);
+  await open(sam, "Shopping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Buy cheese");
+  box().blur();
+
+  fireEvent.click(label());
+
+  expect(document.activeElement).toBe(box());
+});

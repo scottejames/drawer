@@ -137,12 +137,16 @@ export function CircleTabs({
     onTab("projects");
   }
 
-  /** Undo of a Make it a project goes back to Ideas, where the Idea is again, once the server has taken it back. */
+  /**
+   * Undo of a Make it a project goes back to Ideas, where the Idea is again, once the server has taken it back. Any
+   * Undo or Redo may change an Idea (a Redo of a Make sorts it again: ui test 2, N1), so Ideas, once shown, is read
+   * again.
+   */
   function undo(ids: readonly ActivityId[]) {
     const answered = undoable.undo(ids);
-    if (!ids.some((id) => makes.current.has(id))) return;
     void answered?.then((saves) => {
       if (saves.some((saved) => saved.outcome !== "accepted")) return;
+      if (!ids.some((id) => makes.current.has(id))) return setIdeasShown((count) => (count > 0 ? count + 1 : 0));
       closePage(true);
       show("ideas");
     });

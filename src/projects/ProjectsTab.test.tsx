@@ -151,7 +151,8 @@ test("a page opened while a change waits for Try again says why it isn't loading
 
   expect(await screen.findByText("Waiting for your last change to save first.")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("list", { name: "Lines" })).toBeDefined();
+  expect(await screen.findByRole("button", { name: "+ Add a line" })).toBeDefined();
+  expect(screen.queryByText("Waiting for your last change to save first.")).toBeNull();
 });
 
 test("the browser's Back on a page goes back to the list (ui check, 16 Dec), and the app's Back takes that step back too", async () => {

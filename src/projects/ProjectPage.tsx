@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { goesAfter, lastActionOn, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { RetryAlert } from "../notices";
@@ -32,6 +32,13 @@ export function ProjectPage({
   /** The line last added or changed here in this visit: the add box opens in its section. */
   const [touched, setTouched] = useState<LineId>();
   const [editing, setEditing] = useState<LineId>();
+  /** The line whose editor just closed: the focus goes back to it, not to the page (ui test 2, N3). */
+  const closedEditor = useRef<LineId>(undefined);
+  useEffect(() => {
+    if (editing !== undefined || closedEditor.current === undefined) return;
+    document.querySelector<HTMLElement>(`[data-line="${closedEditor.current}"] .words`)?.focus({ preventScroll: true });
+    closedEditor.current = undefined;
+  }, [editing]);
 
   useEffect(() => openPage(projectId), [openPage, projectId]);
   // Words in the box that aren't a line yet ("- " alone is only the start of one).
@@ -106,9 +113,15 @@ export function ProjectPage({
           + Add a line
         </button>
       )}
-      {editable && anchor === undefined && addBox}
-      {status === "ready" && page?.outcome === "found" && (
+      {/* The box at the top sits in the card too, so the first line doesn't move it (ui test 2, N5); with no lines
+          and no box, there's no card (N6). */}
+      {status === "ready" && page?.outcome === "found" && (lines.length > 0 || (editable && addBox)) && (
         <ul className="page" aria-label="Lines">
+          {editable && anchor === undefined && addBox && (
+            <li key="add-top" className="add-inline">
+              {addBox}
+            </li>
+          )}
           {page.lines.map((line) => {
             const run = runs.get(line.id);
             const meta = [
@@ -117,7 +130,7 @@ export function ProjectPage({
               projects.unsaved[line.id] && "Not saved yet",
             ].filter(Boolean);
             return [
-              <li key={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
+              <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
                 {archived ? (
                   <span className="words">
                     {line.kind === "tick" && <span aria-hidden="true">{line.done ? "✓" : "○"}</span>}
@@ -136,7 +149,11 @@ export function ProjectPage({
                     perform={perform}
                     toast={(text, ids) => undoable.offer({ text, undo: ids })}
                     typed={typed}
-                    onClose={(saved) => (setEditing(undefined), saved && setTouched(line.id))}
+                    onClose={(saved) => {
+                      closedEditor.current = line.id;
+                      setEditing(undefined);
+                      if (saved) setTouched(line.id);
+                    }}
                   />
                 ) : line.dropped ? (
                   <>

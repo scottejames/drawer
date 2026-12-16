@@ -92,7 +92,12 @@ export function LineEditor({
         Words
       </label>
       <input id="line-words" ref={input} autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
-      <button type="button" className="kind-label" onClick={() => setEscape(shown.kind === "tick" ? "plain" : "tick")}>
+      <button
+        type="button"
+        className="kind-label"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => (setEscape(shown.kind === "tick" ? "plain" : "tick"), input.current?.focus({ preventScroll: true }))}
+      >
         {label} <span className="quiet">· make it {shown.kind === "tick" ? "Plain" : "a Tick"}</span>
       </button>
       {tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
