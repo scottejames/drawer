@@ -446,6 +446,8 @@ test("when several saves waited too long, every one's words come back, each with
   expect(ideaBox().value).toBe("repeat prescription");
   const notSaved = within(screen.getByRole("list", { name: "Not saved" }));
   expect(notSaved.getByRole("listitem").textContent).toBe("call the councilAdd again");
+  // It changes something, so it's an outlined button (Scott, 16 Dec).
+  expect(notSaved.getByRole("button", { name: "Add again" }).className).toBe("btn btn-secondary btn-compact");
   fireEvent.click(notSaved.getByRole("button", { name: "Add again" }));
 
   await vi.waitFor(() => expect(backend.stored().ideas.map((i) => i.text)).toEqual(["call the council"]));

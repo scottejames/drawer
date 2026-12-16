@@ -115,7 +115,7 @@ export function LineEditor({
       {changed && (
         <p className="meta">
           Changed by {who(changed.by)}, {when(changed.at)}
-          <button type="button" className="link" onClick={() => (perform("Undone.", [{ type: "takeBack", id: freshId(), ...ids, activityId: changed.id }], true), onClose())}>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={() => (perform("Undone.", [{ type: "takeBack", id: freshId(), ...ids, activityId: changed.id }], true), onClose())}>
             Undo that change
           </button>
         </p>

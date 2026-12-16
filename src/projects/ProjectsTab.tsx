@@ -86,7 +86,7 @@ export function ProjectsTab({
                       {/* On the row, as for Ideas (ui test 4). */}
                       <button
                         type="button"
-                        className="link"
+                        className="btn btn-secondary btn-compact"
                         aria-label={`Bring back ${project.title}`}
                         onClick={() => void undoable.perform(`Brought back ${project.title}.`, [{ type: "bringBackProject", id: freshId(), circleId: project.circleId, projectId: project.id }])}
                       >

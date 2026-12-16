@@ -132,7 +132,7 @@ export function IdeasTab({
               {notSaved.map((entry) => (
                 <li key={entry.key} className="side-row">
                   <span>{entry.text}</span>
-                  <button type="button" className="link" onClick={() => addAgain(entry)}>
+                  <button type="button" className="btn btn-secondary btn-compact" onClick={() => addAgain(entry)}>
                     Add again
                   </button>
                 </li>
@@ -181,7 +181,7 @@ export function IdeasTab({
                       <span>{text}</span>
                       {/* Shown on screen before the server refused its Archive: nothing to take back. */}
                       {archivedIn && (
-                        <button type="button" className="link" onClick={() => undo(id, archivedIn, { ...idea, id, text, state: "unsorted" })}>
+                        <button type="button" className="btn btn-secondary btn-compact" onClick={() => undo(id, archivedIn, { ...idea, id, text, state: "unsorted" })}>
                           Bring back
                         </button>
                       )}

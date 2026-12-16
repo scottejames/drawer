@@ -103,13 +103,13 @@ export function ProjectPage({
       {archived && (
         <p className="quiet">
           Archived by {who(archived.by)}, {dayWord(archived.at, now)}. Bring it back to change it.{" "}
-          <button type="button" className="link" onClick={() => perform(`Brought back ${title}.`, [{ type: "bringBackProject", id: freshId(), circleId, projectId }])}>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={() => perform(`Brought back ${title}.`, [{ type: "bringBackProject", id: freshId(), circleId, projectId }])}>
             Bring back
           </button>
         </p>
       )}
       {editable && !adding && (
-        <button type="button" className="link" onClick={() => setAdding({ ...whereAfter(lines, touched), text: "" })}>
+        <button type="button" className="btn btn-secondary btn-wide" onClick={() => setAdding({ ...whereAfter(lines, touched), text: "" })}>
           + Add a line
         </button>
       )}
@@ -163,7 +163,7 @@ export function ProjectPage({
                     <span className="words">
                       <s>{name}</s> <span className="quiet">Dropped</span>
                     </span>
-                    <button type="button" className="link" onClick={() => mark(line, "bringBackLine", "Brought back.")}>
+                    <button type="button" className="btn btn-secondary btn-compact" onClick={() => mark(line, "bringBackLine", "Brought back.")}>
                       Bring back
                     </button>
                   </>
@@ -188,7 +188,7 @@ export function ProjectPage({
                           {line.kind === "heading" ? <h3>{linkTo(line.link.url, name)}</h3> : linkTo(line.link.url, name)}
                           {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
                         </span>
-                        <button type="button" className="link" aria-label={`Change ${name}`} onClick={openEditor}>
+                        <button type="button" className="btn btn-secondary btn-compact" aria-label={`Change ${name}`} onClick={openEditor}>
                           Change
                         </button>
                       </>
@@ -220,7 +220,7 @@ export function ProjectPage({
         </ul>
       )}
       {editable && (
-        <button type="button" className="link" onClick={archive}>
+        <button type="button" className="btn btn-secondary btn-compact" onClick={archive}>
           Archive
         </button>
       )}

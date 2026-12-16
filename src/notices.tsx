@@ -112,7 +112,7 @@ export function RetryAlert({ children, onRetry }: { children: ReactNode; onRetry
   return (
     <p role="alert">
       {children}
-      <button type="button" className="link" onClick={onRetry}>
+      <button type="button" className="btn btn-secondary btn-compact" onClick={onRetry}>
         Try again
       </button>
     </p>

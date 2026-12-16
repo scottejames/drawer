@@ -680,3 +680,76 @@ test("an Idea captured offline says Not saved yet, saves on Try again, and a Mak
   await expect(page.getByRole("button", { name: "Fix the gate" })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+/** The browser's getComputedStyle, whose types this Node-side file doesn't load. */
+type Styled = { getComputedStyle(element: unknown): { borderTopWidth: string; borderTopColor: string; lineHeight: string; paddingTop: string; paddingBottom: string } };
+
+/** An outlined button: a visible border, at least 44 px tall, its words on one line. */
+async function outlined(page: Page, name: string | RegExp) {
+  const control = page.getByRole("button", { name }).first();
+  await expect(control).toBeVisible();
+  const look = await control.evaluate((element) => {
+    const style = (globalThis as unknown as Styled).getComputedStyle(element);
+    return { border: parseFloat(style.borderTopWidth), colour: style.borderTopColor, height: element.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight) || 20, padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) };
+  });
+  expect(look.border, `${name} border`).toBeGreaterThan(0);
+  expect(look.colour, `${name} border colour`).not.toBe("rgba(0, 0, 0, 0)");
+  expect(look.height, `${name} height`).toBeGreaterThanOrEqual(44);
+  // One line of words: no taller than one line and its padding, or the 44 px minimum.
+  expect(look.height, `${name} on one line`).toBeLessThanOrEqual(Math.max(48, look.lineHeight * 1.5 + look.padding + 4));
+}
+
+test("anything that changes something is an outlined button; getting out stays a word (Scott, 16 Dec)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  const long = "Ring the council about the broken fence at the end of the garden before the weekend";
+  await makeProject(page, long);
+  const box = page.getByLabel("Add a line");
+  await box.fill("Gate https://www.eastwickfarm.example.com/camping");
+  await box.press("Enter");
+  await box.fill("Hinges");
+  await box.press("Enter");
+  await page.getByRole("button", { name: "Close" }).click();
+  await outlined(page, "+ Add a line");
+  await outlined(page, /^Change /);
+  await page.getByRole("button", { name: "Hinges" }).click();
+  await page.getByLabel("Words").fill("Hinges and screws");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Hinges and screws" }).click();
+  await outlined(page, "Undo that change");
+  await page.getByRole("button", { name: "Drop" }).click();
+  await outlined(page, "Bring back");
+  await outlined(page, "Archive");
+  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: "Archived (1)" }).click();
+  await outlined(page, `Bring back ${long}`);
+  const row = await page.getByRole("list", { name: "Archived projects" }).getByRole("listitem").first().boundingBox();
+  const open = await page.getByRole("list", { name: "Archived projects" }).getByRole("button").first().boundingBox();
+  expect(row && open && row.height <= open.height + 12).toBe(true);
+  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: new RegExp(`^${long}`) }).click();
+  await outlined(page, "Bring back");
+  // Getting out stays a word.
+  const back = page.getByRole("button", { name: "‹ Projects" });
+  expect(await back.evaluate((element) => parseFloat((globalThis as unknown as Styled).getComputedStyle(element).borderTopWidth))).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("an archived Idea's Bring back is an outlined button, on one row (Scott, 16 Dec)", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  const long = "Find out whether the library in Northgate still lends out the carpet cleaner";
+  await page.getByLabel("New idea").fill(long);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: long }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: /^Archived \(/ }).click();
+  await outlined(page, "Bring back");
+  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
+  // One row: the long words wrap beside the button, which keeps its own line.
+  const row = await page.getByRole("list", { name: "Archived ideas" }).getByRole("listitem").first().boundingBox();
+  const button = await page.getByRole("button", { name: "Bring back" }).boundingBox();
+  expect(row && button && button.x + button.width <= row.x + row.width + 1).toBe(true);
+});
