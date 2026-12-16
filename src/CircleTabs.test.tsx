@@ -254,3 +254,16 @@ test("a Make that lands after Sam has started typing a new Idea leaves him there
   expect(selected()).toBe("Projects");
   expect(screen.getByRole("heading", { name: "Fix the gate" })).toBeDefined();
 });
+
+test("the Projects tab, tapped on a project page, goes back to the list, as ‹ Projects does (ui re-check 5, #2)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Gate", []);
+  show(sam);
+  fireEvent.click(await screen.findByRole("button", { name: "Gate" }));
+  expect(await screen.findByRole("button", { name: "‹ Projects" })).toBeDefined();
+
+  tab("Projects");
+
+  expect(await screen.findByRole("list", { name: "Projects" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "‹ Projects" })).toBeNull();
+});

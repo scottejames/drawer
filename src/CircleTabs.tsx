@@ -99,6 +99,8 @@ export function CircleTabs({
   }
 
   function show(next: Tab) {
+    // On a project page, its own tab goes back to the list, as "‹ Projects" does (ui re-check 5).
+    if (next === "projects" && tab === "projects" && open !== undefined) return closePage();
     onTab(next);
     if (next === "ideas") setIdeasShown((count) => count + 1);
     // Like coming back to the app: the list is read again (household check, 16 Dec).
