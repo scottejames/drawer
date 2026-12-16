@@ -168,6 +168,19 @@ test("fast taps on Add: the box and its Add button stay under the finger, inside
   expect(errors).toEqual([]);
 });
 
+test("a link's note (who added it, Not saved yet) sits under its name, as other lines' do, not run on from it (household check 7)", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Camping");
+  await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.failNext(1));
+  await page.getByLabel("Add a line").fill("Pitch https://pitchup.com");
+  await page.getByLabel("Add a line").press("Enter");
+
+  const name = await page.getByRole("link", { name: "Pitch" }).boundingBox();
+  const note = await lines(page).first().locator(".meta").boundingBox();
+  expect(name && note && note.y >= name.y + name.height - 1).toBe(true);
+});
+
 test("adding on a train with no signal: the line shows, waits as Not saved yet, and saves once on Try again", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "sam@example.com");

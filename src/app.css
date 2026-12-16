@@ -90,6 +90,8 @@ input:focus { border-color: var(--spruce); outline: none; }
 /* A link on a line: its name, one tap target tall (Scott, 16 Dec). */
 /* A link line is as tall as any other: its words and Change fill the row, with no padding round them (ui check 6). */
 .line .words.linked { padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
+/* Its note under the name, as on other lines, not run on from it (household check 7). */
+.line .words.linked .meta { flex-basis: 100%; }
 .link-name { display: inline-flex; align-items: center; min-height: var(--row-tap); color: var(--spruce); overflow-wrap: anywhere; }
 .address { overflow-wrap: anywhere; }
 .meta { display: block; font-size: 13px; color: var(--muted); }
