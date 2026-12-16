@@ -80,7 +80,6 @@ const pageOf = (snapshot: CircleSnapshot, person: PersonId = sam.personId, proje
 };
 const wordsOn = (snapshot: CircleSnapshot) => pageOf(snapshot)?.lines.map((line) => line.words);
 
-const create = (title: string, project = projectId(5), cid = id): Command => ({ type: "createProject", id: cid, circleId: home.id, projectId: project, title });
 const rename = (title: string, lastChange?: ActivityId, cid = id): Command => ({
   type: "renameProject",
   id: cid,
@@ -116,27 +115,15 @@ const makeProject = (idea: Idea, project = projectId(6), cid = id): Command => (
 const archiving = (type: "archiveProject" | "bringBackProject", cid = id, project: ProjectId = samsProject.id): Command => ({ type, id: cid, circleId: home.id, projectId: project });
 
 describe("making a Project", () => {
-  test("keeps the title as typed on the Project, and only ids in the activity", () => {
-    const decision = decide(create(" Winter tyres "), sam.personId, homeWith(), now);
+  test("only from an Idea (Scott, 16 Dec): a Project made from a title is refused", () => {
+    const fromTitle = { type: "createProject", id, circleId: home.id, projectId: projectId(5), title: "Winter tyres" } as unknown as Command;
 
-    expect(decision).toEqual({
-      outcome: "accepted",
-      changes: [
-        {
-          kind: "createProject",
-          project: { id: projectId(5), circleId: home.id, createdBy: sam.personId, createdAt: now, title: " Winter tyres ", earlier: [], lastActivity: id, lastActivityAt: now },
-        },
-      ],
-      activity: { id, circleId: home.id, by: sam.personId, at: now, verb: "project.created", projectId: projectId(5), after: {} },
-    });
-  });
-
-  test.each(["", " ​ ", "a".repeat(1001)])("a blank or over-long title (%j) is invalid", (title) => {
-    expect(decide(create(title), sam.personId, homeWith(), now)).toEqual(invalid);
+    expect(decide(fromTitle, sam.personId, homeWith(), now)).toMatchObject({ outcome: "refused" });
   });
 
   test("a Project id that's taken is notFound", () => {
-    expect(decide(create("Again", samsProject.id), jo.personId, page([]), now)).toEqual(notFound);
+    const idea = ideaBy(sam, 1);
+    expect(decide(makeProject(idea, samsProject.id), sam.personId, page([], { ideas: [idea] }), now)).toEqual(notFound);
   });
 });
 
@@ -478,7 +465,8 @@ describe("taking back an action on a page (Undo)", () => {
   });
 
   test("of making a Project hides it, unless the page has a line", () => {
-    const made = landed(homeWith(), decide(create("Winter tyres", projectId(5), commandId(10)), sam.personId, homeWith(), now));
+    const withIdea = homeWith({ ideas: [ideaBy(sam, 1)] });
+    const made = landed(withIdea, decide(makeProject(ideaBy(sam, 1), projectId(5), commandId(10)), sam.personId, withIdea, now));
     const hidden = landed(made, decide(takeBack(commandId(10)), sam.personId, made, now));
     const withLine = landed(made, decide(add("Milk", { projectId: projectId(5), id: commandId(11) }), jo.personId, made, now));
 
@@ -736,9 +724,8 @@ test("every accepted page decision moves its Project's lastActivity exactly once
   const idea = ideaBy(sam, 1);
   const before = page([tick(1), tick(2, { done }), tick(3, { dropped: done })], { ideas: [idea] });
   const ticked = landed(before, decide(mark("tickLine", lineId(1), commandId(10)), sam.personId, before, now));
-  const made = landed(homeWith(), decide(create("Winter tyres", projectId(5), commandId(10)), sam.personId, homeWith(), now));
+  const made = landed(before, decide(makeProject(idea, projectId(5), commandId(10)), sam.personId, before, now));
   const decisions: [Decision, number][] = [
-    [decide(create("Tyres"), sam.personId, before, now), 0],
     [decide(makeProject(idea), sam.personId, before, now), 0],
     [decide(rename("Snow tyres"), sam.personId, before, now), 1],
     [decide(add("Milk"), sam.personId, before, now), 1],
@@ -763,7 +750,6 @@ test("an activity record never holds words", () => {
   const idea = ideaBy(sam, 1);
   const snapshot = page([tick(1)], { ideas: [idea] });
   const decisions: Decision[] = [
-    decide(create("Secret title"), sam.personId, snapshot, now),
     decide(rename("Secret title"), sam.personId, snapshot, now),
     decide(add("Secret words"), sam.personId, snapshot, now),
     decide(change(lineId(1), "Secret words"), sam.personId, snapshot, now),

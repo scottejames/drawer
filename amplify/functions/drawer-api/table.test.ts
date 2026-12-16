@@ -431,8 +431,9 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   const items = (decision: Decision) => transactionFor(table, accepted(decision)).TransactItems ?? [];
 
   test("making a Project creates its header under PROJECT#, only if nothing has that key", () => {
-    const command: Command = { type: "createProject", id: commandId(1), circleId: home.id, projectId: projectId(5), title: "Tyres" };
-    const decision = accepted(decide(command, sam.personId, homeWith(), now));
+    const samsIdea = ideaBy(sam, 1);
+    const command: Command = { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id };
+    const decision = accepted(decide(command, sam.personId, homeWith({ ideas: [samsIdea] }), now));
     expect(items(decision)[0]).toEqual({
       Put: { TableName: table, Item: { PK: pk, SK: `PROJECT#${projectId(5)}`, ...(decision.changes[0] as { project: object }).project }, ConditionExpression: "attribute_not_exists(PK)" },
     });
@@ -530,7 +531,6 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   test("no item written holds an undefined value, which the document client would refuse", () => {
     const samsIdea = ideaBy(sam, 1);
     const commands: Command[] = [
-      { type: "createProject", id: commandId(1), circleId: home.id, projectId: projectId(5), title: "Tyres" },
       { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id },
       { type: "addLine", id: commandId(1), ...on, lineId: lineId(2), words: "Milk", kind: "plain", position: positions[2] as Position },
       { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Milk", kind: "plain", untick: true },

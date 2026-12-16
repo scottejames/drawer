@@ -2,7 +2,7 @@
 // pages made through the API.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect } from "vitest";
-import { positionBetween, type ActivityId, type Command, type LineId, type LineKind, type Position, type ProjectId } from "../domain";
+import { positionBetween, type ActivityId, type Command, type IdeaId, type LineId, type LineKind, type Position, type ProjectId } from "../domain";
 import { fakeBackend, fakeHome, type FakeBackend } from "../fake-backend";
 import { freshId } from "../fresh-id";
 import { useState } from "react";
@@ -15,12 +15,14 @@ export function samAndJo(): { sam: FakeBackend; jo: FakeBackend } {
   return { sam: fakeBackend({ signedInAs: "sam@example.com", withJo: true }, storage), jo: fakeBackend({ signedInAs: "jo@example.com", withJo: true }, storage) };
 }
 
-/** A page someone made through the API, with its lines in order. Returns each line's id and add's id. */
+/** A page someone made through the API from an Idea, as every Project is, with its lines in order. Returns each line's id and add's id. */
 export async function pageBy(backend: FakeBackend, title: string, lines: [string, LineKind, { listItem?: true }?][]) {
   const projectId = freshId<ProjectId>();
   const madeId = freshId<ActivityId>();
   const sent = async (command: Command) => expect(await backend.api.act(command)).toEqual({ outcome: "accepted" });
-  await sent({ type: "createProject", id: madeId, circleId: fakeHome.id, projectId, title });
+  const ideaId = freshId<IdeaId>();
+  await sent({ type: "captureIdea", id: freshId<ActivityId>(), circleId: fakeHome.id, ideaId, text: title });
+  await sent({ type: "makeProject", id: madeId, circleId: fakeHome.id, projectId, ideaId });
   let position: Position | undefined;
   const added: { lineId: LineId; addId: ActivityId }[] = [];
   for (const [words, kind, more] of lines) {

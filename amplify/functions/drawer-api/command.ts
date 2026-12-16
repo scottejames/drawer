@@ -59,8 +59,6 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
   const seen = sent["lastChange"] === undefined || lastChange !== undefined;
   const untick = sent["untick"] === undefined || sent["untick"] === true;
   switch (sent["type"]) {
-    case "createProject":
-      return typeof title === "string" ? { type: "createProject", ...page, title } : undefined;
     case "renameProject":
       return typeof title === "string" && seen ? { type: "renameProject", ...page, title, ...(lastChange && { lastChange }) } : undefined;
     case "addLine":

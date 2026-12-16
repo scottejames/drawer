@@ -7,18 +7,11 @@ import { fieldNames, sameFields, type Activity, type CircleSnapshot, type IdeaFi
 import { ideaSeenBy, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
 import { checkIdeaWords, utf8Bytes } from "./words";
 
-export type PageCommand = CreateProject | RenameProject | AddLine | ChangeLine | MarkLine | MakeProject | ArchiveProject;
+export type PageCommand = RenameProject | AddLine | ChangeLine | MarkLine | MakeProject | ArchiveProject;
 
 interface Sent {
   id: ActivityId;
   circleId: CircleId;
-}
-
-export interface CreateProject extends Sent {
-  type: "createProject";
-  /** Made by the client, as for an Idea. */
-  projectId: ProjectId;
-  title: string;
 }
 
 /** Words and kind as the label showed them: the server never infers again (ADR 0006 D10). */
@@ -81,12 +74,8 @@ type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
 /** Called by `decide` once membership, a retry and the clock have been checked. */
 export function decidePage(command: PageCommand, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   switch (command.type) {
-    case "createProject":
-      return createProject(command.projectId, command.title, undefined, recorded, snapshot);
-    case "makeProject": {
-      const sorted = sorting(command.ideaId, recorded, snapshot);
-      return typeof sorted === "string" ? refused(sorted) : createProject(command.projectId, sorted.idea.text, sorted, recorded, snapshot);
-    }
+    case "makeProject":
+      return makeProject(command, recorded, snapshot);
     case "renameProject":
       return renameProject(command, recorded, snapshot);
     case "addLine":
@@ -127,15 +116,14 @@ function sorting(ideaId: IdeaId, recorded: Recorded, snapshot: CircleSnapshot): 
   return { idea, change: { kind: "updateIdea", ideaId, before, after }, named: { id: ideaId, before, after } };
 }
 
-function createProject(projectId: ProjectId, title: string, sorted: Sorting | undefined, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+/** Every Project comes from an Idea (Scott, 16 Dec): its words, already checked at capture, become the title. */
+function makeProject({ projectId, ideaId }: MakeProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const sorted = sorting(ideaId, recorded, snapshot);
+  if (typeof sorted === "string") return refused(sorted);
   // Taken is notFound, not invalid, as for an Idea's id.
   if (snapshot.projects.some((project) => project.id === projectId)) return refused("notFound");
-  if (checkIdeaWords(title) !== "ok") return refused("invalid");
-  const project: Project = { id: projectId, circleId: recorded.circleId, createdBy: recorded.by, createdAt: recorded.at, title, earlier: [], lastActivity: recorded.id, lastActivityAt: recorded.at };
-  return accepted(
-    [{ kind: "createProject", project }, ...(sorted ? [sorted.change] : [])],
-    { ...recorded, verb: "project.created", projectId, after: {}, ...(sorted && { idea: sorted.named }) },
-  );
+  const project: Project = { id: projectId, circleId: recorded.circleId, createdBy: recorded.by, createdAt: recorded.at, title: sorted.idea.text, earlier: [], lastActivity: recorded.id, lastActivityAt: recorded.at };
+  return accepted([{ kind: "createProject", project }, sorted.change], { ...recorded, verb: "project.created", projectId, after: {}, idea: sorted.named });
 }
 
 function renameProject(command: RenameProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
@@ -330,7 +318,6 @@ function refused(reason: Reason): Decision {
 }
 
 const verbOf = {
-  createProject: "project.created",
   makeProject: "project.created",
   renameProject: "project.renamed",
   addLine: "line.added",

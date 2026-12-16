@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { ActivityId, LineId, Position, ProjectId } from "./domain";
+import type { ActivityId, IdeaId, LineId, Position, ProjectId } from "./domain";
 import { fakeBackend, fakeHome, fakeJo, fakeSam } from "./fake-backend";
 import { freshId } from "./fresh-id";
 
@@ -16,7 +16,9 @@ test("two phones on one server: what Jo makes, Sam reads, with who's who, throug
   const projectId = freshId<ProjectId>();
   const lineId = freshId<LineId>();
 
-  expect(await jo.api.act({ type: "createProject", id: freshId<ActivityId>(), circleId: fakeHome.id, projectId, title: "Winter tyres" })).toEqual({ outcome: "accepted" });
+  const ideaId = freshId<IdeaId>();
+  expect(await jo.api.act({ type: "captureIdea", id: freshId<ActivityId>(), circleId: fakeHome.id, ideaId, text: "Winter tyres" })).toEqual({ outcome: "accepted" });
+  expect(await jo.api.act({ type: "makeProject", id: freshId<ActivityId>(), circleId: fakeHome.id, projectId, ideaId })).toEqual({ outcome: "accepted" });
   expect(await jo.api.act({ type: "addLine", id: freshId<ActivityId>(), circleId: fakeHome.id, projectId, lineId, words: "Ring Smiths Garage", kind: "tick", position: "i" as Position })).toEqual({ outcome: "accepted" });
   expect(await sam.api.act({ type: "tickLine", id: freshId<ActivityId>(), circleId: fakeHome.id, projectId, lineId })).toEqual({ outcome: "accepted" });
   // Refused as drawer-api would: Jo's untick names a line on a page that isn't there.

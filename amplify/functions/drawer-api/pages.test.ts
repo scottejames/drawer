@@ -107,8 +107,9 @@ describe("the project query", () => {
 
 describe("acting on a page", () => {
   test("making a Project, adding a line and ticking it: each is written, and the page shows it", async () => {
-    const repository = fakeRepository(people, [homeWith()]);
-    const create: Command = { type: "createProject", id: commandId(1, nowMs - 3 * minutes), circleId: home.id, projectId: projectId(5), title: "Tyres" };
+    const idea = { ...ideaBy(sam, 1), text: "Tyres" };
+    const repository = fakeRepository(people, [homeWith({ ideas: [idea] })]);
+    const create: Command = { type: "makeProject", id: commandId(1, nowMs - 3 * minutes), circleId: home.id, projectId: projectId(5), ideaId: idea.id };
     const line: Command = { type: "addLine", id: commandId(2, nowMs - 2 * minutes), circleId: home.id, projectId: projectId(5), lineId: lineId(1), words: "Fit chains", kind: "tick", position: positions[0] as Position };
     const ticking: Command = { type: "tickLine", id: commandId(3, nowMs - minutes), circleId: home.id, projectId: projectId(5), lineId: lineId(1) };
 

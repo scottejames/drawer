@@ -33,14 +33,15 @@ describe("a snapshot after an accepted command, as storage would hold it", () =>
     expect(back.activity.map((action) => action.id)).toEqual([commandId(1), commandId(2), commandId(3)]);
   });
 
-  test("a new Project, a line added, ticked, reworded, and unticked by Jo: the list order and the line follow", () => {
+  test("a Project made from an Idea, a line added, ticked, reworded, and unticked by Jo: the list order and the line follow", () => {
     const older = projectBy(jo, 2);
-    const create = { type: "createProject", id: commandId(1), circleId: home.id, projectId: projectId(1), title: "Winter tyres" } as const;
+    const idea = ideaBy(sam, 1);
+    const make = { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(1), ideaId: idea.id } as const;
     const add = { type: "addLine", id: commandId(2), circleId: home.id, projectId: projectId(1), lineId: lineId(1), words: "Ring the garage", kind: "tick", position: positionBetween(undefined, undefined) } as const;
     const mark = { circleId: home.id, projectId: projectId(1), lineId: lineId(1) } as const;
     const snapshot = landAll(
-      homeWith({ projects: [older] }),
-      [create, sam],
+      homeWith({ projects: [older], ideas: [idea] }),
+      [make, sam],
       [add, sam],
       [{ type: "tickLine", id: commandId(3), ...mark }, sam],
       [{ type: "changeLine", id: commandId(4), ...mark, words: "Ring Smiths Garage", kind: "tick" }, sam],

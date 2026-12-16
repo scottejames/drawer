@@ -270,8 +270,6 @@ function namedBy(command: Command, target: Activity | undefined): Named {
       const ideaId = target && "ideaId" in target ? target.ideaId : page?.idea?.id;
       return { ideaId: ideaId ?? (namesNothing as IdeaId), projectId: page?.projectId ?? (namesNothing as ProjectId), lines: "all" };
     }
-    case "createProject":
-      return { projectId: command.projectId };
     case "makeProject":
       return { ideaId: command.ideaId, projectId: command.projectId };
     case "renameProject":

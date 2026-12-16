@@ -8,7 +8,6 @@ const takeBack = { type: "takeBack", id: commandId(3), circleId: home.id, activi
 const invite = { type: "invite", id: commandId(4), circleId: home.id, email: " Jo@example.com ", tokenHash: tokenHash(1) };
 
 const page = { id: commandId(5), circleId: home.id, projectId: projectId(1) };
-const createProject = { ...page, type: "createProject", title: " Winter tyres " };
 const renameProject = { ...page, type: "renameProject", title: "Snow tyres", lastChange: commandId(4) };
 const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] };
 const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
@@ -21,7 +20,7 @@ describe("reading a command at the boundary", () => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
-  test.each([createProject, renameProject, addLine, changeLine, ...marks, makeProject, ...archiving])("reads $type on a page, and nothing else that was sent", (sent) => {
+  test.each([renameProject, addLine, changeLine, ...marks, makeProject, ...archiving])("reads $type on a page, and nothing else that was sent", (sent) => {
     expect(commandFrom({ ...sent, createdBy: "someone else", done: { by: "someone else" }, earlier: [] })).toEqual(sent);
   });
 
@@ -55,8 +54,8 @@ describe("reading a command at the boundary", () => {
     ["an invite with no email", { ...invite, email: undefined }],
     ["an invite whose hash isn't 64 hex digits", { ...invite, tokenHash: "ABC" }],
     ["an invite with the token where its hash should be", { ...invite, tokenHash: "a-token-only-the-link-holds" }],
-    ["a Project id that isn't a UUIDv7", { ...createProject, projectId: "PROJECT#1" }],
-    ["a Project with no title", { ...createProject, title: undefined }],
+    ["a Project id that isn't a UUIDv7", { ...renameProject, projectId: "PROJECT#1" }],
+    ["a Project made from a title, not an Idea (Scott, 16 Dec: every Project comes from an Idea)", { ...page, type: "createProject", title: "Winter tyres" }],
     ["a rename with no title", { ...renameProject, title: 7 }],
     ["a rename whose change seen isn't an id", { ...renameProject, lastChange: "the last one" }],
     ["a line with no Project", { ...addLine, projectId: undefined }],
