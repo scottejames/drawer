@@ -561,6 +561,8 @@ test("a checklist typed with '--' once, then plain lines, then a blank line and 
     await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick (like the line above) · make it Plain");
     await box.press("Enter");
   }
+  // A pause first: Enter straight after an add is the key pressed again, not a gap (ui re-check 5).
+  await page.waitForTimeout(350);
   await box.press("Enter");
   await box.fill("Site opens at 2");
   await box.press("Enter");

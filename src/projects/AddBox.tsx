@@ -15,8 +15,12 @@ export interface Adding {
   pasted?: Inferred[];
   /** How far down the screen the box was when Add was tapped: it's kept there, under the finger (ui check, 16 Dec). */
   heldAt?: number;
+  /** When the last line was added: Enter pressed again in a hurry isn't a gap (ui re-check 5). The box is made anew after each add, so it's kept here. */
+  addedAt?: number;
 }
 
+/** Enter on an empty box this soon after an add is a key pressed again, not a gap. */
+const enterAgain = 300;
 const switchTo = { plain: "tick", tick: "plain", heading: "keepPlain" } as const;
 
 /** "+ Add a line": one box, with a live label saying what will be saved (ADR 0005), and Where when the page has headings. */
@@ -91,7 +95,7 @@ export function AddBox({
     const [first, last] = [commands[0], commands.at(-1)];
     if (!first || !last) return;
     onAdd(say(placeText(first.position)), commands);
-    onChange({ ...adding, after: last.lineId, pasted: undefined, escape: undefined, text: "", heldAt: atNow(), ...next(last.lineId) });
+    onChange({ ...adding, after: last.lineId, pasted: undefined, escape: undefined, text: "", heldAt: atNow(), addedAt: Date.now(), ...next(last.lineId) });
   }
 
   function add(event: FormEvent | KeyboardEvent) {
@@ -159,7 +163,9 @@ export function AddBox({
           onPaste={paste}
           onKeyDown={(event) => {
             // Only Enter on an empty box adds a blank line (Scott, 16 Dec); the Add button never does (ui test 4).
-            if (event.key === "Enter" && shown.words === "") add(event);
+            if (event.key !== "Enter" || shown.words !== "") return;
+            if (Date.now() - (adding.addedAt ?? 0) < enterAgain) return event.preventDefault();
+            add(event);
           }}
         />
         <button type="submit" className="btn btn-primary" disabled={shown.words === ""}>
