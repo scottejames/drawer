@@ -59,13 +59,23 @@ export const schema = a.schema({
     idea: a.ref("SortedIdea"),
     undoes: a.id(),
   }),
-  ProjectsView: a.customType({ outcome: a.string().required(), reason: a.string(), projects: a.ref("Project").required().array() }),
+  /** Who's who on screen: every Member's name, including ones who've left, whose lines stay theirs. */
+  MemberName: a.customType({ personId: a.id().required(), name: a.string().required() }),
+  ProjectsView: a.customType({
+    outcome: a.string().required(),
+    reason: a.string(),
+    projects: a.ref("Project").required().array(),
+    reader: a.id(),
+    names: a.ref("MemberName").required().array(),
+  }),
   PageView: a.customType({
     outcome: a.string().required(),
     reason: a.string(),
     project: a.ref("Project"),
     lines: a.ref("Line").required().array(),
     activity: a.ref("PageActivity").required().array(),
+    reader: a.id(),
+    names: a.ref("MemberName").required().array(),
   }),
 
   ideas: a

@@ -5,7 +5,7 @@ import { Amplify } from "aws-amplify";
 import { generateClient, type GraphQLResult } from "aws-amplify/api";
 import { confirmSignIn, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
 import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, JoinAnswer, SignIn } from "./backend";
-import { idFrom, type ActivityId, type Circle, type JoinRefusal, type Reason } from "./domain";
+import { idFrom, type ActivityId, type Circle, type JoinRefusal, type PageView, type ProjectsView, type Reason } from "./domain";
 
 /** The Backend for the contents of amplify_outputs.json. */
 export function amplifyBackend(outputs: unknown): Backend {
@@ -119,10 +119,48 @@ const invitedToQuery = /* GraphQL */ `query InvitedTo { invitedTo { id name } }`
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
   ideas(circleId: $circleId) { outcome ideas { id text state deletedIn } }
 }`;
+const earlier = "earlier { words activityId }";
+const projectFields = `id createdBy createdAt title ${earlier} lastActivity lastActivityAt`;
+const mark = "{ by at }";
+const lineFields = `kind listItem done ${mark} dropped ${mark} removedAt`;
+const projectsQuery = /* GraphQL */ `query Projects($circleId: ID!) {
+  projects(circleId: $circleId) { outcome reason projects { ${projectFields} } reader names { personId name } }
+}`;
+const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID!) {
+  project(circleId: $circleId, projectId: $projectId) {
+    outcome reason project { ${projectFields} }
+    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} }
+    activity { id by at verb projectId lineId before { ${lineFields} } after { ${lineFields} } reworded idea { id before { state deletedIn } after { state deletedIn } } undoes }
+    reader names { personId name }
+  }
+}`;
 const actMutation = /* GraphQL */ `mutation Act($command: AWSJSON!) { act(command: $command) { outcome reason } }`;
 const joinMutation = /* GraphQL */ `mutation Join($token: String, $circleId: ID, $name: String!) {
   joinCircle(token: $token, circleId: $circleId, name: $name) { outcome reason }
 }`;
+
+/**
+ * AppSync sends a field with no value as null, where the app's records leave it out; and the schema leaves out
+ * each record's Circle, which the app puts back from the request. drawer-api made these from the same types.
+ */
+function asSent<T>(value: unknown, circleId: Circle["id"]): T {
+  const tidy = (sent: unknown): unknown => {
+    if (Array.isArray(sent)) return sent.map(tidy);
+    if (typeof sent !== "object" || sent === null) return sent;
+    const kept = Object.entries(sent).filter(([, field]) => field !== null);
+    return Object.fromEntries(kept.map(([key, field]) => [key, tidy(field)]));
+  };
+  const withCircle = (record: object) => ({ ...record, circleId });
+  const view = tidy(value) as { outcome: string; project?: object; projects?: object[]; lines?: object[]; activity?: object[] };
+  if (view.outcome !== "found") return { outcome: "refused", reason: "notFound" } as T;
+  return {
+    ...view,
+    ...(view.project && { project: withCircle(view.project) }),
+    ...(view.projects && { projects: view.projects.map(withCircle) }),
+    ...(view.lines && { lines: view.lines.map(withCircle) }),
+    ...(view.activity && { activity: view.activity.map(withCircle) }),
+  } as T;
+}
 
 function appSyncApi(): DrawerApi {
   const client = generateClient();
@@ -161,6 +199,14 @@ function appSyncApi(): DrawerApi {
         return id === undefined ? idea : { ...idea, deletedIn: id };
       });
       return { outcome: "found", ideas };
+    },
+    projects: async (circleId) => {
+      const data = await call<{ projects: unknown }>(projectsQuery, { circleId });
+      return data ? asSent<ProjectsView>(data.projects, circleId) : failed;
+    },
+    project: async (circleId, projectId) => {
+      const data = await call<{ project: unknown }>(projectQuery, { circleId, projectId });
+      return data ? asSent<PageView>(data.project, circleId) : failed;
     },
     act: async (command): Promise<ActAnswer> => {
       // AWSJSON arguments travel as a string; drawer-api reads it with commandFrom.

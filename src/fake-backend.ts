@@ -2,84 +2,115 @@
 // Commands and joins go through the real domain core, so the fake refuses exactly what drawer-api would.
 import type { Backend } from "./backend";
 import {
+  applyAccepted,
   circlesInvitedTo,
   decide,
   decideJoin,
   workingInviteTo,
   inviteWorks,
   nameKey,
-  newId,
+  projectPage,
   serverTime,
   visibleIdeas,
+  visibleProjects,
   type Activity,
-  type ActivityId,
   type Circle,
   type CircleId,
   type CircleSnapshot,
   type Idea,
-  type IdeaFields,
   type Invite,
   type InviteHash,
+  type Line,
   type Member,
   type PersonId,
+  type Project,
 } from "./domain";
+import { freshId } from "./fresh-id";
 import { inviteHashOf } from "./invites/invite-link";
 
 export const fakeCode = "12345678";
 export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home" };
+export const fakeSam = "01900000-0000-7000-8000-000000000002" as PersonId;
+/** Jo is in Home only when a test starts her there (`withJo`). */
+export const fakeJo = "01900000-0000-7000-8000-000000000004" as PersonId;
 
-/** As the table writes it: `after`'s fields are set, and Delete's id goes when `after` has none. */
-function updated(idea: Idea, after: IdeaFields): Idea {
-  const { deletedIn: _, ...rest } = idea;
-  return { ...rest, ...after };
-}
-
-const freshId = <I extends PersonId | ActivityId>() => newId<I>(Date.now(), crypto.getRandomValues(new Uint8Array(10)));
 
 export interface FakeBackend extends Backend {
   /** The next `calls` API calls fail as a dropped connection would; the commands among them aren't written. */
   failNext(calls: number): void;
   /** What the server holds now. */
-  stored(): { ideas: readonly Idea[]; activity: readonly Activity[]; invites: readonly Invite[]; members: readonly Member[] };
+  stored(): Pick<CircleSnapshot, "ideas" | "activity" | "members" | "projects" | "lines"> & { invites: readonly Invite[] };
+}
+
+/** What the "server" holds: kept in `storage` when given, so two pages of one browser are two phones on one server. */
+interface ServerState {
+  people: Record<string, PersonId>;
+  canSignIn: string[];
+  invites: Invite[];
+  /** Membership items: who joined with which invite. */
+  joins: { person: PersonId; invite: InviteHash }[];
+  home: CircleSnapshot;
 }
 
 /**
- * Sam is a Member of Home; Kit can sign in but has no Circle. Anyone else can sign in only once
- * invited, as with Cognito, where an invite creates their sign-in; joining then makes their Person.
- * The email signed in with stands for the one Cognito has verified: a guess until seen live, as is
- * every invite being found by its email (the server's EMAIL# lookup).
+ * Sam is a Member of Home (Jo too, with `withJo`); Kit can sign in but has no Circle. Anyone else can sign in
+ * only once invited, as with Cognito, where an invite creates their sign-in; joining then makes their Person.
+ * The email signed in with stands for the one Cognito has verified: a guess until seen live, as is every
+ * invite being found by its email (the server's EMAIL# lookup).
  */
-export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activity?: Activity[] } = {}): FakeBackend {
+export function fakeBackend(
+  start: { signedInAs?: string; withJo?: boolean; ideas?: Idea[]; activity?: Activity[]; projects?: Project[]; lines?: Line[] } = {},
+  storage?: Pick<Storage, "getItem" | "setItem">,
+): FakeBackend {
+  const sam: Member = { circleId: fakeHome.id, personId: fakeSam, name: "Sam" };
+  const jo: Member = { circleId: fakeHome.id, personId: fakeJo, name: "Jo" };
   const people: Record<string, PersonId> = {
-    "sam@example.com": "01900000-0000-7000-8000-000000000002" as PersonId,
+    "sam@example.com": fakeSam,
     "kit@example.com": "01900000-0000-7000-8000-000000000003" as PersonId,
+    ...(start.withJo && { "jo@example.com": fakeJo }),
   };
-  const canSignIn = new Set(Object.keys(people));
-  const invites = new Map<InviteHash, Invite>();
-  /** Membership items: who joined with which invite. */
-  const joins: { person: PersonId; invite: InviteHash }[] = [];
+  let held: ServerState = {
+    people,
+    canSignIn: Object.keys(people),
+    invites: [],
+    joins: [],
+    home: {
+      circle: fakeHome,
+      members: start.withJo ? [sam, jo] : [sam],
+      ideas: start.ideas ?? [],
+      projects: start.projects ?? [],
+      lines: start.lines ?? [],
+      activity: start.activity ?? [],
+    },
+  };
+  const key = "drawer-fake";
+  const now = (): ServerState => {
+    const saved = storage?.getItem(key);
+    return saved ? (JSON.parse(saved) as ServerState) : held;
+  };
+  const keep = (next: ServerState) => {
+    held = next;
+    storage?.setItem(key, JSON.stringify(next));
+  };
+  if (storage && !storage.getItem(key)) keep(held);
+
   let signedInAs = start.signedInAs;
   let codeSentTo: string | undefined;
   let failures = 0;
-  const home: CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: Member[] } = {
-    circle: fakeHome,
-    members: [{ circleId: fakeHome.id, personId: people["sam@example.com"] as PersonId, name: "Sam" }],
-    ideas: [...(start.ideas ?? [])],
-    projects: [],
-    lines: [],
-    activity: [...(start.activity ?? [])],
-  };
   const dropped = () => {
     if (failures === 0) return false;
     failures--;
     return true;
   };
-  const person = () => (signedInAs === undefined ? undefined : people[signedInAs]);
-  const member = () => home.members.some((m) => m.personId === person());
+  const person = () => (signedInAs === undefined ? undefined : now().people[signedInAs]);
+  const member = () => now().home.members.some((m) => m.personId === person());
 
   return {
     failNext: (calls) => (failures = calls),
-    stored: () => structuredClone({ ideas: home.ideas, activity: home.activity, invites: [...invites.values()], members: home.members }),
+    stored: () => {
+      const { home, invites } = structuredClone(now());
+      return { ...home, invites };
+    },
     signIn: {
       isSignedIn: async () => signedInAs !== undefined,
       // Like Cognito with user-existence errors on (ENABLED): an unknown email "gets a code" that never works.
@@ -88,7 +119,7 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
         return "codeSent";
       },
       confirmCode: async (code) => {
-        if (code !== fakeCode || codeSentTo === undefined || !canSignIn.has(codeSentTo)) return "wrongCode";
+        if (code !== fakeCode || codeSentTo === undefined || !now().canSignIn.includes(codeSentTo)) return "wrongCode";
         signedInAs = codeSentTo;
         return "signedIn";
       },
@@ -100,52 +131,63 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
       circles: async () => (dropped() ? { outcome: "failed" } : { outcome: "found", circles: member() ? [fakeHome] : [] }),
       invitedTo: async () => {
         if (dropped()) return { outcome: "failed" };
-        const memberOf = home.members.some((m) => m.personId === person()) ? [fakeHome.id] : [];
-        const invited = circlesInvitedTo([...invites.values()], signedInAs, memberOf, serverTime(Date.now()));
+        const memberOf = member() ? [fakeHome.id] : [];
+        const invited = circlesInvitedTo(now().invites, signedInAs, memberOf, serverTime(Date.now()));
         return { outcome: "found", circles: invited.includes(fakeHome.id) ? [fakeHome] : [] };
       },
       ideas: async (circleId) => {
         if (dropped()) return { outcome: "failed" };
         const reader = person();
         if (reader === undefined || circleId !== fakeHome.id) return { outcome: "refused", reason: "notFound" };
-        return structuredClone(visibleIdeas(reader, home));
+        return structuredClone(visibleIdeas(reader, now().home));
+      },
+      projects: async (circleId) => {
+        if (dropped()) return { outcome: "failed" };
+        const reader = person();
+        if (reader === undefined || circleId !== fakeHome.id) return { outcome: "refused", reason: "notFound" };
+        return structuredClone(visibleProjects(reader, now().home));
+      },
+      project: async (circleId, projectId) => {
+        if (dropped()) return { outcome: "failed" };
+        const reader = person();
+        if (reader === undefined || circleId !== fakeHome.id) return { outcome: "refused", reason: "notFound" };
+        return structuredClone(projectPage(reader, projectId, now().home));
       },
       act: async (command) => {
         if (dropped()) return { outcome: "failed" };
         const actor = person();
         if (actor === undefined) return { outcome: "refused", reason: "notFound" };
-        const decision = decide(command, actor, home, serverTime(Date.now()));
-        if (decision.outcome === "refused") return decision;
-        // Already as asked (a tick on a done Tick): nothing to write, and nothing to Undo.
-        if (decision.outcome === "unchanged") return decision;
-        for (const change of decision.changes) {
-          if (change.kind === "createIdea") home.ideas.push(change.idea);
-          else if (change.kind === "createInvite") invites.set(change.invite.tokenHash, change.invite);
-          else if (change.kind === "updateIdea") home.ideas = home.ideas.map((idea) => (idea.id === change.ideaId ? updated(idea, change.after) : idea));
-          else throw new Error("The fake writes Projects from slice 2 PR 3");
-        }
-        if (decision.changes.length > 0) home.activity.push(decision.activity);
-        // As drawer-api does: an accepted invite lets that email sign in.
-        for (const change of decision.changes) if (change.kind === "createInvite") canSignIn.add(change.invite.email);
+        const server = now();
+        const decision = decide(command, actor, server.home, serverTime(Date.now()));
+        if (decision.outcome !== "accepted") return decision;
+        const made = decision.changes.flatMap((change) => (change.kind === "createInvite" ? [change.invite] : []));
+        keep({
+          ...server,
+          home: applyAccepted(server.home, decision),
+          invites: [...server.invites, ...made],
+          // As drawer-api does: an accepted invite lets that email sign in.
+          canSignIn: [...server.canSignIn, ...made.map((invite) => invite.email)],
+        });
         return { outcome: "accepted" };
       },
       // As drawer-api's joinCircle does, in one step: the fake has no races to reload after.
       joinCircle: async (by, name) => {
         if (dropped()) return { outcome: "failed" };
-        const now = serverTime(Date.now());
+        const server = now();
+        const at = serverTime(Date.now());
         const joiner = person();
         // As drawer-api reads it: by link, the invite and the Circle joined with it; by Circle, the email's own invites.
         let invite: Invite | undefined;
         let joinedWith: CircleId | undefined;
         if ("token" in by) {
           const tokenHash = await inviteHashOf(by.token);
-          invite = invites.get(tokenHash);
-          joinedWith = joins.some((join) => join.person === joiner && join.invite === tokenHash) ? fakeHome.id : undefined;
+          invite = server.invites.find((one) => one.tokenHash === tokenHash);
+          joinedWith = server.joins.some((join) => join.person === joiner && join.invite === tokenHash) ? fakeHome.id : undefined;
         } else {
-          invite = workingInviteTo(by.circleId, [...invites.values()], signedInAs, now);
+          invite = workingInviteTo(by.circleId, server.invites, signedInAs, at);
           joinedWith = joiner && by.circleId;
         }
-        const works = inviteWorks(invite, signedInAs, now);
+        const works = inviteWorks(invite, signedInAs, at);
         const decision = decideJoin(
           name,
           {
@@ -153,20 +195,22 @@ export function fakeBackend(start: { signedInAs?: string; ideas?: Idea[]; activi
             email: signedInAs,
             person: joiner,
             joinedWith,
-            member: works || joinedWith ? home.members.find((m) => m.personId === joiner) : undefined,
-            nameTaken: works && home.members.some((m) => nameKey(m.name) === nameKey(name)),
+            member: works || joinedWith ? server.home.members.find((m) => m.personId === joiner) : undefined,
+            nameTaken: works && server.home.members.some((m) => nameKey(m.name) === nameKey(name)),
           },
-          now,
+          at,
           { person: freshId(), activity: freshId() },
         );
         if (decision.outcome === "refused") return decision;
         if (decision.outcome === "joined" && signedInAs !== undefined) {
           const { joining } = decision;
-          invites.delete(joining.invite.tokenHash);
-          people[signedInAs] = joining.member.personId;
-          home.members.push(joining.member);
-          joins.push({ person: joining.member.personId, invite: joining.invite.tokenHash });
-          home.activity.push(joining.activity);
+          keep({
+            ...server,
+            invites: server.invites.filter((one) => one.tokenHash !== joining.invite.tokenHash),
+            people: { ...server.people, [signedInAs]: joining.member.personId },
+            joins: [...server.joins, { person: joining.member.personId, invite: joining.invite.tokenHash }],
+            home: { ...server.home, members: [...server.home.members, joining.member], activity: [...server.home.activity, joining.activity] },
+          });
         }
         return { outcome: "accepted" };
       },

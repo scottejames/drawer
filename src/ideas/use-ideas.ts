@@ -1,27 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
-import {
-  newId,
-  withinClockWindow,
-  type ActivityId,
-  type CircleId,
-  type Command,
-  type IdeaId,
-  type Reason,
-} from "../domain";
+import type { ActivityId, CircleId, Command, IdeaId } from "../domain";
+import { freshId } from "../fresh-id";
+import { whyRefused } from "../refusals";
 import { saveWatcher } from "./save-watcher";
 
 /** The list once loaded; until then, why it isn't. */
 export type IdeasList = readonly IdeaShown[] | "loading" | "failed" | "notMember";
-
-const refusals: Record<Reason, string> = {
-  invalid: "That didn't save. Check your phone's date and time are right, then try again.",
-  changedSince: "This has changed since, so nothing was changed.",
-  notFound: "That isn't in the Drawer any more.",
-  tooManyChanges: "That has been changed too many times to change again.",
-};
-/** The server refuses a command made more than 10 minutes ago, such as one that waited for Try again. */
-const waitedTooLong = "That waited too long to save, so it didn't. Try it again.";
 
 function listFrom(answer: Awaited<ReturnType<DrawerApi["ideas"]>>): IdeasList {
   if (answer.outcome === "refused") return "notMember";
@@ -33,11 +18,6 @@ function withoutDelete(shown: IdeaShown): IdeaShown {
   const idea = { ...shown };
   delete idea.deletedIn;
   return idea;
-}
-
-/** Made on this device (ADR 0003 §8). The server refuses an id whose time is more than 10 minutes from its own. */
-function freshId<I extends ActivityId | IdeaId>(): I {
-  return newId<I>(Date.now(), crypto.getRandomValues(new Uint8Array(10)));
 }
 
 /**
@@ -87,8 +67,7 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
     const saved = await watcher.save(command);
     // `unchanged` comes only from a tick or untick on a page, never from an Idea command.
     if (saved.outcome !== "refused") return true;
-    const stale = saved.reason === "invalid" && !withinClockWindow(command.id, Date.now());
-    setProblem(stale ? waitedTooLong : refusals[saved.reason]);
+    setProblem(whyRefused(command.id, saved.reason));
     if (command.type === "captureIdea") change((ideas) => ideas.filter((idea) => idea.id !== command.ideaId));
     // A Delete that didn't happen has nothing for the Deleted row to take back.
     if (command.type === "deleteIdea") change((ideas) => ideas.map((idea) => (idea.deletedIn === command.id ? withoutDelete(idea) : idea)));

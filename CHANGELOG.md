@@ -5,6 +5,13 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: Project pages, on the phone: reading them (15 Dec 2026)
+Slice 2 PR 3a, the groundwork for the Projects tab; nothing new on screen yet. **The GraphQL schema changed (`reader` and `names` on the projects and project reads): the sandbox needs a redeploy.**
+- The app can read the Projects list and a page, with every Member's name, so a page can say who did what.
+- The in-memory fake now acts as one server for two phones (two pages of one browser in the Playwright build), through the real rules.
+- One id maker, one set of refusal messages, one toast and one "Try again" message for the whole app (the Ideas tab uses them too; it looks the same).
+- Decision 47 in [`src/domain/README.md`](src/domain/README.md).
+
 ## Slice 2: Project pages, the server (15 Dec 2026)
 Slice 2 PR 2: drawer-api accepts and stores the page commands, and answers two new queries. Tested against fakes; nothing has touched AWS. **The GraphQL schema changed (new `projects` and `project` queries and their types): the sandbox needs a redeploy.** The table and the Lambda's permissions are unchanged.
 - **Stored** under the Circle as `PROJECT#{pid}` and `PROJECT#{pid}#LINE#{id}` (ADR 0003 §7, ADR 0006 D9). Every write to a page is conditioned on the Project's newest action, so two people at once are taken one at a time and both kept when they don't clash (two adds, a tick during a change); a lost race is decided again, never overwritten.

@@ -236,4 +236,41 @@ describe("drawer-api through AppSync", () => {
 
     expect(await api.circles()).toEqual({ outcome: "found", circles: [{ id: circleId, name: "Home" }] });
   });
+
+  describe("Projects and pages", () => {
+    const sam = "01900000-0000-7000-8000-000000000002";
+    const project = { id: "01900000-0000-7000-8000-0000000000c1", createdBy: sam, createdAt: "2026-12-15T09:00:00.000Z", title: "Winter tyres", earlier: [], lastActivity: command.id, lastActivityAt: "2026-12-15T09:00:00.000Z" };
+    const names = [{ personId: sam, name: "Sam" }];
+    const line = { id: "01900000-0000-7000-8000-0000000000d1", projectId: project.id, createdBy: sam, createdAt: project.createdAt, kind: "tick", words: "Ring the garage", position: "i", earlier: [] };
+    const ticking = { id: command.id, by: sam, at: project.createdAt, verb: "line.ticked", projectId: project.id, lineId: line.id, before: { kind: null, listItem: null, done: null, dropped: null, removedAt: null }, after: { kind: null, listItem: null, done: { by: sam, at: project.createdAt }, dropped: null, removedAt: null }, reworded: null, idea: null, undoes: null };
+
+    test("projects reads the list in the server's order, with who's who; every record gets its Circle", async () => {
+      graphql.mockResolvedValueOnce({ data: { projects: { outcome: "found", reason: null, projects: [project], reader: sam, names } } });
+      expect(await api.projects(circleId)).toStrictEqual({ outcome: "found", projects: [{ ...project, circleId }], reader: sam, names });
+      expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
+
+      graphql.mockResolvedValueOnce({ data: { projects: { outcome: "refused", reason: "notFound", projects: null, reader: null, names: null } } });
+      expect(await api.projects(circleId)).toEqual({ outcome: "refused", reason: "notFound" });
+    });
+
+    test("project reads a page; AppSync's nulls for fields with no value are read as absent", async () => {
+      const sent = { ...line, listItem: null, done: { by: sam, at: project.createdAt }, dropped: null };
+      graphql.mockResolvedValueOnce({ data: { project: { outcome: "found", reason: null, project, lines: [sent], activity: [ticking], reader: sam, names } } });
+      expect(await api.project(circleId, project.id as never)).toStrictEqual({
+        outcome: "found",
+        project: { ...project, circleId },
+        lines: [{ ...line, circleId, done: { by: sam, at: project.createdAt } }],
+        activity: [{ id: command.id, circleId, by: sam, at: project.createdAt, verb: "line.ticked", projectId: project.id, lineId: line.id, before: {}, after: { done: { by: sam, at: project.createdAt } } }],
+        reader: sam,
+        names,
+      });
+      expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, projectId: project.id });
+      for (const field of ["listItem", "dropped", "reworded", "undoes", "position", "earlier { words activityId }"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
+
+      graphql.mockResolvedValueOnce({ data: { project: { outcome: "refused", reason: "notFound", project: null, lines: null, activity: null, reader: null, names: null } } });
+      expect(await api.project(circleId, project.id as never)).toEqual({ outcome: "refused", reason: "notFound" });
+      graphql.mockResolvedValueOnce({ data: null, errors: [{ message: "Something went wrong. Try again." }] });
+      expect(await api.project(circleId, project.id as never)).toEqual({ outcome: "failed" });
+    });
+  });
 });

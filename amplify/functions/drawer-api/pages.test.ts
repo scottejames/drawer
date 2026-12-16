@@ -45,7 +45,7 @@ describe("the projects query", () => {
 
   test("lists every Project in the Circle but hidden ones, newest action first, by the server's time", async () => {
     const repository = fakeRepository(people, [homeWith({ projects: [samsProject, hidden, josLater] })]);
-    expect(await ask(repository, "sub-jo", "projects", { circleId: home.id })).toEqual({ outcome: "found", projects: [josLater, samsProject] });
+    expect(await ask(repository, "sub-jo", "projects", { circleId: home.id })).toMatchObject({ outcome: "found", projects: [josLater, samsProject], reader: jo.personId, names: [{ name: "Sam" }, { name: "Jo" }, { name: "Izzy" }] });
   });
 
   test.each([
@@ -73,6 +73,8 @@ describe("the project query", () => {
       project: samsProject,
       lines: [lineOn(samsProject, 1), lineOn(samsProject, 2)],
       activity: [adding(jo, 1), fromIdea],
+      reader: sam.personId,
+      names: [sam, jo, izzy].map(({ personId, name }) => ({ personId, name })),
     });
   });
 

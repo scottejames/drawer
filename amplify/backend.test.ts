@@ -149,6 +149,13 @@ test("an action on a page in the API carries ids and fields, never words", () =>
   expect(pageActivity).not.toMatch(/\b(words|title|text)\b/);
 });
 
+test("the Projects list and a page name their reader and every Member, for who added or did what", () => {
+  for (const view of ["ProjectsView", "PageView"]) {
+    expect(schemaText).toMatch(new RegExp(`type ${view}\\b[^{]*\\{[^}]*\\breader: ID\\n[^}]*\\bnames: \\[MemberName!\\]\\n`));
+  }
+  expect(schemaText).toMatch(/type MemberName\b[^{]*\{\s*personId: ID!\n\s*name: String!\n/);
+});
+
 test("an Idea in the API carries the id of the Delete that deleted it, for Undo from the Deleted row", () => {
   expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\bdeletedIn: ID\n/);
 });

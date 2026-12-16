@@ -493,7 +493,7 @@ describe("taking back an action on a page (Undo)", () => {
     const hidden = landed(made, decide(takeBack(commandId(10)), sam.personId, made, now));
     const withLine = landed(made, decide(add("Milk", { projectId: projectId(5), id: commandId(11) }), jo.personId, made, now));
 
-    expect(visibleProjects(sam.personId, hidden)).toEqual({ outcome: "found", projects: [] });
+    expect(visibleProjects(sam.personId, hidden)).toMatchObject({ outcome: "found", projects: [] });
     expect(decide(takeBack(commandId(10)), sam.personId, withLine, now)).toEqual(changedSince);
   });
 

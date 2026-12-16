@@ -4,7 +4,7 @@ import { decide } from "./decide";
 import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, lineId, lineOn, minutes, now, nowMs, personId, projectBy, sam } from "./fixtures";
 import { serverTime } from "./ids";
 import type { CircleSnapshot, IdeaState, Line, Member, PageActivity } from "./records";
-import { lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
+import { changedSinceBy, lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
 
 describe("the Ideas a person sees", () => {
   test("are only their own, in every state, newest first", () => {
@@ -113,6 +113,12 @@ const tick = (n: number, fields: Partial<Line> = {}) => lineOn(samsProject, n, {
 const done = { by: jo.personId, at: serverTime(nowMs - 20 * minutes) };
 const page = (lines: Line[]) => homeWith({ projects: [samsProject], lines });
 
+/** Every view names its reader, and every Member by name, Izzy (who has left) included: her lines stay hers. */
+const namesFor = (reader: Member) => ({
+  reader: reader.personId,
+  names: [sam, jo, izzy].map((member) => ({ personId: member.personId, name: member.name })),
+});
+
 describe("what a Member sees", () => {
   const older = projectBy(jo, 2, "Christmas", 800);
   const hidden = { ...projectBy(sam, 3), removedAt: now };
@@ -120,7 +126,7 @@ describe("what a Member sees", () => {
   test("every Project in the Circle except hidden ones, the one with the newest action first", () => {
     const snapshot = homeWith({ projects: [older, samsProject, hidden] });
 
-    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older] });
+    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older], ...namesFor(jo) });
   });
 
   test("the list's order is by when the server took each newest action, not by ids made on phones", () => {
@@ -129,14 +135,14 @@ describe("what a Member sees", () => {
     const samsEarlier = { ...projectBy(sam, 3, "Tyres", 950), lastActivityAt: serverTime(nowMs - 9 * minutes) };
     const sameMoment = { ...projectBy(sam, 4, "Gate", 700), lastActivityAt: now };
 
-    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier] });
+    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier], ...namesFor(sam) });
   });
 
   test("a page's lines in order, dropped ones included and removed ones left out", () => {
     const dropped = tick(2, { dropped: done });
     const lines = [tick(3), tick(1, { removedAt: now }), dropped, lineOn(samsProject, 0)];
 
-    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)], activity: [] });
+    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)], activity: [], ...namesFor(jo) });
   });
 
   test("a page brings the actions on it, newest first, for Undo on a line and who changed it since", () => {
@@ -200,4 +206,28 @@ test("the last action on a line is the one the server took last, even if a slow 
 
   expect(lastActionOn(lineId(1), [samsDrop, josBringBack])).toBe(josBringBack);
   expect(lastActionOn(lineId(1), [sameMoment, samsDrop, josBringBack])).toBe(josBringBack);
+});
+
+test("'Jo has changed this since' names the newest action on the line by someone other than the person refused, or no one", () => {
+  const action = (n: number, by: Member, at: number, line = lineId(1)): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.changed", projectId: samsProject.id, lineId: line, before: {}, after: {} });
+  const josChange = action(1, jo, nowMs - 9 * minutes);
+  const izzysChange = action(2, izzy, nowMs - 20 * minutes);
+  const samsOwn = action(3, sam, nowMs);
+  const elsewhere = action(4, izzy, nowMs, lineId(2));
+
+  const on = { projectId: samsProject.id, lineId: lineId(1) };
+  expect(changedSinceBy(on, [izzysChange, samsOwn, josChange, elsewhere], sam.personId)).toBe(josChange);
+  // Only Sam has acted on it since: on another of Sam's devices.
+  expect(changedSinceBy(on, [samsOwn, elsewhere], sam.personId)).toBeUndefined();
+});
+
+test("for a refusal on the Project itself (an Undo of making it), it names the newest action anywhere on the page by someone else", () => {
+  const action = (n: number, by: Member, at: number, projectId = samsProject.id): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.added", projectId, lineId: lineId(n), after: {} });
+  const josLine = action(1, jo, nowMs - minutes);
+  const izzysEarlier = action(2, izzy, nowMs - 9 * minutes);
+  const samsOwn = action(3, sam, nowMs);
+  const otherPage = action(4, izzy, nowMs, projectBy(sam, 9).id);
+
+  expect(changedSinceBy({ projectId: samsProject.id }, [izzysEarlier, samsOwn, otherPage, josLine], sam.personId)).toBe(josLine);
+  expect(changedSinceBy({ projectId: samsProject.id }, [samsOwn, otherPage], sam.personId)).toBeUndefined();
 });

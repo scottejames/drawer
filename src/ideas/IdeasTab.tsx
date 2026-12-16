@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import { checkIdeaWords, type ActivityId, type CircleId, type IdeaId } from "../domain";
+import { RetryAlert, Toast, useToast } from "../notices";
 import { useIdeas } from "./use-ideas";
-
-/** As in the prototype: long enough to reach Undo, short enough not to linger. */
-const toastMs = 6000;
 
 /** Capture one sentence, see your own Ideas, and delete one with Undo, straight away or from the Deleted row (P16). */
 export function IdeasTab({
@@ -25,18 +23,12 @@ export function IdeasTab({
   const [open, setOpen] = useState<IdeaId>();
   const [tooLong, setTooLong] = useState(false);
   /** The Delete the toast offers to undo. */
-  const [deleted, setDeleted] = useState<{ ideaId: IdeaId; deleteId: ActivityId }>();
+  const [deleted, setDeleted] = useToast<{ ideaId: IdeaId; deleteId: ActivityId }>();
   const [showDeleted, setShowDeleted] = useState(false);
   /** Refused words that didn't fit back in the box: kept on screen, never lost. */
   const [notSaved, setNotSaved] = useState<{ key: number; text: string }[]>([]);
   const keptCount = useRef(0);
   const addedAgain = useRef(new Set<number>());
-
-  useEffect(() => {
-    if (deleted === undefined) return;
-    const timer = setTimeout(() => setDeleted(undefined), toastMs);
-    return () => clearTimeout(timer);
-  }, [deleted]);
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -95,12 +87,7 @@ export function IdeasTab({
     <>
       {ideas.list === "loading" && <p className="quiet">Loading your ideas…</p>}
       {ideas.list === "failed" && (
-        <p role="alert">
-          Couldn't load your ideas. Check your connection.
-          <button type="button" className="link" onClick={ideas.retryLoad}>
-            Try again
-          </button>
-        </p>
+        <RetryAlert onRetry={ideas.retryLoad}>Couldn't load your ideas. Check your connection.</RetryAlert>
       )}
       {typeof ideas.list !== "string" && (
         <>
@@ -182,22 +169,10 @@ export function IdeasTab({
         </>
       )}
       {ideas.failing && (
-        <p role="alert">
-          Not saved yet. Check your connection.
-          <button type="button" className="link" onClick={ideas.tryAgain}>
-            Try again
-          </button>
-        </p>
+        <RetryAlert onRetry={ideas.tryAgain}>Not saved yet. Check your connection.</RetryAlert>
       )}
       {ideas.problem && <p role="alert">{ideas.problem}</p>}
-      {deleted && (
-        <output className="toast">
-          Deleted.
-          <button type="button" className="toast-undo" onClick={() => undo(deleted.ideaId, deleted.deleteId)}>
-            Undo
-          </button>
-        </output>
-      )}
+      {deleted && <Toast text="Deleted." onUndo={() => undo(deleted.ideaId, deleted.deleteId)} />}
     </>
   );
 }

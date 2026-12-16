@@ -1,6 +1,6 @@
 import type { ActivityId, IdeaId, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import { byPosition } from "./position";
-import type { Activity, CircleSnapshot, Idea, Line, PageActivity, Project } from "./records";
+import type { Activity, CircleSnapshot, Idea, Line, Member, PageActivity, Project } from "./records";
 
 export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome: "refused"; reason: "notFound" };
 
@@ -29,17 +29,30 @@ export function ideaSeenBy(person: PersonId, ideaId: IdeaId, snapshot: CircleSna
   return snapshot.ideas.find((idea) => idea.id === ideaId && idea.createdBy === person);
 }
 
-export type ProjectsView = { outcome: "found"; projects: readonly Project[] } | { outcome: "refused"; reason: "notFound" };
+/** A Member's name, which the app shows for who added, did or changed something. */
+export type MemberName = Pick<Member, "personId" | "name">;
+
+/** Who's who, for the app: the person reading, and every Member's name, including ones who've left (their lines stay theirs). */
+interface Names {
+  reader: PersonId;
+  names: readonly MemberName[];
+}
+
+function namesFor(reader: PersonId, snapshot: Pick<CircleSnapshot, "members">): Names {
+  return { reader, names: snapshot.members.map(({ personId, name }) => ({ personId, name })) };
+}
+
+export type ProjectsView = ({ outcome: "found"; projects: readonly Project[] } & Names) | { outcome: "refused"; reason: "notFound" };
 
 /** The Projects list: every Project this person may see, the one with the newest action first. */
 export function visibleProjects(person: PersonId, snapshot: CircleSnapshot): ProjectsView {
   if (!isCurrentMember(person, snapshot)) return { outcome: "refused", reason: "notFound" };
   const seen = snapshot.projects.filter((project) => projectSeenBy(person, project.id, snapshot) !== undefined);
-  return { outcome: "found", projects: seen.toSorted((a, b) => latestFirst({ at: a.lastActivityAt, id: a.lastActivity }, { at: b.lastActivityAt, id: b.lastActivity })) };
+  return { outcome: "found", ...namesFor(person, snapshot), projects: seen.toSorted((a, b) => latestFirst({ at: a.lastActivityAt, id: a.lastActivity }, { at: b.lastActivityAt, id: b.lastActivity })) };
 }
 
 export type PageView =
-  | { outcome: "found"; project: Project; lines: readonly Line[]; activity: readonly PageActivity[] }
+  | ({ outcome: "found"; project: Project; lines: readonly Line[]; activity: readonly PageActivity[] } & Names)
   | { outcome: "refused"; reason: "notFound" };
 
 /**
@@ -53,7 +66,7 @@ export function projectPage(person: PersonId, projectId: ProjectId, snapshot: Ci
   const activity = snapshot.activity
     .filter((action): action is PageActivity => "projectId" in action && action.projectId === project.id)
     .map((action) => (action.by === person ? action : withoutIdea(action)));
-  return { outcome: "found", project, lines: lines.toSorted(byPosition), activity: activity.toSorted(latestFirst) };
+  return { outcome: "found", project, lines: lines.toSorted(byPosition), activity: activity.toSorted(latestFirst), ...namesFor(person, snapshot) };
 }
 
 /** An Idea is private to its author (decision 3), so another Member isn't told which one an action sorted. */
@@ -101,4 +114,19 @@ export function lastActionOn(lineId: LineId, activity: readonly Activity[]): Pag
 function latestFirst(a: { at: ServerTime; id: ActivityId }, b: { at: ServerTime; id: ActivityId }): number {
   if (a.at !== b.at) return a.at < b.at ? 1 : -1;
   return newestFirst(a, b);
+}
+
+/**
+ * Who to name in "Jo has changed this since", when a command by `refused` is refused: the newest action by anyone
+ * else on the line, or anywhere on the page for a command on the Project itself (decision 40). None means it was
+ * `refused` themselves, on another device.
+ */
+export function changedSinceBy(on: { projectId: ProjectId; lineId?: LineId }, activity: readonly Activity[], refused: PersonId): PageActivity | undefined {
+  const byOthers = activity.filter((action) => action.by !== refused);
+  return on.lineId === undefined ? lastActionOnPage(on.projectId, byOthers) : lastActionOn(on.lineId, byOthers);
+}
+
+/** The newest action anywhere on a Project's page, newest as for `lastActionOn`. */
+export function lastActionOnPage(projectId: ProjectId, activity: readonly Activity[]): PageActivity | undefined {
+  return activity.filter((action): action is PageActivity => "projectId" in action && action.projectId === projectId).toSorted(latestFirst)[0];
 }

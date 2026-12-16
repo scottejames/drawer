@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { DrawerApi } from "../backend";
-import { emailFrom, newId, withinClockWindow, type ActivityId, type CircleId, type Command, type Reason } from "../domain";
+import { emailFrom, withinClockWindow, type ActivityId, type CircleId, type Command, type Reason } from "../domain";
+import { freshId } from "../fresh-id";
 import { inviteHashOf, inviteLink, newInviteToken } from "./invite-link";
 
 type Made = { email: string; link: string };
@@ -38,7 +39,7 @@ export function InvitePanel({ api, circleId, onClose }: { api: DrawerApi; circle
     setProblem(undefined);
     if (unsent.current?.email !== invited || !withinClockWindow(unsent.current.command.id, Date.now())) {
       const token = newInviteToken();
-      const id = newId<ActivityId>(Date.now(), crypto.getRandomValues(new Uint8Array(10)));
+      const id = freshId<ActivityId>();
       const command: Command = { type: "invite", id, circleId, email: invited, tokenHash: await inviteHashOf(token) };
       unsent.current = { email: invited, command, link: inviteLink(token) };
     }
