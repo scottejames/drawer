@@ -2,10 +2,16 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
-## Slice 2: Project pages, the groundwork (15 Dec 2026)
-The first part of slice 2 PR 1: the Project and line types, position keys and the label's rules, as pure code with tests. Nothing on screen or on the server changes yet.
-- **Position keys** say where a line sits on its page, so adding one never moves another. A key of the wrong shape is refused rather than looped on.
-- **The label** (`infer`): "- " makes a list item, one to four words ending in ":" make a Heading, a section that's mostly Ticks makes a Tick and says so, and otherwise a line starting with a verb makes a Tick. A dropped heading starts no section: its lines, and a line added under it, belong to the heading above.
+## Slice 2: Project pages, the rules (15 Dec 2026)
+The domain core for Projects with a page of lines (slice 2 PR 1). Pure rules and tests: no server, screen or AWS change yet, and the server still accepts only slice 1's commands.
+- **Projects:** make one with a title, and rename it. Everyone in the Circle sees every Project, the one with the newest action first (by the server's clock, not the phone's).
+- **Lines:** add a line (Plain, list item, Heading or Tick), change its words, tick and untick (who and when), Drop and Bring back. A page lists its lines in order, dropped ones included.
+- **Undo** of each of these reverses exactly that one action, only if what it wrote is still there; otherwise it's "changed since" and nothing is overwritten. Taking back a change keeps the words it replaces, so it can itself be undone. Making a Project can't be undone once anyone has added a line. Anyone who can change a Project can change or undo anything on it, other people's changes included (Scott, 15 Dec); protections are parked in LATER.md.
+- **Two people at once:** two lines added at the same place are both kept, in the order they were made; a tick during a word change keeps both; ticking a line someone has just ticked is simply done; a Save on a line someone dropped, or changed meanwhile, is refused so the app can keep the typed words.
+- **The label** (`infer`): "- " (or "* ", "• ") makes a list item; one to four words ending in ":" make a Heading; a section with a strict majority of open Ticks (at least 3 lines) makes a Tick and says so ("Tick (like the rest of Tyres)"); otherwise a line starting with a word from the verb list makes a Tick. Tapping the label for Plain or Tick overrides it. A dropped heading starts no section (its lines, and a line added under it, belong to the heading above), and dropped lines don't count. Dates, Waiting on and @Name arrive in slice 3.
+- **Position keys** say where a line sits on its page, so adding one never moves another; a key of the wrong shape is refused rather than looped on.
+- **The verb list** starts as the round 10 prototype's 22 verbs (`src/domain/inference/verbs.ts`); "book", "order" and "check" wait for the date cue in slice 3.
+- Decisions 26 to 41 in [`src/domain/README.md`](src/domain/README.md); ADR 0006's "Open for slice 2" marks what they settle.
 
 ## Slice 1: joining without the link, on the phone (15 Dec 2026)
 - Someone signed in with no Circle now sees "You're invited to Home." with **Join Home** for each Circle their email is invited to, instead of only "Ask someone for an invite". Join goes to the same name step as a link, and **Not now** goes back to the list. With no working invite (none, expired, or for another email) it's "Ask someone for an invite." as before.

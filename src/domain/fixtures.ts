@@ -107,9 +107,18 @@ export function inviteFor(email: string, n = 1, expiresAt = nowSeconds + 24 * 60
 export const projectId = (n: number, ms = nowMs - 60 * minutes): ProjectId => uuidv7At<ProjectId>(ms, 2000 + n);
 export const lineId = (n: number, ms = nowMs - 60 * minutes): LineId => uuidv7At<LineId>(ms, 3000 + n);
 
-/** A Project `creator` made an hour ago, never renamed. */
-export function projectBy(creator: Member, n: number, title = `${creator.name}'s project ${n}`): Project {
-  return { id: projectId(n), circleId: home.id, createdBy: creator.personId, createdAt: serverTime(nowMs - 60 * minutes), title, earlier: [] };
+/** A Project `creator` made an hour ago, never renamed, last touched by the command `commandId(lastActivity)`. */
+export function projectBy(creator: Member, n: number, title = `${creator.name}'s project ${n}`, lastActivity = 900 + n): Project {
+  return {
+    id: projectId(n),
+    circleId: home.id,
+    createdBy: creator.personId,
+    createdAt: serverTime(nowMs - 60 * minutes),
+    title,
+    earlier: [],
+    lastActivity: commandId(lastActivity, nowMs - 45 * minutes),
+    lastActivityAt: serverTime(nowMs - 45 * minutes),
+  };
 }
 
 /** Positions for the first lines of a page, in order. */

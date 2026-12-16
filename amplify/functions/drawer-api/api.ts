@@ -67,7 +67,7 @@ export interface UserPool {
   letSignIn(email: string): Promise<void>;
 }
 
-export type ActAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: Reason };
+export type ActAnswer = { outcome: "accepted" } | { outcome: "unchanged" } | { outcome: "refused"; reason: Reason };
 export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: JoinRefusal };
 
 const notFound = { outcome: "refused", reason: "notFound" } as const;
@@ -159,6 +159,8 @@ async function act(repository: Repository, userPool: UserPool, person: PersonId 
     if (snapshot === undefined) return notFound;
     const decision = decide(command, person, snapshot, now);
     if (decision.outcome === "refused") return decision;
+    // Already as asked (a tick on a done Tick): nothing to write, and the app offers no Undo.
+    if (decision.outcome === "unchanged") return decision;
     // A retry has nothing to write: the first attempt already did.
     if (decision.changes.length > 0 && (await repository.write(decision)) === "conflict") continue;
     // After the write, so a refused invite lets nobody in; on a retry too, in case Cognito failed the first time.
@@ -180,6 +182,8 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
   const found = await membershipOf(repository, person, command.circleId);
   if (found === undefined) return undefined;
   if (command.type === "invite") return { ...found, ...noPages, ideas: [], activity: await repository.activity(command.circleId, [command.id]) };
+  // command.ts doesn't accept page commands until slice 2 PR 2, which reads what they name.
+  if (command.type !== "captureIdea" && command.type !== "deleteIdea" && command.type !== "takeBack") return undefined;
   const target = command.type === "takeBack" ? await repository.activity(command.circleId, [command.activityId]) : [];
   // The client makes both kinds of id, so an Idea could have this id. That's safe: when the target
   // is missing, decide answers notFound without looking at the Idea, and the reads are the same.

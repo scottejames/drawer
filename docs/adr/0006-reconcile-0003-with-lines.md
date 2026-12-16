@@ -117,15 +117,16 @@ Marked as of 15 Dec.
 - **Not changed:** privacy as an allow-list, the membership check, Circles, Things, ids, one table, option A.
 
 ## Open for slice 2
-Found by the ADR review (15 Dec). None blocks slice 1; each is settled before the slice-2 PR that needs it.
+Found by the ADR review (15 Dec). None blocks slice 1; each is settled before the slice-2 PR that needs it. Items marked **Settled** were settled by slice 2 PR 1 (the domain core); the reasons are in [`src/domain/README.md`](../../src/domain/README.md), decisions 26 to 41. The rest belong to slices 3 and 4, with the features that need them.
 - **"Take back" or "Undo" for Fine by me:** the glossary (Date to agree) says Take back; 0003 §9 says on screen it's always Undo. Scott picks.
 - **Moved Date:** 0004's `was?` and D2's `earlier` both hold the old date. Say `was?` is for display and `earlier` for Undo, or derive `was?` from `earlier`.
 - **One or several people to agree:** 0004 has `agree?` (Members, plural); the glossary's Date to agree has one person. Scott decides.
 - **Replies to notes:** "new" covers them (D8), but no shape is written.
-- **Position keys:** the format and how ties are broken.
+- **Position keys:** the format and how ties are broken. **Settled:** a base-36 fraction as a string, never ending in "0", at most 1,000 characters; ties are broken by line id, so the line made first comes first, and a line added after either of two tied lines lands after both (decision 28).
 - **`pinnedLineId`** when the pinned line is dropped or removed, or when Undo races a new pin.
 - **"@Jo" when Jo can't see the page:** stored as a Tick with no `todo`, or as Plain?
 - **Waiting on:** types for `since` and `chased?`, and how "They replied" is stored.
 - **Undo of taking someone off (D1):** all or nothing?
 - **Setting or clearing `sharedWith`** as one guarded write.
-- **Idea → Project:** does the Idea become the title or a line, and does inference run on it?
+- **Idea → Project:** does the Idea become the title or a line, and does inference run on it? Answered by Scott (15 Dec): the title, and inference runs with the label shown. Built in slice 2 PR 4.
+- **Also settled by slice 2 PR 1** (new, not from the review): every page command writes the Project's `lastActivity` with a condition, so writes to one page never interleave and the Projects list is ordered without reading the activity record (decision 27); every change of a line adds to `earlier`, and the editor sends the change it saw (decision 29); taking back a create hides the record only while it's exactly as created, so a Project with lines can't be taken back (decision 31).

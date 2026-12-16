@@ -1,11 +1,12 @@
-import { timeOf, type ActivityId, type CircleId, type IdeaId, type PersonId, type ServerTime } from "./ids";
+import { timeOf, type ActivityId, type CircleId, type IdeaId, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
 import { makeInvite, type MakeInvite } from "./joining";
-import type { Activity, CircleSnapshot, Idea, IdeaActivity, IdeaFields, Invite } from "./records";
+import { decidePage, isPageRetry, takeBackOnPage, type PageCommand } from "./pages";
+import { fieldNames, sameFields, type Activity, type CircleSnapshot, type EarlierWords, type Idea, type IdeaActivity, type IdeaFields, type Invite, type Line, type LineFields, type Project, type ProjectFields } from "./records";
 import { ideaSeenBy, isCurrentMember } from "./visibility";
-import { characters, isBlank } from "./words";
+import { checkIdeaWords } from "./words";
 
-/** Every command a Member can send in slice 1. The command id becomes the Activity's id. */
-export type Command = CaptureIdea | DeleteIdea | TakeBack | MakeInvite;
+/** Every command a Member can send. The command id becomes the Activity's id. */
+export type Command = CaptureIdea | DeleteIdea | TakeBack | MakeInvite | PageCommand;
 
 export interface CaptureIdea {
   type: "captureIdea";
@@ -38,7 +39,30 @@ export type Change =
   /** Written only if the Idea's fields still equal `before`. */
   | { kind: "updateIdea"; ideaId: IdeaId; before: IdeaFields; after: IdeaFields }
   /** Written only if no Invite has this hash. */
-  | { kind: "createInvite"; invite: Invite };
+  | { kind: "createInvite"; invite: Invite }
+  /** Written only if no Project has this id. */
+  | { kind: "createProject"; project: Project }
+  /** Written only if no line has this id. */
+  | { kind: "createLine"; line: Line }
+  /**
+   * Every page command but a create makes exactly one: it sets `lastActivity` to the activity's id (and
+   * `lastActivityAt` to its time), written
+   * only if it's still `lastActivityWas` and the Project's fields still equal `before`.
+   */
+  | { kind: "updateProject"; projectId: ProjectId; lastActivityWas: ActivityId; before: ProjectFields; after: ProjectFields; reworded?: Reworded }
+  /** Written only if the line's fields still equal `before`, as for an Idea. */
+  | { kind: "updateLine"; lineId: LineId; before: LineFields; after: LineFields; reworded?: Reworded };
+
+/**
+ * New words (a title, for a Project), with the words they replace added to the end of `earlier`. Written only
+ * if `earlier` still has `earlierLength` entries, the newest from `lastChange` (absent if none): ADR 0006 D2.
+ */
+export interface Reworded {
+  words: string;
+  replaced: EarlierWords;
+  earlierLength: number;
+  lastChange?: ActivityId;
+}
 
 export interface Accepted {
   outcome: "accepted";
@@ -60,7 +84,12 @@ export interface Refused {
   reason: Reason;
 }
 
-export type Decision = Accepted | Refused;
+/** The record is already as the command asks (a tick on a done Tick): success, with nothing written. */
+export interface Unchanged {
+  outcome: "unchanged";
+}
+
+export type Decision = Accepted | Refused | Unchanged;
 
 /**
  * Decides one command, in ADR 0003 §4.3's order: membership, then a safe retry,
@@ -93,8 +122,11 @@ function isRetry(command: Command, actor: PersonId, done: Activity): boolean {
       return done.verb === "takenBack" && done.undoes === command.activityId;
     case "invite":
       return done.verb === "member.invited" && done.invite === command.tokenHash;
-    default:
+    case "captureIdea":
+    case "deleteIdea":
       return "ideaId" in done && done.verb === verbOf[command.type] && done.ideaId === command.ideaId;
+    default:
+      return isPageRetry(command, done);
   }
 }
 
@@ -108,6 +140,8 @@ function decideByRules(command: Command, recorded: Recorded, snapshot: CircleSna
       return takeBack(command, recorded, snapshot);
     case "invite":
       return makeInvite(command, recorded);
+    default:
+      return decidePage(command, recorded, snapshot);
   }
 }
 
@@ -124,9 +158,6 @@ export function withinClockWindow(id: ActivityId, ms: number): boolean {
   // Written so that an id whose time can't be read (NaN) is outside.
   return Math.abs(timeOf(id) - ms) <= clockWindowMs;
 }
-
-/** Scott, 15 Dec: an Idea is one sentence, so 1,000 characters is plenty. */
-const longestIdea = 1000;
 
 /** Who did it, when, and under which id: the same on every activity a command writes. */
 type Recorded = Pick<Activity, "id" | "circleId" | "by" | "at">;
@@ -162,19 +193,21 @@ function deleteIdea(command: DeleteIdea, recorded: Recorded, snapshot: CircleSna
 
 /** Applies the earlier activity's `before`, only if what it wrote is still there (ADR 0006 D2). */
 function takeBack(command: TakeBack, recorded: Recorded, snapshot: CircleSnapshot): Decision {
-  // Only an Idea's activity can be taken back in slice 1; anything else is as if it weren't there.
-  const earlier = snapshot.activity.find((activity): activity is IdeaActivity => activity.id === command.activityId && "ideaId" in activity);
+  const named = snapshot.activity.find((activity) => activity.id === command.activityId);
+  if (named !== undefined && "projectId" in named) return takeBackOnPage(named, recorded, snapshot);
+  // A Member's activity (an invite, a join) can't be taken back; it's as if it weren't there.
+  const earlier = named !== undefined && "ideaId" in named ? named : undefined;
   // Visibility comes first, so someone else's capture is notFound rather than invalid.
   const idea = earlier && ideaSeenBy(recorded.by, earlier.ideaId, snapshot);
   if (earlier === undefined || idea === undefined) return refused("notFound");
   // Only a capture has no `before`, and slice 1 has no Undo of a capture (Scott, 15 Dec).
   if (earlier.before === undefined) return refused("invalid");
-  if (!stillThere(idea, earlier.after)) return refused("changedSince");
+  if (!sameFields(idea, earlier.before, earlier.after)) return refused("changedSince");
   return updateIdea(idea, earlier.after, earlier.before, { ...recorded, verb: "takenBack", undoes: earlier.id });
 }
 
-// Both work from the keys of the fields being written, so a field added to IdeaFields
-// (Later's date) is recorded in `before` and checked on take-back without another edit.
+// Works from the keys of the fields being written, so a field added to IdeaFields (Later's date)
+// is recorded in `before` and checked on take-back without another edit.
 function valuesNow(idea: Idea, fields: IdeaFields): IdeaFields {
   const values = { ...fields };
   fieldNames(fields).forEach(<K extends keyof IdeaFields>(key: K) => {
@@ -183,21 +216,6 @@ function valuesNow(idea: Idea, fields: IdeaFields): IdeaFields {
     else values[key] = idea[key];
   });
   return values;
-}
-
-function stillThere(idea: Idea, fields: IdeaFields): boolean {
-  return fieldNames(fields).every((key) => idea[key] === fields[key]);
-}
-
-function fieldNames(fields: IdeaFields): (keyof IdeaFields)[] {
-  // Object.keys is typed string[]; these are an IdeaFields' own keys.
-  return Object.keys(fields) as (keyof IdeaFields)[];
-}
-
-/** Whether these words can be an Idea. The app checks before sending, so a refusal never costs the typed words. */
-export function checkIdeaWords(text: string): "ok" | "blank" | "tooLong" {
-  if (isBlank(text)) return "blank";
-  return characters(text) > longestIdea ? "tooLong" : "ok";
 }
 
 function updateIdea(

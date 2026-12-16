@@ -105,6 +105,10 @@ describe("drawer-api through AppSync", () => {
     expect(await api.act(command)).toEqual({ outcome: "accepted" });
     expect(graphql.mock.calls[0]?.[0].variables).toEqual({ command: JSON.stringify(command) });
 
+    // A tick on a line someone has just ticked: success with nothing written, so the app offers no Undo.
+    graphql.mockResolvedValueOnce({ data: { act: { outcome: "unchanged", reason: null } } });
+    expect(await api.act(command)).toEqual({ outcome: "unchanged" });
+
     graphql.mockResolvedValueOnce({ data: { act: { outcome: "refused", reason: "changedSince" } } });
     expect(await api.act(command)).toEqual({ outcome: "refused", reason: "changedSince" });
 

@@ -146,6 +146,8 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
       }
       case "updateIdea":
         return [{ Update: { TableName: table, Key: keys.idea(activity.circleId, change.ideaId), ...updateOf(change.before, change.after) } }];
+      default:
+        throw new Error("Projects are written from slice 2 PR 2: command.ts doesn't accept page commands yet");
     }
   };
   const stillMember = {

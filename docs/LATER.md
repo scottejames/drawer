@@ -20,6 +20,7 @@
 - **Blocked by between Ticks:** dropped by ADR 0006 (a page isn't a sequence, and no round since round 5 needed it). Blocked by between Projects stays.
 - **Times on Dates:** a Date line stores only the day; a time stays in the words as typed (ADR 0006). Add a time field if a heads-up ever needs one.
 - **Limits on invites:** any Member can invite any email, uncapped, and each invite makes a Cognito account that stays after the invite expires. Accepted at friends-only scale (Scott, 15 Dec; ADR 0003 §4.3). If Drawer goes beyond friends: cap pending invites per Member, and remove accounts from invites never used.
+- **Protections on changing or undoing other people's changes** (Scott, 15 Dec): anyone who can change a Project can change or undo anything on it, so he can tidy up after others (domain decision 33). Ideas to consider then: Undo of someone else's add leaves a trace (a Drop) instead of hiding the line; telling the person whose change it was; viewer and editor roles.
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
 ## Inference gaps: test cases for the real build (round 10, Scott 15 Dec)
@@ -27,7 +28,7 @@ Not fixed in the prototype. Each becomes a failing test in the slice that builds
 - Two Waiting on lines for the same person both show.
 - A future date in a question makes a Date ("Did Jo say 18 Dec?").
 - Information under a tick-heavy section becomes a Tick ("Theo says no to the shirt" under Ideas).
-- The section rule counts dropped lines.
+- The section rule counts dropped lines. *Fixed in slice 2: dropped lines and dropped headings no longer count (domain decisions 36 and 41), with tests.*
 - "Excess:" or "Ref:" on their own become Headings.
 - The section's guess depends on the order lines were added (a saved line never changes).
 - Two open tabs can overwrite each other: a prototype limit only; the real build's per-line commands fix it (ADR 0004).
