@@ -15,7 +15,9 @@ export interface Link {
 const longestUrl = 2000;
 const address = /https?:\/\/[^\s<>"]+/iu;
 /** Punctuation that ends a sentence, rather than the address. */
-const trailing = /[.,;:!?']$/u;
+const trailing = /[.,;:!?'’”]$/u;
+/** Marks that wrap an address, left round nothing once it's taken out: brackets and quotes (ui test 4, re-check 5). */
+const wraps: Record<string, string> = { "(": ")", '"': '"', "“": "”", "'": "'", "‘": "’" };
 const closes: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 /** http or https, a site (a name or an IP address, with no user name before it), an optional port, then the rest. */
@@ -48,8 +50,13 @@ export function linkIn(words: string): { words: string; url?: string } {
   if (!urlWorks(url)) return { words };
   let before = words.slice(0, found.index);
   let after = words.slice(found.index + url.length);
-  // Brackets left empty go, and so does punctuation that only ended the address (ui test 4).
-  if (before.endsWith("(") && after.startsWith(")")) [before, after] = [before.slice(0, -1), after.slice(1)];
+  // Brackets or quotes left empty go, and so does punctuation that only ended the address (ui test 4). A Markdown link,
+  // "[Docs](https://…)", leaves its words.
+  const opened = before.at(-1) ?? "";
+  if (wraps[opened] !== undefined && after.startsWith(wraps[opened])) {
+    [before, after] = [before.slice(0, -1), after.slice(1)];
+    if (opened === "(") before = before.replace(/\[([^\]]*)\]$/u, "$1");
+  }
   [before, after] = [before.trimEnd(), after.trimStart()];
   if (/^[.,;:!?']+$/u.test(after)) after = "";
   const joined = before === "" || after === "" || /^[.,;:!?)\]}]/u.test(after) ? `${before}${after}` : `${before} ${after}`;

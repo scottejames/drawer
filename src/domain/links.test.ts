@@ -13,6 +13,11 @@ describe("the link on a line", () => {
     ["Link: https://example.com — done", "Link: — done", "https://example.com"],
     ["See https://pitchup.com/x.", "See", "https://pitchup.com/x"],
     ["Book (https://pitchup.com/x) today", "Book today", "https://pitchup.com/x"],
+    // Quotes and Markdown's brackets left round nothing go too (ui re-check 5, #3).
+    ['See "https://pitchup.com/x" for prices', "See for prices", "https://pitchup.com/x"],
+    ["See “https://pitchup.com/x”", "See", "https://pitchup.com/x"],
+    ["[Docs](https://example.com/docs)", "Docs", "https://example.com/docs"],
+    ["Read [the docs](https://example.com/docs) first", "Read the docs first", "https://example.com/docs"],
     ["https://pitchup.com/sites/123", "", "https://pitchup.com/sites/123"],
     ["HTTP://Pitchup.com", "", "HTTP://Pitchup.com"],
   ])("%j: the name is the other words, the address a field", (typed, words, url) => {
