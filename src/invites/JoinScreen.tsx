@@ -65,7 +65,7 @@ export function JoinScreen({
       <div className="join">
         <p role="alert">{check?.outcome === "failed" ? problems.failed : problems.inviteDoesntWork}</p>
         {check?.outcome === "failed" && (
-          <button type="button" className="btn" onClick={() => (setCheck(undefined), ask())}>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={() => (setCheck(undefined), ask())}>
             Try again
           </button>
         )}
