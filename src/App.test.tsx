@@ -42,12 +42,14 @@ test("someone already signed in opens on Projects, with two tabs, Ideas and Proj
   expect(screen.getByRole("heading", { name: "Ideas" })).toBeDefined();
 });
 
+/** Whether leaving now would ask first: something isn't saved yet. */
+const leaving = () => {
+  const event = new Event("beforeunload", { cancelable: true });
+  dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
 describe("before a reload or closing the tab would lose changes not yet saved, the browser asks", () => {
-  const leaving = () => {
-    const event = new Event("beforeunload", { cancelable: true });
-    dispatchEvent(event);
-    return event.defaultPrevented;
-  };
 
   test("an Idea not saved yet", async () => {
     const backend = fakeBackend({ signedInAs: "sam@example.com" });
@@ -63,7 +65,7 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
     expect(leaving()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
-    expect(leaving()).toBe(false);
+    await vi.waitFor(() => expect(leaving()).toBe(false));
   });
 
   test("a Project not saved yet, while the Ideas tab is open", async () => {
@@ -156,6 +158,7 @@ test("after Sam signs out, Kit signing in on the same phone sees nothing of Sam'
   fireEvent.change(await screen.findByLabelText("New idea"), { target: { value: "earrings to go with Jo's bracelet" } });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
   await vi.waitFor(() => expect(backend.stored().ideas).toHaveLength(1));
+  await vi.waitFor(() => expect(leaving()).toBe(false));
 
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await signInAs("kit@example.com");

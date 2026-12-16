@@ -546,3 +546,35 @@ test("the Add button stays put when the first line is added to an empty page (ui
   expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(1);
   expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(1);
 });
+
+test("an Idea captured offline says Not saved yet, saves on Try again, and a Make waiting on it goes through; nothing is lost on reload (household check, 16 Dec)", async ({ page, context }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await page.getByRole("tab", { name: "Ideas" }).click();
+
+  await context.setOffline(true);
+  await page.getByLabel("New idea").fill("Fix the gate");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText(/Not saved yet/)).toBeVisible();
+  await page.getByRole("button", { name: "Fix the gate" }).click();
+  await page.getByRole("button", { name: "Make it a project" }).click();
+  await expect(page.getByText("Making Fix the gate a project…")).toBeVisible();
+
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Fix the gate" })).toBeVisible();
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await page.getByLabel("New idea").fill("Ring the vet");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText(/Not saved yet/)).toHaveCount(0);
+
+  // The fake keeps who's signed in only until a reload; the server's records stay.
+  await page.reload();
+  await signIn(page, "sam@example.com");
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await expect(page.getByRole("button", { name: "Ring the vet" })).toBeVisible();
+  await page.getByRole("tab", { name: "Projects" }).click();
+  await expect(page.getByRole("button", { name: "Fix the gate" })).toBeVisible();
+  expect(errors).toEqual([]);
+});

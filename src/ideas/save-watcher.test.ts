@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { ActAnswer } from "../backend";
 import type { ActivityId, CircleId, Command, IdeaId } from "../domain";
 import { saveWatcher } from "./save-watcher";
@@ -113,4 +113,68 @@ test("once stopped, an answer still in flight reports nothing, so the next perso
   await api.answer({ outcome: "accepted" });
 
   expect(unsaved).toHaveLength(reportsBeforeStop);
+});
+
+// Household live check, 16 Dec: offline, a captured Idea showed no "Not saved yet", the queue stuck for good, and
+// later Ideas were never sent, so a reload lost them all.
+test("a send that throws is a failed send: Not saved yet, and Try again sends it and everything after", async () => {
+  const sent: Command[] = [];
+  let down = true;
+  const api = {
+    act: async (sentCommand: Command): Promise<ActAnswer> => {
+      sent.push(sentCommand);
+      if (down) throw new Error("GraphQLError: Network error");
+      return { outcome: "accepted" };
+    },
+  };
+  const states: boolean[] = [];
+  const watcher = saveWatcher(api, (state) => states.push(state.failing));
+
+  const first = watcher.save(command(1));
+  const second = watcher.save(command(2));
+  await vi.waitFor(() => expect(states.at(-1)).toBe(true));
+  down = false;
+  watcher.tryAgain();
+
+  expect(await first).toEqual({ outcome: "accepted" });
+  expect(await second).toEqual({ outcome: "accepted" });
+  expect(sent).toEqual([command(1), command(1), command(2)]);
+});
+
+test("a send with no answer in 10 seconds is a failed send, and the queue moves on after Try again", async () => {
+  vi.useFakeTimers();
+  try {
+    const api = scriptedApi();
+    const states: boolean[] = [];
+    const watcher = saveWatcher(api, (state) => states.push(state.failing));
+    const first = watcher.save(command(1));
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(states.at(-1)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(states.at(-1)).toBe(true);
+
+    watcher.tryAgain();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.sent).toEqual([command(1), command(1)]);
+    // The second send is answered; the first, late, changes nothing.
+    void api.answer({ outcome: "accepted" });
+    void api.answer({ outcome: "accepted" });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await first).toEqual({ outcome: "accepted" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("with the phone offline, nothing is sent: Not saved yet at once", async () => {
+  const api = scriptedApi();
+  const states: boolean[] = [];
+  const watcher = saveWatcher(api, (state) => states.push(state.failing));
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+  void watcher.save(command(1));
+  await vi.waitFor(() => expect(states.at(-1)).toBe(true));
+  expect(api.sent).toEqual([]);
+  online.mockRestore();
 });

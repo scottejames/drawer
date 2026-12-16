@@ -154,6 +154,10 @@ export function fakeBackend(
         return structuredClone(projectPage(reader, projectId, now().home));
       },
       act: async (command) => {
+        // Copied from the live site (household check, 16 Dec, the browser set offline): a write sent offline got no
+        // answer the app could see, for 40 s and more, even once back online. A real phone in a dead spot is a guess:
+        // a live check owed. `failNext` stays the clean "failed" answer.
+        if (!navigator.onLine) return new Promise<never>(() => {});
         if (dropped()) return { outcome: "failed" };
         const actor = person();
         if (actor === undefined) return { outcome: "refused", reason: "notFound" };

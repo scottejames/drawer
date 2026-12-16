@@ -3,6 +3,29 @@ import type { Command } from "../domain";
 
 export type Saved = Exclude<ActAnswer, { outcome: "failed" }>;
 
+/** Longer than any answer seen on the real table (0.4 s a write; 3.6 s for 10 in a row), so only a dead signal waits this long. */
+const sendLimitMs = 10_000;
+
+/**
+ * The answer to one send, or `failed`: offline (nothing is sent), a send that throws, or no answer in time. Live,
+ * offline, the API gave no answer the app could see for 40 s and more (household check, 16 Dec), so the queue stuck
+ * with no "Not saved yet". A send that answers after its time changes nothing: Try again sends it again under the
+ * same id, which the server answers as the first time.
+ */
+async function answerTo(api: Pick<DrawerApi, "act">, command: Command): Promise<ActAnswer> {
+  if (!navigator.onLine) return { outcome: "failed" };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<ActAnswer>((settle) => (timer = setTimeout(() => settle({ outcome: "failed" }), sendLimitMs)));
+  try {
+    return await Promise.race([api.act(command), late]);
+  } catch (error) {
+    console.error(error);
+    return { outcome: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `failing`: a send failed and waits for Try again. `unsaved`: something hasn't been answered yet. */
 export interface WatcherState {
   failing: boolean;
@@ -47,7 +70,7 @@ export function saveWatcher(api: Pick<DrawerApi, "act">, onState: (state: Watche
     for (;;) {
       const next = queue[0];
       if (next === undefined || stopped) break;
-      const answer = await api.act(next.command);
+      const answer = await answerTo(api, next.command);
       if (answer.outcome === "failed") {
         failing = true;
         break;
