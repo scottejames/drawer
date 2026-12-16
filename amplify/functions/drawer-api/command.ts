@@ -2,6 +2,7 @@ import {
   idFrom,
   inviteHashFrom,
   lineKinds,
+  pasteLimit,
   positionFrom,
   type ActivityId,
   type CircleId,
@@ -66,10 +67,11 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
       return line && { type: "addLine", ...page, ...line };
     }
     case "addLines": {
-      const sentLines = sent["lines"];
-      // How many is the core's rule (pasteLimit); here each line need only read as one.
-      const lines = Array.isArray(sentLines) ? sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? pastedLineFrom(each as Sent) : undefined)) : [];
-      return Array.isArray(sentLines) && lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
+      const sentLines: unknown = sent["lines"];
+      // Refused before any read: each line costs one.
+      if (!Array.isArray(sentLines) || sentLines.length === 0 || sentLines.length > pasteLimit) return undefined;
+      const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? pastedLineFrom(each as Sent) : undefined));
+      return lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
     }
     case "changeLine":
       return lineId && shown && seen && untick

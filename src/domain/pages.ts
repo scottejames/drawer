@@ -127,8 +127,16 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
 function newLineWorks(command: PastedLine): boolean {
   const blank = command.words === "" && (command.url !== undefined || (command.kind === "plain" && command.listItem === undefined));
   const link = command.url === undefined || urlWorks(command.url);
-  return (blank || shapeWorks(command)) && link && positionFrom(command.position) !== undefined;
+  const fits = utf8Bytes(command.words) + utf8Bytes(command.url ?? "") <= lineBytes;
+  return (blank || shapeWorks(command)) && link && fits && positionFrom(command.position) !== undefined;
 }
+
+/**
+ * The most bytes a new line's words and address may take. 1,000 characters as a person counts them can be far more
+ * bytes (a letter can carry any number of accents), and a paste is one transaction, which DynamoDB caps at 4 MB:
+ * 50 lines of 16,000 bytes stay well inside it, and inside its 400 KB an item. Ordinary words never come near it.
+ */
+export const lineBytes = 16_000;
 
 /** The Idea being made into a Project: the actor's own, still unsorted. */
 interface Sorting {
@@ -165,7 +173,7 @@ function renameProject(command: RenameProject, recorded: Recorded, snapshot: Cir
   return accepted([touched(project, {}, {}, rewording(project, command.title, project.title, recorded.id))], { ...recorded, verb: "project.renamed", projectId: project.id, before: {}, after: {}, reworded: true });
 }
 
-/** The page lines are added to, if none of their ids is taken (on any page) and it isn't archived. */
+/** The page lines are added to, if none of their ids is taken and it isn't archived. */
 function addingTo(projectId: ProjectId, lineIds: readonly LineId[], recorded: Recorded, snapshot: CircleSnapshot): Project | "notFound" | "changedSince" {
   const project = projectSeenBy(recorded.by, projectId, snapshot);
   if (project === undefined || snapshot.lines.some((line) => lineIds.includes(line.id))) return "notFound";

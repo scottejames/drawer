@@ -199,6 +199,18 @@ test(`a paste of more than ${pasteLimit} lines says so and can't be added; ${pas
   await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(pasteLimit));
 });
 
+test("a paste of one line says so in the singular", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Packing", []);
+  await open(sam, "Packing");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+
+  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\n" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add 1 line" }));
+
+  expect(screen.getByRole("status").textContent).toBe("Added 1 line at the top.Undo");
+});
+
 test("a pasted bare link gets its title once the paste is saved, as a typed one does", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Camping", []);
@@ -267,7 +279,7 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
     await tryAgainSavesItAll(pasting);
   });
 
-  test("no answer in 10 s: the same, and the late answer never lands half of it", async () => {
+  test("no answer in 10 s: the same", async () => {
     let pasting: Awaited<ReturnType<typeof pasteFailing>>;
     try {
       pasting = await pasteFailing(() => new Promise<never>(() => {}), () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
@@ -278,6 +290,66 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
       vi.useRealTimers();
     }
     await tryAgainSavesItAll(pasting);
+  });
+
+  test.each([
+    ["throws", () => Promise.reject(new Error("Network error"))],
+    ["never answers", () => new Promise<never>(() => {})],
+  ])("saved, but the answer is lost (the send %s after the write): Jo sees all of it, and Try again leaves it once, with one action", async (_what, lost) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let pasting: Awaited<ReturnType<typeof pasteFailing>>;
+    try {
+      pasting = await pasteFailing((send) => send().then(lost), () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+      await reactAct(async () => void vi.advanceTimersByTime(10_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    const { sam, josPage } = pasting;
+    expect(await josPage()).toEqual(["Tent", "Pegs", "Mallet", "Already here"]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+    expect(storedWords(sam)).toEqual(["Already here", "Tent", "Pegs", "Mallet"]);
+    expect(sam.stored().activity.filter((action) => action.verb === "lines.added")).toHaveLength(1);
+    await vi.waitFor(() => expect(lines().filter((line) => line?.endsWith("Not saved yet"))).toEqual([]));
+    // The resend was answered as done, not refused.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect([...document.querySelectorAll("li[data-line]")].map((line) => line.textContent)).toEqual(["Tent", "Pegs", "Mallet", "Already here"]);
+  });
+
+  test("saved, its answer lost, then Try again: the toast's Undo still hides every line", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { josPage } = await pasteFailing((send) => send().then(() => Promise.reject(new Error("Network error"))));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
+    await vi.waitFor(async () => expect(await josPage()).toEqual(["Already here"]));
+  });
+
+  test("refused after Sam has left the page: coming back, the pasted lines are shown again", async () => {
+    let refuse = () => {};
+    await pasteFailing(() => new Promise<ActAnswer>((answer) => (refuse = () => answer({ outcome: "refused", reason: "invalid" }))));
+    fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
+    refuse();
+    await vi.waitFor(() => expect(screen.queryByText(/Not saved yet/u)).toBeNull());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Packing" }));
+    const preview = await screen.findByRole("list", { name: "Pasted lines" });
+    expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain", "PegsPlain", "MalletPlain"]);
+  });
+
+  test("refused while another paste is shown: that one stays, and the refused one is shown once it's added or put back", async () => {
+    let refuse = () => {};
+    await pasteFailing(() => new Promise<ActAnswer>((answer) => (refuse = () => answer({ outcome: "refused", reason: "invalid" }))));
+    fireEvent.paste(box(), { clipboardData: { getData: () => "Torch\nStove" } });
+    const shown = () => within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent);
+
+    refuse();
+    await screen.findByRole("alert");
+    expect(shown()).toEqual(["TorchPlain", "StovePlain"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() => expect(shown()).toEqual(["TentPlain", "PegsPlain", "MalletPlain"]));
   });
 
   test("refused: no line of it stays on the page, one message says why, and the pasted lines are shown again to add", async () => {

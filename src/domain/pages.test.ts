@@ -20,7 +20,7 @@ import {
   sam,
 } from "./fixtures";
 import { serverTime, type ActivityId, type LineId, type PersonId, type ProjectId } from "./ids";
-import { pasteLimit, type PastedLine } from "./pages";
+import { lineBytes, pasteLimit, type PastedLine } from "./pages";
 import { positionBetween, type Position } from "./position";
 import type { Activity, CircleSnapshot, Idea, Line, PageActivity, Project } from "./records";
 import { projectPage, visibleProjects } from "./visibility";
@@ -179,6 +179,8 @@ describe("adding a line", () => {
     ["a blank heading", add("", { kind: "heading" })],
     ["over 1,000 characters", add("a".repeat(1001))],
     ["two lines in one", add("Milk\nEggs")],
+    // 1,000 characters as a person counts them, each an "e" under 15 accents: 31,000 bytes (review, 16 Dec).
+    [`over ${lineBytes.toLocaleString("en-GB")} bytes`, add(`e${"\u0301".repeat(15)}`.repeat(1000))],
   ])("%s is invalid", (_what, command) => {
     expect(decide(command, sam.personId, page([]), now)).toEqual(invalid);
   });
@@ -231,7 +233,7 @@ describe("adding a line", () => {
 describe("adding a paste: several lines in one command, saved all or nothing (Scott, 16 Dec)", () => {
   const pastedLine = (n: number, words = `Thing ${n}`, more: Partial<PastedLine> = {}): PastedLine => ({ lineId: lineId(60 + n), words, kind: "plain", position: positions[n] as Position, ...more });
   const paste = (lines: PastedLine[], cid = id): Command => ({ type: "addLines", id: cid, circleId: home.id, projectId: samsProject.id, lines });
-  const three = [pastedLine(1, "Packing", { kind: "heading" }), pastedLine(2, "passports", { listItem: true }), pastedLine(3, "", { url: "https://pitchup.com/sites/123" })];
+  const three = [pastedLine(1, "Packing", { kind: "heading" }), pastedLine(2, "passports", { listItem: true }), pastedLine(3, "", { kind: "tick", url: "https://pitchup.com/sites/123" })];
   const pasted = () => {
     const decision = decide(paste(three, commandId(10)), sam.personId, page([tick(9)]), now);
     return { snapshot: landed(page([tick(9)]), decision), activity: activityOf(decision) };
@@ -247,21 +249,24 @@ describe("adding a paste: several lines in one command, saved all or nothing (Sc
       changes: [
         { kind: "createLine", line: { id: lineId(61), ...made, kind: "heading", words: "Packing", position: positions[1] } },
         { kind: "createLine", line: { id: lineId(62), ...made, kind: "plain", listItem: true, words: "passports", position: positions[2] } },
-        { kind: "createLine", line: { id: lineId(63), ...made, kind: "plain", words: "", link: { url: "https://pitchup.com/sites/123" }, position: positions[3] } },
+        { kind: "createLine", line: { id: lineId(63), ...made, kind: "tick", words: "", link: { url: "https://pitchup.com/sites/123" }, position: positions[3] } },
         touch(),
       ],
       activity: { id, circleId: home.id, by: jo.personId, at: now, verb: "lines.added", projectId: samsProject.id, lineIds: [lineId(61), lineId(62), lineId(63)], after: {} },
     });
   });
 
-  test(`up to ${pasteLimit} lines: one transaction of ${pasteLimit + 3} items (the lines, the Project, the action and the Member check) is well inside DynamoDB's 100`, () => {
-    const most = Array.from({ length: pasteLimit }, (_, n) => pastedLine(n, `Thing ${n}`, { lineId: lineId(100 + n), position: positionBetween(positions[0], undefined) }));
-    expect(accepted(decide(paste(most), sam.personId, page([]), now)).changes).toHaveLength(pasteLimit + 1);
+  const many = (count: number) => Array.from({ length: count }, (_, n) => pastedLine(n, `Thing ${n}`, { lineId: lineId(100 + n), position: positions[1] as Position }));
+  test.each([
+    [pasteLimit, "accepted"],
+    [pasteLimit + 1, "refused"],
+  ])(`%i lines is %s: one paste holds up to ${pasteLimit} (its transaction: the lines, the Project, the action and the Member check, inside DynamoDB's 100 items)`, (count, outcome) => {
+    expect(decide(paste(many(count)), sam.personId, page([]), now).outcome).toBe(outcome);
   });
 
   test.each([
     ["no lines", []],
-    [`${pasteLimit + 1} lines`, Array.from({ length: pasteLimit + 1 }, (_, n) => pastedLine(n, `Thing ${n}`, { lineId: lineId(100 + n), position: positions[1] as Position }))],
+    [`a line of over ${lineBytes} bytes`, [pastedLine(1), pastedLine(2, `e${"\u0301".repeat(15)}`.repeat(1000))]],
     ["one line id twice", [pastedLine(1), pastedLine(2, "Other", { lineId: lineId(61) })]],
     ["a line with a break in it", [pastedLine(1), pastedLine(2, "Milk\nEggs")]],
     ["a blank heading", [pastedLine(1), pastedLine(2, "", { kind: "heading" })]],
@@ -296,7 +301,8 @@ describe("adding a paste: several lines in one command, saved all or nothing (Sc
   });
 
   test.each([
-    ["ticked", (snapshot: CircleSnapshot) => decide(change(lineId(62), "passports", { kind: "tick", listItem: undefined, id: commandId(11) }), jo.personId, snapshot, now)],
+    ["ticked", (snapshot: CircleSnapshot) => decide(mark("tickLine", lineId(63), commandId(11)), jo.personId, snapshot, now)],
+    ["changed", (snapshot: CircleSnapshot) => decide(change(lineId(62), "passports", { kind: "tick", listItem: undefined, id: commandId(11) }), jo.personId, snapshot, now)],
     ["dropped", (snapshot: CircleSnapshot) => decide(mark("dropLine", lineId(63), commandId(11)), jo.personId, snapshot, now)],
   ])("Undo is changedSince once Jo has changed one of its lines (%s): no line of it is hidden", (_what, josChange) => {
     const { snapshot, activity } = pasted();

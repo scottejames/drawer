@@ -193,8 +193,8 @@ test("who last acted on a line comes from the newest activity naming it, whateve
   });
   const activity = [act(3, jo), act(1, sam), act(5, sam, lineId(2))];
 
-  expect(lastActionOn(lineId(1), activity)).toBe(activity[0]);
-  expect(lastActionOn(lineId(9), activity)).toBeUndefined();
+  expect(lastActionOn([lineId(1)], activity)).toBe(activity[0]);
+  expect(lastActionOn([lineId(9)], activity)).toBeUndefined();
 });
 
 test("a paste's action names each of its lines: it's the last action on any of them, and an Undo of it names who changed one since", () => {
@@ -202,8 +202,8 @@ test("a paste's action names each of its lines: it's the last action on any of t
   const josTick: PageActivity = { id: commandId(2), circleId: home.id, by: jo.personId, at: serverTime(nowMs - minutes), verb: "line.ticked", projectId: samsProject.id, lineId: lineId(2), before: {}, after: {} };
   const izzyElsewhere: PageActivity = { ...josTick, id: commandId(3), by: izzy.personId, at: now, lineId: lineId(5) };
 
-  expect(lastActionOn(lineId(1), [paste, josTick])).toBe(paste);
-  expect(lastActionOn(lineId(2), [paste, josTick])).toBe(josTick);
+  expect(lastActionOn([lineId(1)], [paste, josTick])).toBe(paste);
+  expect(lastActionOn([lineId(2)], [paste, josTick])).toBe(josTick);
   expect(changedSinceBy({ projectId: samsProject.id, lines: [lineId(1), lineId(2)] }, [paste, josTick, izzyElsewhere], sam.personId, [paste])).toBe(josTick);
 });
 
@@ -214,8 +214,8 @@ test("the last action on a line is the one the server took last, even if a slow 
   const josBringBack = { ...action(3, jo, nowMs), verb: "line.broughtBack" as const };
   const sameMoment = action(2, izzy, nowMs);
 
-  expect(lastActionOn(lineId(1), [samsDrop, josBringBack])).toBe(josBringBack);
-  expect(lastActionOn(lineId(1), [sameMoment, samsDrop, josBringBack])).toBe(josBringBack);
+  expect(lastActionOn([lineId(1)], [samsDrop, josBringBack])).toBe(josBringBack);
+  expect(lastActionOn([lineId(1)], [sameMoment, samsDrop, josBringBack])).toBe(josBringBack);
 });
 
 test("'Jo has changed this since' names the newest action on the line by someone other than the person refused, or no one", () => {

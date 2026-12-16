@@ -19,6 +19,9 @@ export interface Adding {
   addedAt?: number;
 }
 
+/** "1 line", "3 lines". */
+const count = (lines: readonly unknown[]) => `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+
 /** Enter on an empty box this soon after an add is a key pressed again, not a gap. */
 const enterAgain = 300;
 const switchTo = { plain: "tick", tick: "plain", heading: "keepPlain" } as const;
@@ -35,8 +38,8 @@ export function AddBox({
   page: readonly Line[];
   adding: Adding;
   onChange: (adding: Adding) => void;
-  /** With the pasted lines, for a paste: shown again if the server refuses it. */
-  onAdd: (text: string, command: Command, pasted?: Inferred[]) => void;
+  /** With the lines as shown, so a refused paste can be shown again. */
+  onAdd: (text: string, command: Command, lines: Inferred[]) => void;
   onClose: () => void;
   ids: { circleId: Command["circleId"]; projectId: ProjectId };
 }) {
@@ -100,7 +103,7 @@ export function AddBox({
     const [first, last] = [made[0], made.at(-1)];
     if (!first || !last) return;
     const command: Command = pasted ? { type: "addLines", id: freshId(), ...ids, lines: made } : { type: "addLine", id: freshId(), ...ids, ...first };
-    onAdd(say(placeText(first.position)), command, pasted ? lines : undefined);
+    onAdd(say(placeText(first.position)), command, lines);
     onChange({ ...adding, after: last.lineId, pasted: undefined, escape: undefined, text: "", heldAt: atNow(), addedAt: Date.now(), ...next(last.lineId) });
   }
 
@@ -123,11 +126,10 @@ export function AddBox({
     onChange({ ...adding, pasted, tooLong: false });
   }
 
-  const addPasted = (pasted: Inferred[]) => addLines(pasted, adding.where, adding.after, (place) => `Added ${pasted.length} lines${place}.`, () => ({}), true);
+  const addPasted = (pasted: Inferred[]) => addLines(pasted, adding.where, adding.after, (place) => `Added ${count(pasted)}${place}.`, () => ({}), true);
 
   if (adding.pasted) {
     const { pasted } = adding;
-    // One paste is one write, which holds so many lines (pasteLimit): more is said plainly, and isn't sent.
     const tooMany = pasted.length > pasteLimit;
     return (
       <div className="add-box">
@@ -145,7 +147,7 @@ export function AddBox({
         {tooMany && <p role="alert">That's {pasted.length} lines: a paste can add up to {pasteLimit} at a time.</p>}
         <div className="field-row">
           <button type="button" className="btn btn-primary" disabled={tooMany} onClick={() => addPasted(pasted)}>
-            Add {pasted.length} lines
+            Add {count(pasted)}
           </button>
           <button type="button" className="link" onClick={() => onChange({ ...adding, pasted: undefined })}>
             Cancel

@@ -98,17 +98,12 @@ export function lineSeenBy(person: PersonId, lineId: LineId, snapshot: CircleSna
 }
 
 /**
- * The newest action on a line, for "Jo has changed this since" when a Save or Undo is refused: its `by` is who
+ * The newest action on any of these lines (one, or a paste's), for "Jo has changed this since" when a Save or Undo is refused: its `by` is who
  * (a tick, a drop or an Undo leave no words in `earlier`, so it can't come from there). For PR 3, from the
  * activity the page read returns: PR 3 names the newest action by someone else, and says "you, on another
  * device" only when there's none.
  */
-export function lastActionOn(lineId: LineId, activity: readonly Activity[]): PageActivity | undefined {
-  return lastActionOnAny([lineId], activity);
-}
-
-/** The newest action naming any of these lines (a paste's), newest as for `lastActionOn`. */
-function lastActionOnAny(lineIds: readonly LineId[], activity: readonly Activity[]): PageActivity | undefined {
+export function lastActionOn(lineIds: readonly LineId[], activity: readonly Activity[]): PageActivity | undefined {
   return activity.filter((action): action is PageActivity => linesOf(action).some((id) => lineIds.includes(id))).toSorted(latestFirst)[0];
 }
 
@@ -140,7 +135,7 @@ export function changedSinceBy(
   const last = activity.find((action) => action.id === knew?.change);
   const reworded = (action: Activity) => knew !== undefined && "reworded" in action && action.reworded === true && (last === undefined || latestFirst(action, last) < 0);
   const byOthers = activity.filter((action) => action.by !== refused && (!known.has(action.id) || reworded(action)));
-  return on.lines === undefined || on.lines.length === 0 ? lastActionOnPage(on.projectId, byOthers) : lastActionOnAny(on.lines, byOthers);
+  return on.lines === undefined || on.lines.length === 0 ? lastActionOnPage(on.projectId, byOthers) : lastActionOn(on.lines, byOthers);
 }
 
 /** The newest action anywhere on a Project's page, newest as for `lastActionOn`. */

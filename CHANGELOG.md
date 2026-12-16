@@ -25,7 +25,8 @@ Scott's ask of 16 Dec. Tested with the in-memory fakes; nothing has touched AWS.
 - **Add N lines sends one command** (`addLines`) holding every pasted line, read exactly as before. The server writes them all in one transaction with one action (`lines.added`), so a paste is saved whole or not at all, and nobody's page ever shows half of one.
 - **One Undo for the lot:** the toast's Undo takes the whole paste back in one step, Redo puts it all back. If someone has ticked, changed or dropped one of its lines since, the Undo says so and nothing is taken back.
 - **When it doesn't save:** every line says "Not saved yet" until its one answer comes; with no signal, one "Not saved yet. Check your connection." and Try again sends it all. If the server refuses it, its lines leave the page, one message says why, and the pasted lines are shown again to add.
-- **Up to 50 lines a paste.** More, and the preview says "That's 63 lines: a paste can add up to 50 at a time.", with Add off.
+- **Up to 50 lines a paste.** More, and the preview says "That's 63 lines: a paste can add up to 50 at a time.", with Add off; the server refuses more before reading anything. A new line may take at most 16,000 bytes, so an outsized paste is refused plainly rather than failing every Try again.
+- A refused paste comes back in the preview even if Sam had left the page, and never replaces a paste he's looking at. One line says "Add 1 line".
 
 ## Docs: one current model, and an index (16 Dec 2026)
 - **`docs/MODEL.md`** is the current data model, privacy and history rules, merged from ADRs 0003, 0004 and 0006 without the superseded parts (about 4,900 words in place of about 14,000). Those three ADRs are now history.

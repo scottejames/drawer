@@ -11,6 +11,7 @@ import {
   type CircleId,
   type CircleSnapshot,
   type Command,
+  type Inferred,
   type Line,
   type LineId,
   type MemberName,
@@ -44,6 +45,8 @@ export interface Held {
   pages: Partial<Record<ProjectId, Loading | "ready">>;
   /** Lines with a change the server hasn't answered yet, and how many. */
   unsaved: Partial<Record<LineId, number>>;
+  /** Pastes the server refused, waiting to be shown again on their page. */
+  refusedPastes: Partial<Record<ProjectId, readonly Inferred[]>>;
 }
 
 /**
@@ -63,7 +66,7 @@ export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsa
  */
 function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
   const empty: CircleSnapshot = { circle: { id: circleId, name: "" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
-  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {} };
+  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {} };
   const listeners = new Set<() => void>();
   const change = (update: (now: Held) => Held) => {
     held = update(held);
@@ -211,7 +214,6 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       change((now) => ({ ...now, snapshot: applyAccepted(now.snapshot, shown) }));
     }
     const { projectId, lines } = actedOn(command);
-    // A paste's lines wait for its one answer together.
     const waiting = (more: number) => lines.length > 0 && change((now) => ({ ...now, unsaved: { ...now.unsaved, ...Object.fromEntries(lines.map((id) => [id, (now.unsaved[id] ?? 0) + more])) } }));
     waiting(1);
     const saved = await watcher.save(command);
@@ -281,6 +283,10 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       report();
     },
     clearProblem: () => change((now) => ({ ...now, notice: undefined })),
+    pasteRefused: (projectId: ProjectId, lines: readonly Inferred[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),
+    /** Only that paste: one refused since is still to be shown. */
+    pasteShown: (projectId: ProjectId, lines: readonly Inferred[]) =>
+      change((now) => (now.refusedPastes[projectId] === lines ? { ...now, refusedPastes: { ...now.refusedPastes, [projectId]: undefined } } : now)),
   };
 }
 

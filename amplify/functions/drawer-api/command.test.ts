@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { commandId, home, ideaId, lineId, positions, projectId, tokenHash } from "../../../src/domain/fixtures";
+import { pasteLimit } from "../../../src/domain";
 import { commandFrom } from "./command";
 
 const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: " Fix the gate " };
@@ -74,6 +75,8 @@ describe("reading a command at the boundary", () => {
     ["a link that isn't a string", { ...addLine, url: { href: "https://pitchup.com" } }],
     ["a line with no position", { ...addLine, position: undefined }],
     ["a paste with no lines field", { ...addLines, lines: undefined }],
+    ["a paste of no lines", { ...addLines, lines: [] }],
+    [`a paste of ${pasteLimit + 1} lines, refused before reading any`, { ...addLines, lines: Array.from({ length: pasteLimit + 1 }, () => pastedLine) }],
     ["a paste whose lines aren't a list", { ...addLines, lines: pastedLine }],
     ["a paste with one line that doesn't read", { ...addLines, lines: [pastedLine, { ...pastedLine, lineId: "LINE#1" }] }],
     ["a paste with a line that isn't an object", { ...addLines, lines: [pastedLine, "Tent"] }],
