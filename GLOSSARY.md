@@ -41,7 +41,7 @@ A single sentence describing a need, waiting in the Ideas list. It has no struct
 _Avoid_: Note (the plain word used briefly after UX review 1), Task, todo
 
 **Ideas**:
-The tab and list where Ideas land when captured: a private inbox that you empty, by making each into a Project or deleting it (and from slice 3, putting it off with Later). Each Member sees only their own.
+The tab and list where Ideas land when captured: a private inbox that you empty, by making each into a Project or archiving it (and from slice 3, putting it off with Later). Each Member sees only their own.
 _Avoid_: To sort (UX review 1's word), Inbox (the original word)
 
 **Later**:
@@ -145,6 +145,7 @@ _Avoid_: blocked, pending, waiting for (on screen)
 
 **Heading**:
 A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). A new line added "Under" a heading goes at the end of that section.
+_Avoid_: section title, header
 
 **blank line**:
 A gap on a page, added by pressing Enter on an empty add box. It's stored, so the line typed after it starts Plain again.
@@ -153,7 +154,6 @@ _Avoid_: spacer, divider
 **Link**:
 A web address on a line, shown as a name you can tap. The name is the line's other words, or the page's title (fetched once by the server), or the site name. Any kind of line can have one; only the first address on a line is the link. In code: `Line.link` (`url`, `title`).
 _Avoid_: URL (on screen), bookmark
-_Avoid_: section title, header
 
 **Date to agree**:
 A Date line someone else has to agree to. Set with a tap on a saved, future Date line (**Ask someone to agree**, then the person), never typed. That person sees **Fine by me**, which they can **Take back**; others see "Jo hasn't said yet". Moving the date to another future day asks again; moving it into the past clears the ask. Taking Jo off the page clears it too, with a note.

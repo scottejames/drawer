@@ -327,17 +327,12 @@ function optional<T>(item: Item, name: string, read: (value: unknown) => T | und
 
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 const time = (value: unknown) => text(value) as ServerTime | undefined;
-/**
- * Words stored before 16 Dec, read as today's: Scott made it Archive for Ideas as well as Projects. Only the sandbox's
- * test data has them, so reading them is plainer than a migration; drop this when that data is cleared.
- */
-const storedAs = new Map<unknown, string>([["deleted", "archived"], ["idea.deleted", "idea.archived"]]);
 const oneOf =
   <T extends string>(allowed: readonly T[]) =>
   (value: unknown) =>
-    allowed.find((one) => one === (storedAs.get(value) ?? value));
-/** The Archive that archived an Idea, under its name before 16 Dec too. */
-const archivedIn = (item: Item) => optional(item, "archivedIn", idFrom<ActivityId>) ?? optional(item, "deletedIn", idFrom<ActivityId>);
+    allowed.find((one) => one === value);
+/** The Archive that archived an Idea; only an archived Idea has one. */
+const archivedIn = (item: Item) => optional(item, "archivedIn", idFrom<ActivityId>);
 const fields = (value: unknown): IdeaFields | undefined => {
   const stored = value as Item | undefined;
   const state = oneOf(ideaStates)(stored?.["state"]);
@@ -361,7 +356,6 @@ function memberFrom(item: Item): Member {
 }
 
 function ideaFrom(item: Item): Idea {
-  // Only an archived Idea has one.
   const archive = archivedIn(item);
   const idea: Idea = {
     id: field(item, "id", idFrom<IdeaId>),

@@ -164,22 +164,6 @@ describe("reading the table", () => {
     expect(await repository.activity(home.id, [archive.id])).toEqual([archive]);
   });
 
-  test("an Idea and its activity stored before 16 Dec, as 'deleted', read back in today's words, as archived (Scott, 16 Dec)", async () => {
-    const archivedIdea = { ...idea, state: "archived" as const, archivedIn: archiveIt.id };
-    const archive = { ...archiveOf(idea, "unsorted", 2), after: { state: "archived" as const, archivedIn: archiveIt.id } };
-    const undo = { ...archiveOf(idea, "unsorted", 3), verb: "takenBack" as const, before: archive.after, after: { state: "unsorted" as const }, undoes: archive.id };
-    const stored: Record<string, object> = {
-      [`IDEA#${idea.id}`]: { ...idea, state: "deleted", deletedIn: archiveIt.id },
-      [`ACT#${archive.id}`]: { ...archive, verb: "idea.deleted", after: { state: "deleted", deletedIn: archiveIt.id } },
-      [`ACT#${undo.id}`]: { ...undo, before: { state: "deleted", deletedIn: archiveIt.id } },
-    };
-    const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
-    const repository = tableRepository(client, table);
-
-    expect(await repository.ideas(home.id, [idea.id])).toEqual([archivedIdea]);
-    expect(await repository.activity(home.id, [archive.id, undo.id])).toEqual([archive, undo]);
-  });
-
   test("a take-back's activity reads back with its before and undoes", async () => {
     const undo = { ...archiveOf(idea, "unsorted", 3), verb: "takenBack" as const, undoes: commandId(2) };
     const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: `ACT#${undo.id}`, ...undo } }));
