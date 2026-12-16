@@ -46,7 +46,7 @@ function place(toast: HTMLOutputElement | null) {
   toast?.classList.toggle("toast-top", belongsAtTop());
 }
 
-export function Toast({ text, onUndo, undoLabel = "Undo" }: { text: string; onUndo?: () => void; undoLabel?: "Undo" | "Redo" }) {
+export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: string; onUndo?: () => void; undoLabel?: "Undo" | "Redo"; onOpen?: () => void }) {
   const shown = useRef<HTMLOutputElement>(null);
   // On every render, as a new toast follows a new tap; and as the page scrolls.
   useLayoutEffect(() => {
@@ -58,6 +58,11 @@ export function Toast({ text, onUndo, undoLabel = "Undo" }: { text: string; onUn
   return (
     <output className="toast" ref={shown}>
       {text}
+      {onOpen && (
+        <button type="button" className="toast-undo" onClick={onOpen}>
+          Open
+        </button>
+      )}
       {onUndo && (
         <button type="button" className="toast-undo" onClick={onUndo}>
           {undoLabel}

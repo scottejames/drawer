@@ -3,7 +3,7 @@ import type { DrawerApi, IdeaShown } from "./backend";
 import type { ActivityId, CircleId, IdeaId, ProjectId } from "./domain";
 import { freshId } from "./fresh-id";
 import { IdeasTab } from "./ideas/IdeasTab";
-import { RetryAlert, useTapsWatched } from "./notices";
+import { RetryAlert, Toast, useTapsWatched } from "./notices";
 import { useRefresh } from "./projects/refresh";
 import { ProjectsTab, type OpenPage } from "./projects/ProjectsTab";
 import { useUndoable } from "./projects/undoable";
@@ -38,6 +38,15 @@ export function CircleTabs({
    */
   const [ideasShown, setIdeasShown] = useState(0);
   const [open, setOpen] = useState<OpenPage>();
+  /** Words typed anywhere, counted, so a Make that lands late can tell Sam has moved on. */
+  const typedCount = useRef(0);
+  useEffect(() => {
+    const typed = () => typedCount.current++;
+    addEventListener("input", typed, true);
+    return () => removeEventListener("input", typed, true);
+  }, []);
+  /** The tab and page shown now, for a Make whose answer comes later. */
+  const shownNow = useRef({ tab, open: undefined as OpenPage | undefined });
   /** Ideas being made into a Project, by their words, until the server answers. */
   const [waiting, setWaiting] = useState(new Map<IdeaId, string>());
   /** Each Make it a project made here, so Undo of one goes back to Ideas. */
@@ -67,6 +76,9 @@ export function CircleTabs({
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, [closed]);
+  useEffect(() => {
+    shownNow.current = { tab, open };
+  });
   // Coming back to the app, or a pull down, reads what's shown (review A5: Ideas read the Projects list).
   useRefresh(() => (tab === "ideas" ? setIdeasShown((count) => count + 1) : void (open ? projects.readPage(open.projectId) : readList())));
   // Braces: Chrome's scrollTo now returns a promise, which React would take for a cleanup.
@@ -100,18 +112,28 @@ export function CircleTabs({
    * (review A1, A3): a refused Make leaves Sam on Ideas, told why, and Ideas is read again.
    */
   async function make(idea: IdeaShown, ideaSaved: Promise<void>) {
-    if (waiting.has(idea.id)) return;
-    setWaiting((now) => new Map(now).set(idea.id, idea.text.trim()));
+    const words = idea.text.trim();
+    const typedBefore = typedCount.current;
+    setWaiting((now) => new Map(now).set(idea.id, words));
     // The list's reader too, so the Make is decided on this phone and the Idea held.
     await Promise.all([ideaSaved, projects.held().reader ?? projects.readList()]);
     const projectId = freshId<ProjectId>();
     const id = freshId<ActivityId>();
     makes.current.add(id);
     projects.made(projectId, idea);
-    const [saved] = await undoable.perform(`Made ${idea.text.trim()} a project.`, [{ type: "makeProject", id, circleId, ideaId: idea.id, projectId }]);
+    const saved = await projects.act({ type: "makeProject", id, circleId, ideaId: idea.id, projectId });
     setWaiting((now) => (now.delete(idea.id), new Map(now)));
-    if (saved?.outcome !== "accepted") return setIdeasShown((count) => count + 1);
-    openPage({ projectId, adding: true });
+    if (saved.outcome !== "accepted") return setIdeasShown((count) => count + 1);
+    // The page opens only if Sam hasn't moved on meanwhile; otherwise the toast offers it (review 4, Q3: a slow Make
+    // took him to Projects mid-word).
+    const { tab: tabNow, open: openNow } = shownNow.current;
+    const stayed = typedCount.current === typedBefore && tabNow === "ideas" && openNow === undefined;
+    undoable.offer({ text: `Made ${words} a project.`, undo: [id], ...(!stayed && { open: projectId }) });
+    if (stayed) openFromIdeas({ projectId, adding: true });
+  }
+
+  function openFromIdeas(page: OpenPage) {
+    openPage(page);
     onTab("projects");
   }
 
@@ -127,6 +149,7 @@ export function CircleTabs({
   }
 
   const { notice } = projects;
+  const { toast } = undoable;
   // Ideas being made into a Project here: they leave the Ideas list at once, and come back if it's undone.
   const making = new Set<IdeaId>(projects.snapshot.ideas.filter((idea) => idea.state === "promoted").map((idea) => idea.id));
   return (
@@ -141,20 +164,29 @@ export function CircleTabs({
       {/* On either tab, unless the page it's on is open, which says it by the line (an Undo of making a Project is
           refused once Sam is back on Ideas). */}
       {notice && notice.projectId !== open?.projectId && <p role={notice.quiet ? undefined : "alert"}>{notice.text}</p>}
-      {[...waiting.values()].map((words) => (
-        <p key={words} className="quiet">
+      {[...waiting].map(([ideaId, words]) => (
+        <p key={ideaId} className="quiet">
           Making {words} a project…
         </p>
       ))}
       {/* On either tab: a Make waits here too. */}
       {projects.failing && <RetryAlert onRetry={projects.tryAgain}>Not saved yet. Check your connection.</RetryAlert>}
       <div hidden={tab !== "projects"}>
-        <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={openPage} onClose={() => closePage()} onUndo={undo} onToIdeas={() => show("ideas")} />
+        <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={openPage} onClose={() => closePage()} onToIdeas={() => show("ideas")} />
       </div>
       {ideasShown > 0 && (
         <div hidden={tab !== "ideas"}>
           <IdeasTab api={api} circleId={circleId} onUnsaved={(now) => onUnsaved("ideas", now)} making={making} onMake={make} readAgain={ideasShown - 1} settled={projects.idle} />
         </div>
+      )}
+      {/* On either tab, so a Make that lands once Sam has moved on can offer its page. */}
+      {toast && (
+        <Toast
+          text={toast.text}
+          undoLabel={toast.undone ? "Redo" : "Undo"}
+          onUndo={() => undo(toast.undo)}
+          onOpen={toast.open && (() => toast.open && openFromIdeas({ projectId: toast.open }))}
+        />
       )}
     </>
   );

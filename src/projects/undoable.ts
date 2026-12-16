@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { ActivityId, CircleId, Command } from "../domain";
+import type { ActivityId, CircleId, Command, ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import type { Saved } from "../ideas/save-watcher";
 import { useToast } from "../notices";
@@ -10,6 +10,8 @@ export interface Undoable {
   undo: readonly ActivityId[];
   /** Set on a toast for an Undo, whose button is Redo; a Redo's toast offers Undo again. */
   undone?: true;
+  /** A Project made once Sam had moved on: the toast offers to open it (review 4, Q3). */
+  open?: ProjectId;
 }
 
 /** The Projects tab's one toast: each action says what it did, with an Undo of all of it for 6 seconds. */

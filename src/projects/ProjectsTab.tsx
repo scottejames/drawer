@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { visibleProjects, type ActivityId, type PersonId, type ProjectId } from "../domain";
-import { RetryAlert, Toast } from "../notices";
+import { visibleProjects, type PersonId, type ProjectId } from "../domain";
+import { RetryAlert } from "../notices";
 import { ProjectPage } from "./ProjectPage";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
@@ -19,7 +19,6 @@ export function ProjectsTab({
   open,
   onOpen,
   onClose,
-  onUndo,
   onToIdeas,
 }: {
   projects: Projects;
@@ -28,7 +27,6 @@ export function ProjectsTab({
   onOpen: (open: { projectId: ProjectId }) => void;
   /** Back to the list, which is read again. */
   onClose: () => void;
-  onUndo: (ids: readonly ActivityId[]) => void;
   onToIdeas: () => void;
 }) {
   const { readList } = projects;
@@ -92,7 +90,6 @@ export function ProjectsTab({
           )}
         </>
       )}
-      {undoable.toast && <Toast text={undoable.toast.text} undoLabel={undoable.toast.undone ? "Redo" : "Undo"} onUndo={() => onUndo(undoable.toast?.undo ?? [])} />}
     </>
   );
 }

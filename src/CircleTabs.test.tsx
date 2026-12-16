@@ -203,3 +203,28 @@ test("coming back to the app on the Ideas tab reads Ideas: one captured on Sam's
 
   await vi.waitFor(() => expect(ideaRows()).toContain("Ring the vet"));
 });
+
+test("a Make that lands after Sam has started typing a new Idea leaves him there, with Open on the toast (review 4, Q3)", async () => {
+  const { sam } = samAndJo();
+  await threeIdeas(sam);
+  const { act: send } = sam.api;
+  let arrive = () => {};
+  const slow = new Promise<void>((settle) => (arrive = settle));
+  vi.spyOn(sam.api, "act").mockImplementation(async (command) => {
+    if (command.type === "makeProject") await slow;
+    return send(command);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Fix the gate" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make it a project" }));
+  await screen.findByText("Making Fix the gate a project…");
+
+  fireEvent.input(screen.getByLabelText("New idea"), { target: { value: "Ring the" } });
+  arrive();
+
+  await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("Made Fix the gate a project.OpenUndo"));
+  expect(selected()).toBe("Ideas");
+  expect(screen.getByLabelText<HTMLInputElement>("New idea").value).toBe("Ring the");
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Open" }));
+  expect(selected()).toBe("Projects");
+  expect(screen.getByRole("heading", { name: "Fix the gate" })).toBeDefined();
+});
