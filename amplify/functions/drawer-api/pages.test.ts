@@ -105,6 +105,64 @@ describe("the project query", () => {
   });
 });
 
+describe("a paste is saved all or nothing, and taken back in one step (Scott, 16 Dec)", () => {
+  const pasted = (ns: number[], id = commandId(1)): Command => ({
+    type: "addLines",
+    id,
+    ...on,
+    lines: ns.map((n) => ({ lineId: lineId(n), words: `Line ${n}`, kind: "plain" as const, position: positions[n] as Position })),
+  });
+  const josPage = (repository: FakeRepository) => ask(repository, "sub-jo", "project", { circleId: home.id, projectId: samsProject.id });
+
+  test("one write: Jo's page shows every line of it at once, under one action", async () => {
+    const repository = fakeRepository(people, [page([])]);
+
+    expect(await act(repository, "sub-sam", pasted([1, 2, 3]))).toEqual(accepted);
+    expect(repository.writes).toBe(1);
+    expect(await josPage(repository)).toMatchObject({ lines: [{ id: lineId(1) }, { id: lineId(2) }, { id: lineId(3) }], activity: [{ verb: "lines.added", lineIds: [lineId(1), lineId(2), lineId(3)] }] });
+  });
+
+  test("a write that fails on one line part-way (its id taken meanwhile, the Project untouched) leaves nothing of the paste saved", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    // Only the second line's condition fails: the Project's newest action is as Sam's decision saw it.
+    repository.beforeNextWrite = () => repository.meanwhile(home.id, (stored) => void stored.lines.push(lineOn(samsProject, 2)));
+
+    expect(await act(repository, "sub-sam", pasted([1, 2, 3]))).toEqual(notFound);
+    expect(repository.writes).toBe(1);
+    expect(linesOf(repository).map((line) => line.id)).toEqual([lineId(2)]);
+    expect(repository.stored(home.id)).toMatchObject({ projects: [samsProject], activity: [] });
+  });
+
+  test("a resend whose first delivery lands between its reads and its write is answered as done: every line once, one action", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    landsFirst(repository, sam, pasted([1, 2, 3]));
+
+    expect(await act(repository, "sub-sam", pasted([1, 2, 3]))).toEqual(accepted);
+    expect(linesOf(repository).map((line) => line.id)).toEqual([lineId(1), lineId(2), lineId(3)]);
+    expect(repository.stored(home.id).activity.map((action) => action.verb)).toEqual(["lines.added"]);
+  });
+
+  test("Jo ticks a line while the paste is on its way: it's decided again and lands whole, once", async () => {
+    const repository = fakeRepository(people, [page([tick(9)])]);
+    landsFirst(repository, jo, mark("tickLine", 9, commandId(2)));
+
+    expect(await act(repository, "sub-sam", pasted([1, 2, 3]))).toEqual(accepted);
+    expect(repository.writes).toBe(2);
+    expect(linesOf(repository).map((line) => line.id)).toEqual([lineId(9), lineId(1), lineId(2), lineId(3)]);
+  });
+
+  test("Undo takes back every line in one write, and Redo brings them all back", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    expect(await act(repository, "sub-sam", pasted([1, 2, 3]))).toEqual(accepted);
+
+    expect(await act(repository, "sub-sam", takeBack(commandId(1)))).toEqual(accepted);
+    expect(await josPage(repository)).toMatchObject({ lines: [] });
+    expect(await act(repository, "sub-sam", takeBack(commandId(20), commandId(21)))).toEqual(accepted);
+    expect(await josPage(repository)).toMatchObject({ lines: [{ id: lineId(1) }, { id: lineId(2) }, { id: lineId(3) }] });
+    expect(repository.writes).toBe(3);
+  });
+});
+
 describe("acting on a page", () => {
   test("making a Project, adding a line and ticking it: each is written, and the page shows it", async () => {
     const idea = { ...ideaBy(sam, 1), text: "Tyres" };

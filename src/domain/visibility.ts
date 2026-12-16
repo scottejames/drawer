@@ -1,6 +1,6 @@
 import type { ActivityId, IdeaId, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import { byPosition } from "./position";
-import type { Activity, CircleSnapshot, Idea, Line, Member, PageActivity, Project } from "./records";
+import { linesOf, type Activity, type CircleSnapshot, type Idea, type Line, type Member, type PageActivity, type Project } from "./records";
 
 export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome: "refused"; reason: "notFound" };
 
@@ -98,13 +98,13 @@ export function lineSeenBy(person: PersonId, lineId: LineId, snapshot: CircleSna
 }
 
 /**
- * The newest action on a line, for "Jo has changed this since" when a Save or Undo is refused: its `by` is who
+ * The newest action on any of these lines (one, or a paste's), for "Jo has changed this since" when a Save or Undo is refused: its `by` is who
  * (a tick, a drop or an Undo leave no words in `earlier`, so it can't come from there). For PR 3, from the
  * activity the page read returns: PR 3 names the newest action by someone else, and says "you, on another
  * device" only when there's none.
  */
-export function lastActionOn(lineId: LineId, activity: readonly Activity[]): PageActivity | undefined {
-  return activity.filter((action): action is PageActivity => "lineId" in action && action.lineId === lineId).toSorted(latestFirst)[0];
+export function lastActionOn(lineIds: readonly LineId[], activity: readonly Activity[]): PageActivity | undefined {
+  return activity.filter((action): action is PageActivity => linesOf(action).some((id) => lineIds.includes(id))).toSorted(latestFirst)[0];
 }
 
 /**
@@ -118,14 +118,14 @@ function latestFirst(a: { at: ServerTime; id: ActivityId }, b: { at: ServerTime;
 
 /**
  * Who to name in "Jo has changed this since", when a command by `refused` is refused: the newest action by anyone
- * else on the line, or anywhere on the page for a command on the Project itself (decision 40). Only what's news
+ * else on the line (on any of them, for a paste's Undo), or anywhere on the page for a command on the Project itself (decision 40). Only what's news
  * counts (sim Jo and re-check 8, 16 Dec): an action the phone hadn't `seen` when the command was made, or, for a
  * command made knowing the line's or title's last change (`knew`), a change of words after that one. So an older
  * action by someone else, even the line's add, isn't blamed. None means it was `refused` themselves, on another
  * device.
  */
 export function changedSinceBy(
-  on: { projectId: ProjectId; lineId?: LineId },
+  on: { projectId: ProjectId; lines?: readonly LineId[] },
   activity: readonly Activity[],
   refused: PersonId,
   seen: readonly Activity[] = [],
@@ -135,7 +135,7 @@ export function changedSinceBy(
   const last = activity.find((action) => action.id === knew?.change);
   const reworded = (action: Activity) => knew !== undefined && "reworded" in action && action.reworded === true && (last === undefined || latestFirst(action, last) < 0);
   const byOthers = activity.filter((action) => action.by !== refused && (!known.has(action.id) || reworded(action)));
-  return on.lineId === undefined ? lastActionOnPage(on.projectId, byOthers) : lastActionOn(on.lineId, byOthers);
+  return on.lines === undefined || on.lines.length === 0 ? lastActionOnPage(on.projectId, byOthers) : lastActionOn(on.lines, byOthers);
 }
 
 /** The newest action anywhere on a Project's page, newest as for `lastActionOn`. */

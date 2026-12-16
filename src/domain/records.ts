@@ -123,6 +123,7 @@ export const pageVerbs = [
   "project.archived",
   "project.broughtBack",
   "line.added",
+  "lines.added",
   "line.changed",
   "line.ticked",
   "line.unticked",
@@ -160,13 +161,15 @@ export interface MemberActivity extends Recorded {
 }
 
 /**
- * An action on a Project's page: on the Project itself (no `lineId`) or on one line. A Project's fields
+ * An action on a Project's page: on the Project itself (no `lineId`), on one line, or on a paste's lines (`lineIds`). A Project's fields
  * are only `removedAt` and `archived`. Words are never here: a change keeps the words it replaced in the record's `earlier`.
  */
 export interface PageActivity extends Recorded {
   verb: (typeof pageVerbs)[number] | "takenBack";
   projectId: ProjectId;
   lineId?: LineId;
+  /** Every line a paste added, in order, in place of `lineId`: its Undo takes them all back, and its Redo brings them back. */
+  lineIds?: readonly LineId[];
   /** Absent for a create: there was nothing before. Holds only the fields it changed. */
   before?: PageFields;
   after: PageFields;
@@ -176,6 +179,12 @@ export interface PageActivity extends Recorded {
   idea?: { id: IdeaId; before: IdeaFields; after: IdeaFields };
   /** Set on a take-back: the activity it took back. */
   undoes?: ActivityId;
+}
+
+/** The lines an action names: one, every line of a paste, or none for an action on the Project itself. */
+export function linesOf(action: Activity): readonly LineId[] {
+  if (!("projectId" in action)) return [];
+  return action.lineIds ?? (action.lineId === undefined ? [] : [action.lineId]);
 }
 
 /**

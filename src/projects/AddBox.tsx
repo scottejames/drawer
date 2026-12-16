@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import { checkIdeaWords, following, goesAfter, infer, inferPasted, linkIn, linkName, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { checkIdeaWords, following, goesAfter, infer, inferPasted, linkIn, linkName, pasteLimit, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type PastedLine, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -19,6 +19,9 @@ export interface Adding {
   addedAt?: number;
 }
 
+/** "1 line", "3 lines". */
+const count = (lines: readonly unknown[]) => `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+
 /** Enter on an empty box this soon after an add is a key pressed again, not a gap. */
 const enterAgain = 300;
 const switchTo = { plain: "tick", tick: "plain", heading: "keepPlain" } as const;
@@ -35,7 +38,8 @@ export function AddBox({
   page: readonly Line[];
   adding: Adding;
   onChange: (adding: Adding) => void;
-  onAdd: (text: string, commands: Command[]) => void;
+  /** With the lines as shown, so a refused paste can be shown again. */
+  onAdd: (text: string, command: Command, lines: Inferred[]) => void;
   onClose: () => void;
   ids: { circleId: Command["circleId"]; projectId: ProjectId };
 }) {
@@ -80,22 +84,26 @@ export function AddBox({
   }
   const atNow = () => box.current?.getBoundingClientRect().top;
 
-  const addLine = (line: Inferred, position: Line["position"]): AddLine => {
+  const newLine = (line: Inferred, position: Line["position"]): PastedLine => {
     // The first web address is the line's link; the other words are its name (Scott, 16 Dec).
     const { words, url } = linkIn(line.words);
-    return { type: "addLine", id: freshId(), ...ids, lineId: freshId(), words, kind: line.kind, ...(line.listItem && { listItem: true }), position, ...(url !== undefined && { url }) };
+    return { lineId: freshId(), words, kind: line.kind, ...(line.listItem && { listItem: true }), position, ...(url !== undefined && { url }) };
   };
 
-  /** Adds these lines one after another, says where, and holds the box under the last, with `next` for what follows. */
-  function addLines(lines: readonly Inferred[], where: Where, after: LineId | undefined, say: (place: string) => string, next: (last: LineId) => Partial<Adding>) {
+  /**
+   * Adds these lines one after another, says where, and holds the box under the last, with `next` for what follows.
+   * A paste is one command, saved all or nothing (Scott, 16 Dec).
+   */
+  function addLines(lines: Inferred[], where: Where, after: LineId | undefined, say: (place: string) => string, next: (last: LineId) => Partial<Adding>, pasted = false) {
     const positions = placesFor(page, where, after, lines.length);
-    const commands = lines.flatMap((line, n) => {
+    const made = lines.flatMap((line, n) => {
       const position = positions[n];
-      return position ? [addLine(line, position)] : [];
+      return position ? [newLine(line, position)] : [];
     });
-    const [first, last] = [commands[0], commands.at(-1)];
+    const [first, last] = [made[0], made.at(-1)];
     if (!first || !last) return;
-    onAdd(say(placeText(first.position)), commands);
+    const command: Command = pasted ? { type: "addLines", id: freshId(), ...ids, lines: made } : { type: "addLine", id: freshId(), ...ids, ...first };
+    onAdd(say(placeText(first.position)), command, lines);
     onChange({ ...adding, after: last.lineId, pasted: undefined, escape: undefined, text: "", heldAt: atNow(), addedAt: Date.now(), ...next(last.lineId) });
   }
 
@@ -118,11 +126,11 @@ export function AddBox({
     onChange({ ...adding, pasted, tooLong: false });
   }
 
-  const addPasted = (pasted: Inferred[]) => addLines(pasted, adding.where, adding.after, (place) => `Added ${pasted.length} lines${place}.`, () => ({}));
-
+  const addPasted = (pasted: Inferred[]) => addLines(pasted, adding.where, adding.after, (place) => `Added ${count(pasted)}${place}.`, () => ({}), true);
 
   if (adding.pasted) {
     const { pasted } = adding;
+    const tooMany = pasted.length > pasteLimit;
     return (
       <div className="add-box">
         <ul className="pasted" aria-label="Pasted lines">
@@ -136,9 +144,10 @@ export function AddBox({
             </li>
           ))}
         </ul>
+        {tooMany && <p role="alert">That's {pasted.length} lines: a paste can add up to {pasteLimit} at a time.</p>}
         <div className="field-row">
-          <button type="button" className="btn btn-primary" onClick={() => addPasted(pasted)}>
-            Add {pasted.length} lines
+          <button type="button" className="btn btn-primary" disabled={tooMany} onClick={() => addPasted(pasted)}>
+            Add {count(pasted)}
           </button>
           <button type="button" className="link" onClick={() => onChange({ ...adding, pasted: undefined })}>
             Cancel

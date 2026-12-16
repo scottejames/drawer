@@ -2,6 +2,7 @@ import {
   idFrom,
   inviteHashFrom,
   lineKinds,
+  pasteLimit,
   positionFrom,
   type ActivityId,
   type CircleId,
@@ -9,6 +10,7 @@ import {
   type IdeaId,
   type LineId,
   type PageCommand,
+  type PastedLine,
   type ProjectId,
 } from "../../../src/domain";
 
@@ -51,7 +53,6 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
   const page = { ...envelope, projectId };
   const lineId = idFrom<LineId>(sent["lineId"]);
   const ideaId = idFrom<IdeaId>(sent["ideaId"]);
-  const position = positionFrom(sent["position"]);
   const title = sent["title"];
   const shown = shownFrom(sent);
   // Optional, so left out is fine; anything else sent (null included) must read, or the command is refused.
@@ -62,10 +63,15 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
     case "renameProject":
       return typeof title === "string" && seen ? { type: "renameProject", ...page, title, ...(lastChange && { lastChange }) } : undefined;
     case "addLine": {
-      // Optional; the core checks it's an address a line may link to.
-      const url = sent["url"];
-      const link = url === undefined || typeof url === "string";
-      return lineId && shown && position && link ? { type: "addLine", ...page, lineId, ...shown, position, ...(typeof url === "string" && { url }) } : undefined;
+      const line = pastedLineFrom(sent);
+      return line && { type: "addLine", ...page, ...line };
+    }
+    case "addLines": {
+      const sentLines: unknown = sent["lines"];
+      // Refused before any read: each line costs one.
+      if (!Array.isArray(sentLines) || sentLines.length === 0 || sentLines.length > pasteLimit) return undefined;
+      const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? pastedLineFrom(each as Sent) : undefined));
+      return lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
     }
     case "changeLine":
       return lineId && shown && seen && untick
@@ -84,6 +90,17 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
     default:
       return undefined;
   }
+}
+
+/** A new line, alone or in a paste: its id, place, words and kind as the label showed, and its link. */
+function pastedLineFrom(sent: Sent): PastedLine | undefined {
+  const lineId = idFrom<LineId>(sent["lineId"]);
+  const position = positionFrom(sent["position"]);
+  const shown = shownFrom(sent);
+  // Optional; the core checks it's an address a line may link to.
+  const url = sent["url"];
+  const link = url === undefined || typeof url === "string";
+  return lineId && shown && position && link ? { lineId, ...shown, position, ...(typeof url === "string" && { url }) } : undefined;
 }
 
 /** The words and kind the label showed. `listItem` is true or left out, as the core stores it. */

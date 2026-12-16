@@ -127,7 +127,7 @@ export function CircleTabs({
     // took him to Projects mid-word).
     const { tab: tabNow, open: openNow } = shownNow.current;
     const stayed = typedCount.current === typedBefore && tabNow === "ideas" && openNow === undefined;
-    undoable.offer({ text: `Made ${words} a project.`, undo: [id], made: projectId, ...(!stayed && { open: projectId }) });
+    undoable.offer({ text: `Made ${words} a project.`, undo: id, made: projectId, ...(!stayed && { open: projectId }) });
     if (stayed) openFromIdeas({ projectId, adding: true });
   }
 
@@ -141,13 +141,13 @@ export function CircleTabs({
    * Redo opens the page again, unless Sam has moved on meanwhile, as for a slow Make (live check, 16 Dec). Any Undo
    * or Redo may change an Idea (a Redo of a Make sorts it again: ui test 2, N1), so Ideas, once shown, is read again.
    */
-  function undo(ids: readonly ActivityId[]) {
+  function undo(activityId: ActivityId) {
     const { made, undone: redoing } = undoable.toast ?? {};
     const typedBefore = typedCount.current;
     const before = shownNow.current;
-    const answered = undoable.undo(ids);
-    void answered?.then((saves) => {
-      if (saves.some((saved) => saved.outcome !== "accepted")) return;
+    const answered = undoable.undo(activityId);
+    void answered?.then((saved) => {
+      if (saved.outcome !== "accepted") return;
       if (made !== undefined && !redoing) return (closePage(true), show("ideas"));
       setIdeasShown((count) => (count > 0 ? count + 1 : 0));
       if (made === undefined) return;

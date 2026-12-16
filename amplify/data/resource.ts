@@ -61,6 +61,8 @@ export const schema = a.schema({
     verb: a.string().required(),
     projectId: a.id().required(),
     lineId: a.id(),
+    /** A paste's lines, in place of `lineId`: its Undo takes them all back at once. */
+    lineIds: a.id().array(),
     before: a.ref("LineFields"),
     after: a.ref("LineFields").required(),
     reworded: a.boolean(),

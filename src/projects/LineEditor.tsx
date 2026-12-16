@@ -29,10 +29,10 @@ export function LineEditor({
   who: (person: Line["createdBy"]) => string;
   when: (at: Line["createdAt"]) => string;
   send: (command: Command) => Promise<Saved>;
-  /** Sends them with a toast; an Undo's toast (`undoing`) offers Redo. */
-  perform: (text: string, commands: Command[], undoing?: boolean) => void;
-  /** A toast whose Undo takes back these actions, already sent. */
-  toast: (text: string, undo: ActivityId[]) => void;
+  /** Sends it with a toast; an Undo's toast (`undoing`) offers Redo. */
+  perform: (text: string, command: Command, undoing?: boolean) => void;
+  /** A toast whose Undo takes back this action, already sent. */
+  toast: (text: string, undo: ActivityId) => void;
   /** Tells the page there are words here a reload would lose. */
   typed: (box: "edit", words: boolean) => void;
   /** Why the last Save didn't happen: said by the words, above the buttons, so it's on screen on a phone. */
@@ -98,7 +98,7 @@ export function LineEditor({
     busy.current = false;
     if (saved.outcome === "accepted") {
       keepWords(box, undefined);
-      toast(`Saved: ${shown.label}.`, [id]);
+      toast(`Saved: ${shown.label}.`, id);
       return onClose(true);
     }
     // Refused: the page has been read again. The words stay, and a second Save is made knowing what's there now.
@@ -126,7 +126,7 @@ export function LineEditor({
       {changed && (
         <p className="meta">
           Changed by {who(changed.by)}, {when(changed.at)}
-          <button type="button" className="btn btn-secondary btn-compact" onClick={() => (perform("Undone.", [{ type: "takeBack", id: freshId(), ...ids, activityId: changed.id }], true), onClose())}>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={() => (perform("Undone.", { type: "takeBack", id: freshId(), ...ids, activityId: changed.id }, true), onClose())}>
             Undo that change
           </button>
         </p>
@@ -135,7 +135,7 @@ export function LineEditor({
         <button type="submit" className="btn btn-primary">
           Save
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => (perform("Dropped.", [{ type: "dropLine", id: freshId(), ...ids, lineId: line.id }]), onClose(true))}>
+        <button type="button" className="btn btn-secondary" onClick={() => (perform("Dropped.", { type: "dropLine", id: freshId(), ...ids, lineId: line.id }), onClose(true))}>
           Drop
         </button>
         <button type="button" className="link" onClick={() => onClose()}>

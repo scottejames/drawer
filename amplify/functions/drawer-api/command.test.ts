@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { commandId, home, ideaId, lineId, positions, projectId, tokenHash } from "../../../src/domain/fixtures";
+import { pasteLimit } from "../../../src/domain";
 import { commandFrom } from "./command";
 
 const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: " Fix the gate " };
@@ -10,6 +11,8 @@ const invite = { type: "invite", id: commandId(4), circleId: home.id, email: " J
 const page = { id: commandId(5), circleId: home.id, projectId: projectId(1) };
 const renameProject = { ...page, type: "renameProject", title: "Snow tyres", lastChange: commandId(4) };
 const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0], url: "https://pitchup.com/x" };
+const pastedLine = { lineId: lineId(2), words: "Tent", kind: "tick", position: positions[1] };
+const addLines = { ...page, type: "addLines", lines: [{ lineId: lineId(1), words: "Packing", kind: "heading", position: positions[0] }, pastedLine, { ...pastedLine, lineId: lineId(3), words: "", kind: "plain", url: "https://pitchup.com/x" }] };
 const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
 const marks = (["tickLine", "untickLine", "dropLine", "bringBackLine"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
@@ -20,7 +23,7 @@ describe("reading a command at the boundary", () => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
-  test.each([renameProject, addLine, changeLine, ...marks, makeProject, ...archiving])("reads $type on a page, and nothing else that was sent", (sent) => {
+  test.each([renameProject, addLine, addLines, changeLine, ...marks, makeProject, ...archiving])("reads $type on a page, and nothing else that was sent", (sent) => {
     expect(commandFrom({ ...sent, createdBy: "someone else", done: { by: "someone else" }, earlier: [] })).toEqual(sent);
   });
 
@@ -34,6 +37,10 @@ describe("reading a command at the boundary", () => {
     const without: Record<string, unknown> = { ...sent };
     delete without[field];
     expect(commandFrom(without)).toEqual(without);
+  });
+
+  test("reads each line of a paste, and nothing else that was sent with it", () => {
+    expect(commandFrom({ ...addLines, lines: addLines.lines.map((line) => ({ ...line, createdBy: "someone else", earlier: [] })) })).toEqual(addLines);
   });
 
   test("reads a command sent as a JSON string, as AppSync may pass AWSJSON", () => {
@@ -67,6 +74,12 @@ describe("reading a command at the boundary", () => {
     ["a position that isn't a key", { ...addLine, position: "A1" }],
     ["a link that isn't a string", { ...addLine, url: { href: "https://pitchup.com" } }],
     ["a line with no position", { ...addLine, position: undefined }],
+    ["a paste with no lines field", { ...addLines, lines: undefined }],
+    ["a paste of no lines", { ...addLines, lines: [] }],
+    [`a paste of ${pasteLimit + 1} lines, refused before reading any`, { ...addLines, lines: Array.from({ length: pasteLimit + 1 }, () => pastedLine) }],
+    ["a paste whose lines aren't a list", { ...addLines, lines: pastedLine }],
+    ["a paste with one line that doesn't read", { ...addLines, lines: [pastedLine, { ...pastedLine, lineId: "LINE#1" }] }],
+    ["a paste with a line that isn't an object", { ...addLines, lines: [pastedLine, "Tent"] }],
     ["a change with no Project", { ...changeLine, projectId: undefined }],
     ["a change whose untick isn't true", { ...changeLine, untick: "yes" }],
     ["a change whose change seen is null: leave a field out, never send null", { ...changeLine, lastChange: null }],
