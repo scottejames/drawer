@@ -31,7 +31,7 @@ Words in **bold** are from [`GLOSSARY.md`](../GLOSSARY.md). On screen a piece of
 ## 3. Records
 
 ### Circle (S1)
-`name` (shown on the invite, "Join Home"); `timeZone` (default `Europe/London`; arrives with Later, the first rule that needs a local day).
+`name` (shown on the invite, "Join Home"); `timeZone` (slice 3: `Europe/London` for Home). "Today" for dates, Hide till tomorrow and "was 12 Jan" is the date in this zone, for everyone in the Circle, whatever their phone says (Scott, 16 Dec; a one-way door, §9).
 
 ### Person (S1)
 - `personId` is our own global id, not the Cognito `sub`. A `COGNITO#{sub}` lookup maps to it, so a rebuilt user pool means re-linking, not rewriting data. Email lives only in Cognito and pending invites. There's no Person record type in the domain core, only `PersonId`.
@@ -44,7 +44,7 @@ Words in **bold** are from [`GLOSSARY.md`](../GLOSSARY.md). On screen a piece of
 - `circleId`, `tokenHash`, `email`, `expiresAt` (7 days, seconds, for TTL), `createdBy`. Making one is an `act` command; the app makes the token and sends only its SHA-256. Drawer sends no email: the inviter shares the link. Joining: §6.3.
 
 ### Idea (S1)
-- `text` exactly as typed (at most 1,000 characters as a person counts them, not blank); `state`: `unsorted` | `later` | `archived` | `promoted` | `added` (`added` is unused since Add to a Project was removed); `laterUntil?` (slice 3, a local date); `archivedIn?` (the Archive's activity id, so Bring back from the Archived row can name it).
+- `text` exactly as typed (at most 1,000 characters as a person counts them, not blank); `state`: `unsorted` | `later` | `archived` | `promoted` | `added` (`added` is unused since Add to a Project was removed); `laterUntil?` (slice 4, a local date); `archivedIn?` (the Archive's activity id, so Bring back from the Archived row can name it); `earlier: { words, activityId }[]` (slice 3b: words an edit replaced, oldest first, only ever added to, as on a line, so editing an Idea's words has Undo; Scott, 16 Dec).
 - Tapping an Idea offers **Make it a project** and **Archive**. Only its author can archive it.
 - **Visible only to its author in every state**, including Later and archived. Its words reach others only as a copy, when it's made into a Project.
 - The Ideas list is newest first, by `id`.
@@ -57,7 +57,7 @@ Words in **bold** are from [`GLOSSARY.md`](../GLOSSARY.md). On screen a piece of
 | `removedAt?` | Taking back its creation, allowed only while it has no lines and was never renamed (decision 31). |
 | `archived?` | `{ by, at }`. Anyone who can change it can archive it. It moves to an **Archived (n)** row, keeps everything, and is read-only until brought back: every change, and any Undo but of the Archive, is `changedSince` (decision 55). |
 | `sharedWith?` | Slice 4. Absent: open. |
-| `pinnedLineId?` | Slice 3. The next step: one pinned open Tick, or none. Pin, unpin and ticking the pinned line change it on condition of its current value. Nothing is pinned automatically. |
+| `pinnedLineId?` | Slice 3b. The next step: one pinned open Tick, or none, pinned from the line's menu ("Make this the next step"); the line stays where it is (P20). Pin, unpin and ticking the pinned line change it on condition of its current value. Nothing is pinned automatically. |
 | `thingIds` | St4. The Things it uses. |
 | `state`, `combinedInto?` | St5, for Combine (§5.5). There is no finished state: a Project falls quiet when it has no open Ticks, no future Dates and no open Waiting on. |
 
@@ -70,18 +70,19 @@ Every line has `projectId`, `createdBy`, `createdAt`, `kind`, `words` (trimmed, 
 |---|---|---|
 | Plain | `listItem?` (shown with a bullet) | slice 2 |
 | Heading | none | slice 2 |
-| Tick | `done?`, `todo?` (a Member), `date?` and `dateText?` (a Tick with a date) | slice 2 (`todo` and dates: slice 3) |
-| Waiting on | `waitOn` (a name as typed, usually someone outside the Circle), `since`, `chased?` | slice 3 |
-| Date | `date` (ISO), `dateText` (the date as typed in the words), `agree?` (Members), `agreedBy?`, `was?` (the date it moved from) | slice 3 |
+| Tick | `done?`, `todo?` (a Member: "For Jo"), `date?` and `dateText?` (a Tick with a date, typed "-- …") | slice 2 (`todo` and dates: slice 3a) |
+| Waiting on | `waitOn` (a name as typed, usually someone outside the Circle: "Dan", "the plumber"); `since` (the server's date, in the Circle's zone, when it was added); `chased?` (the date someone last tapped I chased them; who is in the activity); `ended?: { by, at }` (a mark, set by Still waiting? No; the line stays as "No longer waiting on Dan", with Bring back) | slice 3a |
+| Date | `date` (ISO), `dateText` (the date as typed in the words), `agree?` (one Member, 3b), `agreed?` (when they said Fine by me, 3b). "was 12 Jan" isn't stored: it's shown from the Change date activity's `before.date` until the end of the next day | slice 3a (agree: 3b) |
 
 - **A blank line** is a Plain line whose words are "" (Enter on an empty box), shown as a small gap. Only an add may have no words; a blank line is removed by Drop (decision 57).
 - **One Tick is one action by one person.** "Call Oakfield Dental to book Izzy's and Theo's check-ups" is one call, so one Tick; what it produces is one Date each.
 - A Date has no time field (a time stays in the words) and no status: a cancelled Date is dropped with the reason "cancelled"; a missed one is moved or dropped.
-- **The server doesn't re-infer.** The client sends the kind and fields the person accepted. The server checks their shape: `dateText` occurs in the words, `date` is a real date, `todo` and `agree` pass the audience check (§4.4). It never rejects a past Date, because Move date can make one. "Today" is the date in the Circle's time zone, and today isn't past.
-- `todo` is matched from "@Jo" or "Jo to …" against this Circle's Member names. If Jo can't see the page, the label says "Jo can't see this page" and the line isn't Jo's to do.
+- **The server doesn't re-infer.** The client sends the kind and fields the person accepted. The server checks their shape: `dateText` occurs in the words, `date` is a real date, `todo` and `agree` pass the audience check (§4.4). It never rejects a past Date, because Change date can make one. "Today" is the date in the Circle's time zone, and today isn't past.
+- `todo` is matched from "@Jo" or "Jo to …" against this Circle's Member names, whole names only. Anyone else is just words. If Jo can't see the page (slice 4), the label says "Jo can't see this page" and the line isn't Jo's to do. On screen it's "For Jo", or "For you".
+- How the words set the kind and fields is one table in [ADR 0005](adr/0005-meaning-inferred-at-entry.md#the-cues-from-16-dec-2026-slice-3-one-table) (Scott, 16 Dec).
 
 ### Note (St2): one entry in a Project's Notes
-`projectId`, `text?`, `photoKey?` (one photo), `lineId?` (for "What happened?"). Can't be edited; can be removed, and the removal taken back. Newest first. **Notes about actions aren't stored:** they're rendered from the activity record, and only for what the page can no longer show (P21). A tick isn't repeated in Notes; its Undo is on the line.
+`projectId`, `text?`, `photoKey?` (one photo; St4, not slice 3), `lineId?` (for "What happened?"). Can't be edited (remove it and add it again); can be removed, and the removal brought back. Newest first. No replies. **Notes about actions aren't stored:** they're rendered from the activity record, shown grey, and only for what the page can no longer show (P21). In slice 3 only **Done** and **Couldn't do it** on the next step card write one (Scott, 16 Dec); I chased them and Change date don't, because the line shows them. A tick from the page isn't repeated in Notes; its Undo is on the line.
 
 ### Thing (St4)
 `name`; `role?` (a plain string, "garage", grouping Things that stand in for each other); `oneToUseSince?`; `sharedWith?` (starts as the Project's when first made inside a private Project, then independent); `retiredAt?`, `retiredWhy?`.
@@ -137,10 +138,10 @@ Each line has a position key: a base-36 fraction as a string, never ending in "0
 ### 5.3 "New since you looked"
 A line, note or reply is **new** for a Member if someone else added or changed it (from the activity) after their `seen` time for that Project, and it passes the visibility filter. Taken-back actions are dropped. The server refuses a command whose id time is more than 10 minutes from its clock, so activity stays in order.
 
-### 5.4 Later and Back tomorrow
+### 5.4 Later, Hide till tomorrow and "For you"
 - **Later** on an Idea sets `state = later` and `laterUntil` (a week or a month on the phone; pick a day on desktop). **Coming back is derived, not scheduled:** the Ideas list shows ones whose date is today or earlier, marked "back". No timer.
-- **Back tomorrow** on a Tick sets it aside for one Member: `ASIDE#{personId}#{lineId}` with `until` and a TTL. Not recorded, not counted, never shown to anyone else.
-- **"For you"** counts open Ticks whose `todo` is you and that aren't set aside. Dates never count.
+- **Hide till tomorrow** (was Back tomorrow; it sends nothing) is offered only on your own open Ticks (For you), in the line's menu (3a) and on the next step card (3b). It sets the Tick aside for you: `ASIDE#{personId}#{lineId}` with `until` (tomorrow, a local date in the Circle's zone, worked out when it's tapped) and a TTL for tidying. The read compares `until` with today, never relies on the TTL (which can lag by days). It only takes the Tick out of your count; it changes nothing on the page or the card. Not recorded, never shown to anyone else.
+- **"For you"** counts open Ticks whose `todo` is you and that aren't set aside: "2 for you" on the Projects list. A line shows "For Jo", or "For you" when it's yours. Dates never count.
 
 ### 5.5 Combine (St5)
 - Combining A into B sets `A.state = combined`, `A.combinedInto = B`, and writes **the intersection of both audiences** to `sharedWith` on both, in one transaction (open counts as everyone). It warns first if that narrows either side, and is refused if it would drop either creator. To-dos and asks of anyone left out are cleared, as in §4.4.
@@ -200,9 +201,9 @@ Plain search (St2) runs in the Lambda. If AI Ask (St3) exceeds AppSync's ~30 s, 
 - **Taking back** is a new command that applies the activity's `before`, on one condition for every record: **what this activity wrote must still be there.** Non-text fields still equal `after`; for words, the newest `earlier` entry is this activity's. If not, the Member sees "Jo has changed this since" (naming the person behind the newest action on that line, decision 40) and nothing is overwritten.
 - **Taking back an edit pushes, never pops:** the words it replaces go onto `earlier` under the take-back's own id, so a take-back can itself be taken back. Every change of a line or title adds to `earlier`, and the editor sends the change it saw (decision 29).
 - **Taking back a create** sets `removedAt`, only while the record is exactly as created (decision 31). Its children are hidden with it.
-- **Where you take things back:** where the thing lives. Undo on a ticked line, the Archived and Later rows, Bring back on a dropped line, a Fact's earlier values, the Suggestion ("Looks right · Undo"), "Combined into Christmas · Separate again". Slice 1 offers no Undo of capturing an Idea.
+- **Where you take things back:** where the thing lives. **Undo** for a live mark, **Bring back** for something struck through (a dropped line, "No longer waiting on Dan"). Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu (Scott, 16 Dec), and anyone may still take back anything (decision 33). Undo on a ticked line, the Archived and Later rows, Bring back on a dropped line, a Fact's earlier values, the Suggestion ("Looks right · Undo"), "Combined into Christmas · Separate again". Slice 1 offers no Undo of capturing an Idea.
 - **Removal is always soft.** Any Member can drop a line or remove a note they can see; an Idea only by its author. Hard deletion only for a whole Circle. No erasure machinery (deferred, LATER.md).
-- **Not recorded:** Back tomorrow set-asides and `seen` updates.
+- **Not recorded:** Hide till tomorrow set-asides and `seen` updates.
 - Volume: about 10k activity records a year for a busy family. Kept forever.
 
 ## 8. Storage: one table, keyed by Circle
@@ -218,7 +219,7 @@ Plain search (St2) runs in the Lambda. If AI Ask (St3) exceeds AppSync's ~30 s, 
 | `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | A Project's lines, Notes and Suggestions (the position is an attribute) |
 | `THING#{tid}`, `THING#{tid}#FACT#{id}`, `THING#{tid}#SUGG#{id}` | Thing and its children |
 | `ACT#{id}` | Activity |
-| `ASIDE#{personId}#{lineId}` | Back tomorrow (TTL) |
+| `ASIDE#{personId}#{lineId}` | Hide till tomorrow (TTL only for tidying) |
 | `AISPEND#{yyyy-mm}` | AI cost counter, atomic `ADD` (St3) |
 
 Under their own partition keys: `COGNITO#{sub}` / `PERSON` → `personId`; `PERSON#{personId}` / `PERSON` (the Person); `PERSON#{personId}` / `CIRCLE#{circleId}` (one per membership, written with the `MEMBER#` item, recording the invite used); `INVITE#{tokenHash}` / `INVITE` (TTL); `EMAIL#{email}` / `INVITE#{tokenHash}` (TTL; finds an email's invites without the link, deleted by the join); `SEED` / `HOME`.
@@ -233,23 +234,21 @@ Under their own partition keys: `COGNITO#{sub}` / `PERSON` → `personId`; `PERS
 | Thing page | `begins_with THING#{tid}` + Project headers using it |
 | Ask (St2) | Facts + Notes for the Circle, searched in the Lambda |
 
-**No GSI.** Partition queries filtered in the domain core are enough for about five people. **The index trigger:** a `project` read over 1 s with 5,000 activity items in the Circle; then add a GSI on `projectId` sorted by `at`. Any index must not depend on the date, because nothing runs on a timer.
+**No GSI.** Before slice 3 adds "for you", the Projects read is measured at 5,000 actions; an index comes only if it goes over 1 s (P8; Scott, 16 Dec). Partition queries filtered in the domain core are enough for about five people. **The index trigger:** a `project` read over 1 s with 5,000 activity items in the Circle; then add a GSI on `projectId` sorted by `at`. Any index must not depend on the date, because nothing runs on a timer.
 
 **Table settings:** on-demand; point-in-time recovery on; deletion protection on; TTL attribute `expiresAt`; AWS-owned encryption; `eu-west-2`; no LSIs. The table is defined in the function's stack and kept if the stack is deleted (except in a sandbox).
 
 ## 9. One-way and two-way doors
-**One-way** (hard to change once real family data exists): recording history from day one; the activity record holds ids, states and dates, never text; privacy as an allow-list; UUIDv7 ids with every key ending in the id; a line's kind and fields stored and never re-derived; a line keeps its earlier words; Fact `wrong` vs `changed`; Cognito sign-in settings (mitigated by our own `personId`); region `eu-west-2`; wall-clock dates in the Circle's zone; a global `personId`; neutral key prefixes (`C#`, `PERSON#`/`CIRCLE#`); the membership check; no reference across Circles.
+**One-way** (hard to change once real family data exists): recording history from day one; the activity record holds ids, states and dates, never text; privacy as an allow-list; UUIDv7 ids with every key ending in the id; a line's kind and fields stored and never re-derived; a line keeps its earlier words; Fact `wrong` vs `changed`; Cognito sign-in settings (mitigated by our own `personId`); region `eu-west-2`; wall-clock dates in the Circle's zone; the Circle's time zone (Europe/London for Home); an Idea keeps its earlier words, as a line does; a global `personId`; neutral key prefixes (`C#`, `PERSON#`/`CIRCLE#`); the membership check; no reference across Circles.
 
 **Two-way** (a migration or a code change): single table vs per-model tables; adding a GSI; option A vs per-record reader lists; one `act` mutation vs typed ones; position key format; Tags and links as arrays; fields dropped by the §2 rule (they can be backfilled from the activity record); encryption key; Later choices; one Circle per person in v1.
 
 ## 10. Still open
 Each is settled before the slice that needs it, with Scott:
-- "Take back" or "Undo" for Fine by me (glossary vs on-screen rule).
-- Moved Date: is `was?` for display and `earlier` for Undo, or is `was?` derived from `earlier`?
-- One or several people to agree on a Date.
-- The shape of replies to notes.
-- `pinnedLineId` when the pinned line is dropped or removed, or when Undo races a new pin.
-- "@Jo" when Jo can't see the page: a Tick with no `todo`, or Plain?
-- Waiting on: types for `since` and `chased?`, and how "They replied" is stored.
-- Undo of taking someone off: all or nothing?
-- Setting or clearing `sharedWith` as one guarded write.
+- `pinnedLineId` (3b): whether ticking or dropping the pinned line clears it in the same write; whether an Undo restores the pin only if none has been set since; how to unpin other than pinning another line. Settled: a dropped pinned line leaves no next step, and a card open at the time says "That step was dropped".
+- What the asked person sees first, and on a past Date with an ask nobody answered (3b).
+- "@Jo" when Jo can't see the page: a Tick with no `todo`, or Plain? (Slice 4, with Only for.)
+- Undo of taking someone off: all or nothing? (Slice 4.)
+- Setting or clearing `sharedWith` as one guarded write. (Slice 4.)
+
+**Settled 16 Dec 2026** ([`rounds/slice-3-proposal.md`](rounds/slice-3-proposal.md)): Undo for Fine by me ("Take back" retired); "was 12 Jan" comes from the activity's `before.date`, so there's no `was?`; one person per ask; no replies to notes in slice 3; Waiting on's fields (§3) and Still waiting? No in place of "They replied"; the Circle's time zone; `Idea.earlier`.
