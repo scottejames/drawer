@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** Long enough to reach Undo, short enough not to linger. */
 const toastMs = 6000;
@@ -77,12 +77,10 @@ export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: stri
  * (live check, 16 Dec: the error stayed until Try again was tapped).
  */
 export function LoadFailed({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
-  const latest = useRef(onRetry);
+  // The retry for what's on screen now, even straight after a change.
+  const latest = useEffectEvent(onRetry);
   useEffect(() => {
-    latest.current = onRetry;
-  });
-  useEffect(() => {
-    const back = () => document.visibilityState === "visible" && latest.current();
+    const back = () => document.visibilityState === "visible" && latest();
     addEventListener("online", back);
     document.addEventListener("visibilitychange", back);
     return () => {
