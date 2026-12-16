@@ -28,6 +28,10 @@
 - **Clearing the Archive for good, for Ideas and Projects** (Scott, 16 Dec): the Archived rows keep every archived Idea and Project whole, with Bring back. Add a way to clear them out for good.
 - Prototype round 2 clutter list (`docs/rounds/round-2.md` §3.9) carries into the real build as requirements, not another prototype round.
 
+## A help screen for the cues (Scott, 16 Dec)
+- A screen that explains how to type the more complex things, so people learn to structure lines: dates, a date ending "?" to ask someone to agree, "waiting on Dan", "@Name" and "Name to", "-- " for a Tick, "- " for a list item, ":" for a heading. The cues are in [ADR 0005](adr/0005-meaning-inferred-at-entry.md#the-cues-from-16-dec-2026-slice-3-one-table).
+- Written after slice 3: Scott tries it working first and says what to change ([`rounds/slice-3-proposal.md`](rounds/slice-3-proposal.md)).
+
 ## Inference gaps: test cases for the real build (round 10, Scott 15 Dec)
 Not fixed in the prototype. Each becomes a failing test in the slice that builds line inference (ADR 0005), then is fixed or accepted there.
 - Two Waiting on lines for the same person both show.

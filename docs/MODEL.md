@@ -31,7 +31,7 @@ Words in **bold** are from [`GLOSSARY.md`](../GLOSSARY.md). On screen a piece of
 ## 3. Records
 
 ### Circle (S1)
-`name` (shown on the invite, "Join Home"); `timeZone` (slice 3: `Europe/London` for Home). "Today" for dates, Remind me tomorrow and "was 12 Jan" is the date in this zone, for everyone in the Circle, whatever their phone says (Scott, 16 Dec; a one-way door, §9).
+`name` (shown on the invite, "Join Home"); `timeZone` (slice 3: `Europe/London` for Home). "Today" for dates, Hide till tomorrow and "was 12 Jan" is the date in this zone, for everyone in the Circle, whatever their phone says (Scott, 16 Dec; a one-way door, §9).
 
 ### Person (S1)
 - `personId` is our own global id, not the Cognito `sub`. A `COGNITO#{sub}` lookup maps to it, so a rebuilt user pool means re-linking, not rewriting data. Email lives only in Cognito and pending invites. There's no Person record type in the domain core, only `PersonId`.
@@ -138,9 +138,9 @@ Each line has a position key: a base-36 fraction as a string, never ending in "0
 ### 5.3 "New since you looked"
 A line, note or reply is **new** for a Member if someone else added or changed it (from the activity) after their `seen` time for that Project, and it passes the visibility filter. Taken-back actions are dropped. The server refuses a command whose id time is more than 10 minutes from its clock, so activity stays in order.
 
-### 5.4 Later, Remind me tomorrow and "For you"
+### 5.4 Later, Hide till tomorrow and "For you"
 - **Later** on an Idea sets `state = later` and `laterUntil` (a week or a month on the phone; pick a day on desktop). **Coming back is derived, not scheduled:** the Ideas list shows ones whose date is today or earlier, marked "back". No timer.
-- **Remind me tomorrow** (was Back tomorrow) is offered only on your own open Ticks (For you), in the line's menu (3a) and on the next step card (3b). It sets the Tick aside for you: `ASIDE#{personId}#{lineId}` with `until` (tomorrow, a local date in the Circle's zone, worked out when it's tapped) and a TTL for tidying. The read compares `until` with today, never relies on the TTL (which can lag by days). It only takes the Tick out of your count; it changes nothing on the page or the card. Not recorded, never shown to anyone else.
+- **Hide till tomorrow** (was Back tomorrow; it sends nothing) is offered only on your own open Ticks (For you), in the line's menu (3a) and on the next step card (3b). It sets the Tick aside for you: `ASIDE#{personId}#{lineId}` with `until` (tomorrow, a local date in the Circle's zone, worked out when it's tapped) and a TTL for tidying. The read compares `until` with today, never relies on the TTL (which can lag by days). It only takes the Tick out of your count; it changes nothing on the page or the card. Not recorded, never shown to anyone else.
 - **"For you"** counts open Ticks whose `todo` is you and that aren't set aside: "2 for you" on the Projects list. A line shows "For Jo", or "For you" when it's yours. Dates never count.
 
 ### 5.5 Combine (St5)
@@ -203,7 +203,7 @@ Plain search (St2) runs in the Lambda. If AI Ask (St3) exceeds AppSync's ~30 s, 
 - **Taking back a create** sets `removedAt`, only while the record is exactly as created (decision 31). Its children are hidden with it.
 - **Where you take things back:** where the thing lives. **Undo** for a live mark, **Bring back** for something struck through (a dropped line, "No longer waiting on Dan"). Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu (Scott, 16 Dec), and anyone may still take back anything (decision 33). Undo on a ticked line, the Archived and Later rows, Bring back on a dropped line, a Fact's earlier values, the Suggestion ("Looks right · Undo"), "Combined into Christmas · Separate again". Slice 1 offers no Undo of capturing an Idea.
 - **Removal is always soft.** Any Member can drop a line or remove a note they can see; an Idea only by its author. Hard deletion only for a whole Circle. No erasure machinery (deferred, LATER.md).
-- **Not recorded:** Remind me tomorrow set-asides and `seen` updates.
+- **Not recorded:** Hide till tomorrow set-asides and `seen` updates.
 - Volume: about 10k activity records a year for a busy family. Kept forever.
 
 ## 8. Storage: one table, keyed by Circle
@@ -219,7 +219,7 @@ Plain search (St2) runs in the Lambda. If AI Ask (St3) exceeds AppSync's ~30 s, 
 | `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | A Project's lines, Notes and Suggestions (the position is an attribute) |
 | `THING#{tid}`, `THING#{tid}#FACT#{id}`, `THING#{tid}#SUGG#{id}` | Thing and its children |
 | `ACT#{id}` | Activity |
-| `ASIDE#{personId}#{lineId}` | Remind me tomorrow (TTL only for tidying) |
+| `ASIDE#{personId}#{lineId}` | Hide till tomorrow (TTL only for tidying) |
 | `AISPEND#{yyyy-mm}` | AI cost counter, atomic `ADD` (St3) |
 
 Under their own partition keys: `COGNITO#{sub}` / `PERSON` → `personId`; `PERSON#{personId}` / `PERSON` (the Person); `PERSON#{personId}` / `CIRCLE#{circleId}` (one per membership, written with the `MEMBER#` item, recording the invite used); `INVITE#{tokenHash}` / `INVITE` (TTL); `EMAIL#{email}` / `INVITE#{tokenHash}` (TTL; finds an email's invites without the link, deleted by the join); `SEED` / `HOME`.

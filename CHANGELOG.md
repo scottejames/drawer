@@ -5,8 +5,12 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Docs: slice 3 decided (16 Dec 2026)
 Scott's slice 3 decisions, after the paper review ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md)). Nothing is built yet; 3a starts after this.
 - **ADR 0005:** every cue in one table, in the order checked, with its label and what a tap on the label does. "-- " is a Tick whatever it says; a date makes a Date; "waiting on Dan" a Waiting on; "@Jo" a Tick For Jo; a date ending "?" a request to agree (3b). The old rejection of "?" is reversed.
-- **MODEL:** the Circle's time zone (Europe/London for Home), `Idea.earlier`, Waiting on's fields, no `was?` on a Date, Remind me tomorrow, "For you"; §10 trimmed to what's still open.
-- **GLOSSARY:** Undo and Bring back (Take back retired), For Jo / For you (Jo to do retired), Couldn't do it (Not yet retired), Remind me tomorrow (Back tomorrow retired), I chased them, Still waiting?, Change date (Move date retired), Date to agree typed with "?", and the next step's light rules.
+- **MODEL:** the Circle's time zone (Europe/London for Home), `Idea.earlier`, Waiting on's fields, no `was?` on a Date, Hide till tomorrow, "For you"; §10 trimmed to what's still open.
+- **GLOSSARY:** Undo and Bring back (Take back retired), For Jo / For you (Jo to do retired), Couldn't do it (Not yet retired), Hide till tomorrow (Back tomorrow retired), I chased them, Still waiting?, Change date (Move date retired), Date to agree typed with "?", and the next step's light rules.
+- **Hide till tomorrow** (the draft's Back tomorrow, then Remind me tomorrow): on your own Ticks only; it sends nothing, just takes the Tick out of your "for you" count until tomorrow, and nobody else sees it.
+- **A label tap** on a Date offers a Tick with that date or Plain; on a "?" ask, a plain Date, Tick or Plain. The lead's twelve readings of the gaps are confirmed by Scott.
+- **PRINCIPLES:** P13 reworded by Scott ("After trying the next step, one tap says how it went: Done, or Couldn't do it with an optional line on what happened, kept in Notes."); P21's example "a Waiting on that's over" is now "a line that's been removed". **SPEC §5** matches: Done just ticks, Couldn't do it, Hide till tomorrow; no Not yet or back tomorrow.
+- **LATER:** a help screen for the cues, written after Scott has tried slice 3. He'll play with it working, then say what to change.
 - **The order of work:** measure the Projects list, the domain line rules, two builders in parallel, a live check and Scott's try (3a); then asking to agree, the next step, Notes and the small ones (3b).
 
 ## Docs: one current model, and an index (16 Dec 2026)

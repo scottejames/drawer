@@ -65,13 +65,13 @@ _Avoid_: Restore, Undelete, Undo (in the Archived row)
 **Step**:
 The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's light and optional (Scott, 16 Dec, slice 3b):
 - pinned from the line's menu, **Make this the next step**; nothing shows until someone pins one, and nothing is ever pinned automatically;
-- shown as a card with the line's words, **Done** (just ticks, no questions), **Couldn't do it** and, if it's yours, **Remind me tomorrow**; no section is shown on the card;
+- shown as a card with the line's words, **Done** (just ticks, no questions), **Couldn't do it** and, if it's yours, **Hide till tomorrow**; no section is shown on the card;
 - the line stays where it is on the page (P20);
 - if the pinned line is dropped while someone has the card open, their card says "That step was dropped", with nothing to tap, and there's no card next time.
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
 
 **For you**:
-A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you** and not set aside with **Remind me tomorrow**; Date lines never count. It replaces the old "Your jobs" section.
+A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you** and not set aside with **Hide till tomorrow**; Date lines never count. It replaces the old "Your jobs" section.
 _Avoid_: Your jobs (UX review 1's section), 2 jobs for you
 
 **Taking a step**:
@@ -90,9 +90,9 @@ _Avoid_: Reopening a job, "Not done after all" (older words)
 Tried the next step, but it isn't done (slice 3b, on the next step card). It offers an optional one-line "What happened?"; whatever is written goes into the Project's Notes. Done, beside it, just ticks and asks nothing (Scott, 16 Dec).
 _Avoid_: Not yet (retired 16 Dec: unclear whether "not done" or "not ready"), Failed, missed
 
-**Remind me tomorrow**:
-Putting one of your own Ticks (For you) out of your count until tomorrow, in the Circle's time zone. Offered only on your own Ticks, in the line's menu and on the next step card. Nobody else sees it, and it changes nothing on the page. In code: an `ASIDE#` record.
-_Avoid_: Back tomorrow (retired 16 Dec), Not today, snooze
+**Hide till tomorrow**:
+Putting one of your own Ticks (For you) out of your count until tomorrow, in the Circle's time zone. Offered only on your own Ticks, in the line's menu and on the next step card. It sends nothing: no reminder, no message. Nobody else sees it, and it changes nothing on the page. In code: an `ASIDE#` record.
+_Avoid_: Remind me tomorrow (it reminds nobody), Back tomorrow (retired 16 Dec), Not today, snooze
 
 **Briefing** *(internal)*:
 *Retired (ADR 0004).* What you need to do a Tick is now written on the page around it.
@@ -106,7 +106,7 @@ A filter showing only the Ticks that fit the moment you're in, such as "📞 Cal
 _Avoid_: What fits now (the old section)
 
 **Date**:
-A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with a date and no marker ("Dentist 12 Jan"), labelled and shown with its weekday ("Date · Tue 12 Jan"; the year only for a date more than six months away). Tapping the label makes it a Tick with that date. A date with no year is the nearest one; a past date stays as words. A time ("3pm") stays in the words. "Today" is the Circle's own (Europe/London for Home). A Project's only dates come from its Dates and Ticks with a date. *Later:* everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is changed or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
+A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with a date and no marker ("Dentist 12 Jan"), labelled and shown with its weekday ("Date · Tue 12 Jan"; the year only for a date more than six months away). Tapping the label offers a Tick with that date, or Plain. A date with no year is the nearest one; a past date stays as words. A time ("3pm") stays in the words. "Today" is the Circle's own (Europe/London for Home). A Project's only dates come from its Dates and Ticks with a date. *Later:* everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is changed or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
 _Avoid_: Event (the old word), due date, reminder
 
 **Busy block**:
@@ -136,7 +136,7 @@ One row on a Project's page. Each line has one **kind**, its words, and fields s
 _Avoid_: item, row (in product language), block
 
 **kind**:
-What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, a date ending "?" a request to agree, "waiting on Dan" a Waiting on, a date a Date, "@Jo" a Tick For Jo, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The order and every label are one table in ADR 0005 (slice 3). Tapping the label is the escape, for that line only: usually **Plain** or **Tick**; on a Date it makes a Tick with that date, and on a request to agree a plain Date. The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
+What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, a date ending "?" a request to agree, "waiting on Dan" a Waiting on, a date a Date, "@Jo" a Tick For Jo, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The order and every label are one table in ADR 0005 (slice 3). Tapping the label is the escape, for that line only: usually **Plain** or **Tick**; on a Date it offers a Tick with that date or Plain, and on a request to agree a plain Date, a Tick or Plain (Scott, 16 Dec). The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
 _Avoid_: type, format
 
 **Plain**:
@@ -176,7 +176,7 @@ A web address on a line, shown as a name you can tap. The name is the line's oth
 _Avoid_: URL (on screen), bookmark
 
 **Date to agree**:
-A Date line one other Member has to agree to (slice 3b). **Typed:** a line with a future date that ends in "?" ("Jo, is 12 Jan OK for the dentist?"). The label shows it before saving ("Ask Jo to agree · Tue 12 Jan"), and one tap makes it a plain Date instead. The person is the name in the line ("@Jo", or "Jo, …" at the start); with none, you pick who before Add ("Ask someone to agree · pick who"). One person per ask. That person sees **Fine by me**, with **Undo**; others see "Jo hasn't said yet". Changing the date to another future day asks again; changing it into the past clears the ask. Taking Jo off the page clears it too, with a note. In 3a such a line saves as a plain Date: "Asking to agree comes later" (Scott, 16 Dec).
+A Date line one other Member has to agree to (slice 3b). **Typed:** a line with a future date that ends in "?" ("Jo, is 12 Jan OK for the dentist?"). The label shows it before saving ("Ask Jo to agree · Tue 12 Jan"), and a tap on it offers a plain Date, a Tick or Plain instead. The person is the name in the line ("@Jo", or "Jo, …" at the start); with none, you pick who before Add ("Ask someone to agree · pick who"). One person per ask. That person sees **Fine by me**, with **Undo**; others see "Jo hasn't said yet". Changing the date to another future day asks again; changing it into the past clears the ask. Taking Jo off the page clears it too, with a note. In 3a such a line saves as a plain Date: "Asking to agree comes later" (Scott, 16 Dec).
 _Avoid_: Take back, proposal, invite, RSVP
 
 **For Jo**:
