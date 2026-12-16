@@ -221,19 +221,22 @@ test("'Jo has changed this since' names the newest action on the line by someone
   expect(changedSinceBy(on, [samsOwn, elsewhere], sam.personId)).toBeUndefined();
 });
 
-test("only actions after the one the refused command knew count: Jo's own tick elsewhere is hers, not Sam's older change (sim Jo #1)", () => {
+test("only actions the phone hadn't seen count: Jo's own change elsewhere is hers, not the older add or change by Sam (sim Jo; re-check 8)", () => {
   const action = (n: number, by: Member, at: number): PageActivity => ({ id: commandId(n), circleId: home.id, by: by.personId, at: serverTime(at), verb: "line.changed", projectId: samsProject.id, lineId: lineId(1), before: {}, after: {} });
-  const samsChange = action(1, sam, nowMs - 9 * minutes);
-  const josTickElsewhere = { ...action(2, jo, nowMs), verb: "line.ticked" as const };
-  const izzysChange = action(3, izzy, nowMs - 20 * minutes);
+  const samsAdd = { ...action(1, sam, nowMs - 30 * minutes), verb: "line.added" as const };
+  const samsChange = action(2, sam, nowMs - 9 * minutes);
+  const josChangeElsewhere = action(3, jo, nowMs);
   const on = { projectId: samsProject.id, lineId: lineId(1) };
 
-  // Jo's editor knew Sam's change; since then only Jo has acted, on another device.
-  expect(changedSinceBy(on, [samsChange, josTickElsewhere], jo.personId, samsChange.id)).toBeUndefined();
-  // Jo's editor knew Izzy's change; Sam's came after it.
-  expect(changedSinceBy(on, [izzysChange, samsChange, josTickElsewhere], jo.personId, izzysChange.id)).toBe(samsChange);
-  // An action the page no longer holds: every action counts, as before.
-  expect(changedSinceBy(on, [samsChange, josTickElsewhere], jo.personId, commandId(9))).toBe(samsChange);
+  // Jo's phone had seen Sam's add and change; since then only Jo has acted, on another device.
+  expect(changedSinceBy(on, [samsAdd, samsChange, josChangeElsewhere], jo.personId, [samsAdd, samsChange])).toBeUndefined();
+  // Jo's phone had seen only the add: Sam's change is news.
+  expect(changedSinceBy(on, [samsAdd, samsChange, josChangeElsewhere], jo.personId, [samsAdd])).toBe(samsChange);
+  // The page was read again after Sam's change, but Jo's editor was made knowing only the add: Sam's new words count.
+  const reworded = { ...samsChange, reworded: true as const };
+  expect(changedSinceBy(on, [samsAdd, reworded], jo.personId, [samsAdd, reworded])).toBeUndefined();
+  expect(changedSinceBy(on, [samsAdd, reworded], jo.personId, [samsAdd, reworded], { change: undefined })).toBe(reworded);
+  expect(changedSinceBy(on, [samsAdd, reworded], jo.personId, [samsAdd, reworded], { change: reworded.id })).toBeUndefined();
 });
 
 test("for a refusal on the Project itself (an Undo of making it), it names the newest action anywhere on the page by someone else", () => {

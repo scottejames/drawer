@@ -100,6 +100,22 @@ test("Sam's own change on another phone, after Jo's he'd seen: Sam is told it wa
   expect(screen.getByText("It's now: -- Ring the garage at 10")).toBeDefined();
 });
 
+test("a line Jo added and nobody changed: Sam's own change elsewhere is his, not Jo's (re-check 8, F1: the editor knew no change, so every older action counted)", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId, added } = await pageBy(jo, "Race", [["lantern", "tick"]]);
+  const lineId = added[0]?.lineId as LineId;
+  await jo.api.act({ type: "tickLine", id: id(), circleId: fakeHome.id, projectId, lineId });
+  const page = await open(sam, "Race");
+  fireEvent.click(page.getByRole("button", { name: /^lantern/ }));
+  fireEvent.change(words(), { target: { value: "-- lantern A" } });
+  // Sam again, on his other phone, before this Save.
+  await sam.api.act({ type: "changeLine", id: id(), circleId: fakeHome.id, projectId, lineId, words: "lantern B", kind: "tick" });
+
+  save();
+
+  expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
+});
+
 test("with nothing typed, a line changed since is shown in the box as it is now (sim Jo #1)", async () => {
   const { sam, jo } = samAndJo();
   const { page, projectId, lineId } = await onePage(sam, "Ring the garage");

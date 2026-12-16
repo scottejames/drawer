@@ -148,16 +148,16 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
   }
 
   /** Why a refused command didn't happen, said once the page is as the server has it. */
-  function why(command: Command, reason: Reason): string {
+  function why(command: Command, reason: Reason, seen: CircleSnapshot["activity"]): string {
     const on = actedOn(command);
     const { reader, snapshot } = held;
     if (reason !== "changedSince" || on.projectId === undefined || reader === undefined) return whyRefused(command.id, reason);
     // A read-only page: whatever was asked, it was archived since (decision 55).
     const archived = command.type !== "bringBackProject" && snapshot.projects.find((project) => project.id === on.projectId)?.archived;
     if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
-    // Only what happened after the action the command was made knowing counts (sim Jo, 16 Dec).
-    const known = command.type === "changeLine" || command.type === "renameProject" ? command.lastChange : command.type === "takeBack" ? command.activityId : undefined;
-    const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader, known);
+    // Only what this phone hadn't seen when the command was made counts (sim Jo and re-check 8, 16 Dec).
+    const knew = command.type === "changeLine" || command.type === "renameProject" ? { change: command.lastChange } : undefined;
+    const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader, seen, knew);
     if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
     const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
@@ -227,7 +227,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     if (saved.outcome !== "refused") return saved;
     // Only a page read just now can say who changed it since, or that it's already as asked.
     const already = reached && command.type !== "tickLine" ? alreadyDone(command, at) : undefined;
-    const text = reached ? why(command, saved.reason) : whyRefused(command.id, saved.reason);
+    const text = reached ? why(command, saved.reason, before.activity) : whyRefused(command.id, saved.reason);
     change((now) => ({ ...now, notice: already ?? { text, ...at } }));
     return saved;
   }

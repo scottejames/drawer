@@ -118,14 +118,23 @@ function latestFirst(a: { at: ServerTime; id: ActivityId }, b: { at: ServerTime;
 
 /**
  * Who to name in "Jo has changed this since", when a command by `refused` is refused: the newest action by anyone
- * else on the line, or anywhere on the page for a command on the Project itself (decision 40). With `known`, the
- * action the command was made knowing (the editor's last change, or what an Undo takes back), only actions after it
- * count, so an older change by someone else isn't blamed (sim Jo, 16 Dec). None means it was `refused` themselves,
- * on another device.
+ * else on the line, or anywhere on the page for a command on the Project itself (decision 40). Only what's news
+ * counts (sim Jo and re-check 8, 16 Dec): an action the phone hadn't `seen` when the command was made, or, for a
+ * command made knowing the line's or title's last change (`knew`), a change of words after that one. So an older
+ * action by someone else, even the line's add, isn't blamed. None means it was `refused` themselves, on another
+ * device.
  */
-export function changedSinceBy(on: { projectId: ProjectId; lineId?: LineId }, activity: readonly Activity[], refused: PersonId, known?: ActivityId): PageActivity | undefined {
-  const seen = activity.find((action) => action.id === known);
-  const byOthers = activity.filter((action) => action.by !== refused && (seen === undefined || latestFirst(action, seen) < 0));
+export function changedSinceBy(
+  on: { projectId: ProjectId; lineId?: LineId },
+  activity: readonly Activity[],
+  refused: PersonId,
+  seen: readonly Activity[] = [],
+  knew?: { change: ActivityId | undefined },
+): PageActivity | undefined {
+  const known = new Set(seen.map((action) => action.id));
+  const last = activity.find((action) => action.id === knew?.change);
+  const reworded = (action: Activity) => knew !== undefined && "reworded" in action && action.reworded === true && (last === undefined || latestFirst(action, last) < 0);
+  const byOthers = activity.filter((action) => action.by !== refused && (!known.has(action.id) || reworded(action)));
   return on.lineId === undefined ? lastActionOnPage(on.projectId, byOthers) : lastActionOn(on.lineId, byOthers);
 }
 
