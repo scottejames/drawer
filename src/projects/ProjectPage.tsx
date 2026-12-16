@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { goesAfter, lastActionOn, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { goesAfter, lastActionOn, linkedPart, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
@@ -229,9 +229,13 @@ export function ProjectPage({
 }
 
 function linkTo(url: string, name: string) {
+  const { linked, rest } = linkedPart(name);
   return (
-    <a className="link-name" href={url} target="_blank" rel="noopener noreferrer">
-      {name}
-    </a>
+    <>
+      <a className="link-name" href={url} target="_blank" rel="noopener noreferrer">
+        {linked}
+      </a>
+      {rest && ` ${rest}`}
+    </>
   );
 }

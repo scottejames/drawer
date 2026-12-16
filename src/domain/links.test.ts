@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { linkIn, linkName, needsTitle, siteName, urlWorks } from "./links";
+import { linkedPart, linkIn, linkName, needsTitle, siteName, urlWorks } from "./links";
 
 // Scott, 16 Dec (Q9 to Q13): a web address on a line is its link; the rest of the words are its name.
 describe("the link on a line", () => {
@@ -7,7 +7,12 @@ describe("the link on a line", () => {
     ["Book the campsite https://pitchup.com/sites/123", "Book the campsite", "https://pitchup.com/sites/123"],
     ["https://pitchup.com/sites/123 for the campsite", "for the campsite", "https://pitchup.com/sites/123"],
     ["See https://pitchup.com/x, it's cheapest", "See, it's cheapest", "https://pitchup.com/x"],
-    ["Campsite (https://pitchup.com/x).", "Campsite ().", "https://pitchup.com/x"],
+    // The words as typed, the address taken out and the spaces tidied; empty brackets and the full stop it ended
+    // go too (ui test 4, #6).
+    ["Campsite (https://pitchup.com/x).", "Campsite", "https://pitchup.com/x"],
+    ["Link: https://example.com — done", "Link: — done", "https://example.com"],
+    ["See https://pitchup.com/x.", "See", "https://pitchup.com/x"],
+    ["Book (https://pitchup.com/x) today", "Book today", "https://pitchup.com/x"],
     ["https://pitchup.com/sites/123", "", "https://pitchup.com/sites/123"],
     ["HTTP://Pitchup.com", "", "HTTP://Pitchup.com"],
   ])("%j: the name is the other words, the address a field", (typed, words, url) => {
@@ -20,6 +25,14 @@ describe("the link on a line", () => {
     ["Map https://a.example.com/[1]", "https://a.example.com/[1]", "Map"],
   ])("%j: an address keeps its balanced brackets", (typed, url, words) => {
     expect(linkIn(typed)).toEqual({ words, url });
+  });
+
+  test.each([
+    ["Compare and https://b.example.com", "Compare and", "https://b.example.com"],
+    ["Campsite", "Campsite", ""],
+    ["https://b.example.com", "https://b.example.com", ""],
+  ])("%j: only the words before another address are the link", (name, linked, rest) => {
+    expect(linkedPart(name)).toEqual({ linked, rest });
   });
 
   test("only the first address is the link; the others stay as typed", () => {

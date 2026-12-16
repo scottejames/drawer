@@ -5,7 +5,7 @@ export { decide, withinClockWindow, type Accepted, type Change, type Command, ty
 export { goesAfter, placedAt, placesFor, whereAfter, type Where } from "./adding";
 export { applyAccepted } from "./applying";
 export { checkIdeaWords } from "./words";
-export { linkIn, linkName, needsTitle, siteName, urlWorks, type Link } from "./links";
+export { linkedPart, linkIn, linkName, needsTitle, siteName, urlWorks, type Link } from "./links";
 export { idFrom, inviteHashFrom, newId, serverTime, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
 export { infer, inferPasted, wordsToEdit, type Escape, type Inferred } from "./inference/infer";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";

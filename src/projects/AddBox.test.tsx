@@ -302,7 +302,8 @@ test("a link: the other words are its name, a bare link shows its site, and eith
   // The site name at once; then the page's title, which the server fetches once (the fake makes one up: a guess).
   expect(screen.getByRole("link", { name: "eastwickfarm.example.com" }).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
 
-  const named = await screen.findByRole("link", { name: "Book the campsite and https://example.com/b" });
+  // The second address stays plain words after the link (ui test 4).
+  const named = await screen.findByRole("link", { name: "Book the campsite and" });
   expect(named.getAttribute("href")).toBe("https://pitchup.com/sites/123");
   expect(named.getAttribute("target")).toBe("_blank");
   expect(named.getAttribute("rel")).toBe("noopener noreferrer");
@@ -413,4 +414,17 @@ test.each([
   expect(screen.queryByLabelText("Link name")).toBeNull();
   expect(sam.stored().lines[0]).toMatchObject({ words, kind });
   expect(sam.stored().lines[0]?.earlier).toEqual([]);
+});
+
+test("with two addresses, the second stays plain words after the link's name, not inside it (ui test 4, #6)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Reading", []);
+  await open(sam, "Reading");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("Two https://example.com/1 and https://example.com/2");
+  add();
+
+  const link = await screen.findByRole("link", { name: "Two and" });
+  expect(link.getAttribute("href")).toBe("https://example.com/1");
+  expect(link.parentElement?.textContent).toContain("Two and https://example.com/2");
 });

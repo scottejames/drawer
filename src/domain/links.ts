@@ -46,10 +46,14 @@ export function linkIn(words: string): { words: string; url?: string } {
   if (found === null) return { words };
   const url = withoutTrailing(found[0]);
   if (!urlWorks(url)) return { words };
-  const before = words.slice(0, found.index).trimEnd();
-  const after = words.slice(found.index + url.length).trimStart();
-  const joined = before !== "" && /^[\p{L}\p{N}]/u.test(after) ? `${before} ${after}` : `${before}${after}`;
-  return { words: joined.trim(), url };
+  let before = words.slice(0, found.index);
+  let after = words.slice(found.index + url.length);
+  // Brackets left empty go, and so does punctuation that only ended the address (ui test 4).
+  if (before.endsWith("(") && after.startsWith(")")) [before, after] = [before.slice(0, -1), after.slice(1)];
+  [before, after] = [before.trimEnd(), after.trimStart()];
+  if (/^[.,;:!?']+$/u.test(after)) after = "";
+  const joined = before === "" || after === "" || /^[.,;:!?)\]}]/u.test(after) ? `${before}${after}` : `${before} ${after}`;
+  return { words: joined, url };
 }
 
 /** The site an address is on, as a name: "pitchup.com". */
@@ -61,6 +65,12 @@ export function siteName(url: string): string {
 /** What a link shows: the words typed with it, or the page's title, or the site name. */
 export function linkName(line: Pick<Line, "words"> & { link: Link }): string {
   return line.words || line.link.title || siteName(line.link.url);
+}
+
+/** A link's name split where another address starts: only the words before it are the link, the rest plain. */
+export function linkedPart(name: string): { linked: string; rest: string } {
+  const at = name.search(/https?:\/\//iu);
+  return at <= 0 ? { linked: name, rest: "" } : { linked: name.slice(0, at).trimEnd(), rest: name.slice(at) };
 }
 
 /** Whether the server should fetch this line's title: a bare link (no name typed) whose title was never fetched. */
