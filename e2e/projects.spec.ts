@@ -827,7 +827,13 @@ test("the outlined buttons sit calmly: a border that shows, rows that don't grow
   const row = await page.getByRole("list", { name: "Archived projects" }).getByRole("listitem").first().boundingBox();
   const rowButton = await box(page, /^Bring back /);
   expect(row && rowButton && row.x + row.width - (rowButton.x + rowButton.width)).toBeGreaterThanOrEqual(12);
-  expect(rowButton?.width).toBeLessThanOrEqual(100);
+  // Narrow by its style, not by a pixel width: glyph widths differ between machines' fonts (CI measured 108 px where Fedora gave 100).
+  const narrow = await page.getByRole("button", { name: /^Bring back / }).first().evaluate((element) => {
+    const style = (globalThis as unknown as { getComputedStyle(e: unknown): { paddingLeft: string; paddingRight: string; fontSize: string; whiteSpace: string } }).getComputedStyle(element);
+    return { padding: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), fontSize: parseFloat(style.fontSize), whiteSpace: style.whiteSpace };
+  });
+  expect(narrow).toEqual({ padding: 16, fontSize: 15, whiteSpace: "nowrap" });
+  expect(rowButton?.width).toBeLessThan((row?.width ?? 0) / 2.5);
 
   // 4: Try again stands apart from the end of the error.
   // A page not read since the app opened, so its load fails.
