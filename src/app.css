@@ -62,3 +62,14 @@ input:focus { border-color: var(--spruce); outline: none; }
 .tabs button { flex: 0 1 240px; min-height: 60px; background: none; border: 0; font-weight: 600; color: var(--muted); }
 .tabs [aria-selected="true"] { color: var(--spruce); box-shadow: inset 0 3px 0 var(--spruce); }
 .back { padding-left: 0; }
+
+/* A Project's page: quiet lines, a tick box big enough to tap, and who did what in small print. */
+.page { list-style: none; margin: 0 0 16px; padding: 8px 4px; background: var(--card); border-radius: 16px; }
+.line { display: flex; align-items: flex-start; gap: 10px; padding: 4px 8px; }
+.line .words { flex: 1; padding: 10px 0; overflow-wrap: anywhere; }
+.line h3 { font-size: 18px; margin: 8px 0 0; }
+.meta { display: block; font-size: 13px; color: var(--muted); }
+.line.dropped { color: var(--muted); }
+.tick-box { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--spruce); background: var(--card); color: #fff; font-weight: 700; }
+.tick-box[aria-pressed="true"] { background: var(--spruce); }
+.tick-box[aria-pressed="true"] + .words { color: var(--muted); }

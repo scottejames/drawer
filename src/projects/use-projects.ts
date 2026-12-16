@@ -30,6 +30,8 @@ export interface Held {
   names: readonly MemberName[];
   list: Loading | "ready";
   pages: Partial<Record<ProjectId, Loading | "ready">>;
+  /** Lines with a change the server hasn't answered yet, and how many. */
+  unsaved: Partial<Record<LineId, number>>;
 }
 
 /**
@@ -49,7 +51,7 @@ export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsa
  */
 function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
   const empty: CircleSnapshot = { circle: { id: circleId, name: "" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
-  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false };
+  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {} };
   const listeners = new Set<() => void>();
   const change = (update: (now: Held) => Held) => {
     held = update(held);
@@ -150,11 +152,14 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       edits.current++;
       change((now) => ({ ...now, snapshot: applyAccepted(now.snapshot, shown) }));
     }
+    const { projectId, lineId } = actedOn(command);
+    const waiting = (more: number) => lineId && change((now) => ({ ...now, unsaved: { ...now.unsaved, [lineId]: (now.unsaved[lineId] ?? 0) + more } }));
+    waiting(1);
     const saved = await watcher.save(command);
+    waiting(-1);
     // The server and this phone agree, so the screen is right. (The phone may not hold what the server does, such
     // as a hidden Project an Undo brings back.)
     if (saved.outcome === "accepted" && shown?.outcome === "accepted") return saved;
-    const { projectId } = actedOn(command);
     const reached = await (projectId ? readPage(projectId) : readList());
     if (!reached) change((now) => ({ ...now, snapshot: before, ...(projectId ? { pages: { ...now.pages, [projectId]: "failed" } } : { list: "failed" }) }));
     if (saved.outcome !== "refused") return saved;
@@ -176,8 +181,19 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     },
     tryAgain: watcher.tryAgain,
     readList,
+    readPage,
+    /** Opens a page: "Loading…" only the first time; after that it shows what was read, and reads again. */
+    openPage(projectId: ProjectId) {
+      if (held.pages[projectId] !== "ready") change((now) => ({ ...now, pages: { ...now.pages, [projectId]: "loading" } }));
+      void readPage(projectId);
+    },
+    /** A page made here starts empty: there's nothing to read before adding to it. */
+    made(projectId: ProjectId) {
+      change((now) => ({ ...now, pages: { ...now.pages, [projectId]: "ready" } }));
+    },
     act,
     nameOf,
+    clearProblem: () => change((now) => ({ ...now, problem: undefined })),
   };
 }
 

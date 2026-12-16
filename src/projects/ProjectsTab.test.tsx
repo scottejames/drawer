@@ -4,7 +4,7 @@ import type { ActivityId, ProjectId } from "../domain";
 import { fakeBackend, fakeHome, type FakeBackend } from "../fake-backend";
 import { freshId as id } from "../fresh-id";
 import { ProjectsTab } from "./ProjectsTab";
-import { samAndJo, showTab } from "./test-support";
+import { pageBy, samAndJo, showTab } from "./test-support";
 
 afterEach(cleanup);
 
@@ -19,9 +19,10 @@ function makeHere(title: string) {
   fireEvent.click(screen.getByRole("button", { name: "Make" }));
 }
 
+const back = () => fireEvent.click(screen.getByRole("button", { name: "‹ Projects" }));
 const toastUndo = () => within(screen.getByRole("status")).getByRole("button", { name: "Undo" });
 
-test("the list is the Circle's Projects, newest activity first; a new one goes at the top", async () => {
+test("the list is the Circle's Projects, newest activity first; a new one opens its page, and Back shows it at the top", async () => {
   const { sam, jo } = samAndJo();
   await make(jo, "Christmas");
   await make(sam, "Gate");
@@ -30,8 +31,11 @@ test("the list is the Circle's Projects, newest activity first; a new one goes a
   expect(rows()).toEqual(["Gate", "Christmas"]);
 
   makeHere("Winter tyres");
-  expect(rows()).toEqual(["Winter tyres", "Gate", "Christmas"]);
-  await vi.waitFor(() => expect(sam.stored().projects).toHaveLength(3));
+  expect(await screen.findByRole("heading", { name: "Winter tyres" })).toBeDefined();
+  expect(screen.queryByText("Loading…")).toBeNull();
+
+  back();
+  await vi.waitFor(() => expect(rows()).toEqual(["Winter tyres", "Gate", "Christmas"]));
   expect(sam.stored().projects.map((project) => project.title)).toEqual(["Christmas", "Gate", "Winter tyres"]);
 });
 
@@ -88,7 +92,7 @@ test("a title over 1,000 characters is refused before sending, and the words sta
   expect(box.value).toHaveLength(1001);
 });
 
-test("a Project made with no signal shows at once, and saves on Try again", async () => {
+test("a Project made with no signal opens at once, empty and not loading, and saves on Try again", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   render(<ProjectsTab api={backend.api} circleId={fakeHome.id} onUnsaved={() => {}} />);
   await screen.findByText("No projects yet.");
@@ -97,7 +101,8 @@ test("a Project made with no signal shows at once, and saves on Try again", asyn
   makeHere("Winter tyres");
 
   expect(await screen.findByText(/Not saved yet/)).toBeDefined();
-  expect(rows()).toEqual(["Winter tyres"]);
+  expect(screen.getByRole("heading", { name: "Winter tyres" })).toBeDefined();
+  expect(screen.queryByText("Loading…")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(backend.stored().projects).toHaveLength(1));
 });
@@ -113,7 +118,9 @@ test("Make says so with an Undo; Undo takes the Project away, and Undone's own U
   fireEvent.click(toastUndo());
 
   expect(screen.getByRole("status").textContent).toBe("Undone.Undo");
-  expect(screen.getByText("No projects yet.")).toBeDefined();
+  expect(screen.getByText("That isn't in the Drawer any more.")).toBeDefined();
+  back();
+  expect(await screen.findByText("No projects yet.")).toBeDefined();
   // Sam glances at another app and back: the list read then holds nothing of the hidden Project.
   await vi.waitFor(() => expect(backend.stored().projects[0]?.removedAt).toBeDefined());
   const read = vi.spyOn(backend.api, "projects");
@@ -138,11 +145,14 @@ test("Undo of Make after Jo has added a line: Jo has changed this since, and her
   fireEvent.click(toastUndo());
 
   expect((await screen.findByRole("alert")).textContent).toBe("Jo has changed this since, so nothing was changed.");
-  expect(rows()).toEqual(["Winter tyres"]);
-  expect(jo.stored().lines.map((line) => line.words)).toEqual(["Ring Smiths Garage"]);
+  expect(await screen.findByText("Ring Smiths Garage")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Undo making this project" })).toBeNull();
+  back();
+  expect(await screen.findByRole("button", { name: "Winter tyres" })).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a refusal whose re-read fails: the screen goes back to how it was, and the reason names no one", async () => {
+test("a refusal whose re-read fails: the page goes back to how it was, says it couldn't load, and names no one", async () => {
   const { sam, jo } = samAndJo();
   showTab(sam);
   await screen.findByText("No projects yet.");
@@ -159,6 +169,37 @@ test("a refusal whose re-read fails: the screen goes back to how it was, and the
 
   fireEvent.click(toastUndo());
 
-  expect((await screen.findByRole("alert")).textContent).toBe("This has changed since, so nothing was changed.");
-  expect(rows()).toEqual(["Winter tyres"]);
+  await vi.waitFor(() => expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Couldn't load this project. Check your connection.Try again", "This has changed since, so nothing was changed."]));
+  back();
+  await vi.waitFor(() => expect(rows()).toEqual(["Winter tyres"]));
+});
+
+test("an empty new page keeps a way back after the toast has gone, until someone adds to it", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  await pageBy(backend, "Wniter tyres", []);
+  showTab(backend);
+  fireEvent.click(await screen.findByRole("button", { name: "Wniter tyres" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Undo making this project" }));
+
+  await vi.waitFor(() => expect(backend.stored().projects[0]?.removedAt).toBeDefined());
+  expect(screen.getByText("That isn't in the Drawer any more.")).toBeDefined();
+  expect(screen.getByRole("status").textContent).toBe("Undone.Undo");
+});
+
+test("a page opened while a change waits for Try again says why it isn't loading, then loads", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  await pageBy(backend, "Gate", []);
+  showTab(backend);
+  await screen.findByText("Gate");
+  backend.failNext(1);
+  makeHere("Winter tyres");
+  await screen.findByText(/Not saved yet/);
+  back();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Gate" }));
+
+  expect(await screen.findByText("Waiting for your last change to save first.")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("list", { name: "Lines" })).toBeDefined();
 });

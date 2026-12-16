@@ -5,6 +5,13 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: Project pages, on the phone: the page (16 Dec 2026)
+Slice 2 PR 3c. Tested with the in-memory fake; nothing has touched AWS.
+- **The project page:** its lines in order, with "added by Jo, Tue" once for a run of lines one person added together, and "done by Jo, today" on a ticked line. Tick and untick in one tap, with Undo. A dropped line stays struck through, with **Bring back**. Each line not yet saved says "Not saved yet" until its own save is answered.
+- **A new Project opens its page** straight away; while it's empty, "Undo making this project" stays as a way back.
+- A page is read again on opening, on coming back to the app, and on a pull down. One opened while a change waits for Try again says so instead of "Loading…".
+- Decision 50 in [`src/domain/README.md`](src/domain/README.md).
+
 ## Slice 2: Project pages, on the phone: the Projects tab (15 Dec 2026)
 Slice 2 PR 3b. Tested with the in-memory fake (component tests, and Playwright on the phone); nothing has touched AWS.
 - **Two tabs, Ideas | Projects,** at the bottom, opening on Projects. Projects are listed with the newest action first. A new one is made from a title, with "Made Winter tyres." and Undo. Every "Undone." offers Undo again, to put it back.

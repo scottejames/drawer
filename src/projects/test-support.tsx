@@ -1,6 +1,10 @@
-// Test support only (imported by tests, so never in the build): Sam's and Jo's phones on one fake server.
-import { render } from "@testing-library/react";
+// Test support only (imported by tests, so never in the build): Sam's and Jo's phones on one fake server, and
+// pages made through the API.
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { expect } from "vitest";
+import { positionBetween, type ActivityId, type Command, type LineId, type LineKind, type Position, type ProjectId } from "../domain";
 import { fakeBackend, fakeHome, type FakeBackend } from "../fake-backend";
+import { freshId } from "../fresh-id";
 import { ProjectsTab } from "./ProjectsTab";
 
 /** Two phones on one server: Sam's on screen, and Jo's, acting through the API. */
@@ -10,6 +14,30 @@ export function samAndJo(): { sam: FakeBackend; jo: FakeBackend } {
   return { sam: fakeBackend({ signedInAs: "sam@example.com", withJo: true }, storage), jo: fakeBackend({ signedInAs: "jo@example.com", withJo: true }, storage) };
 }
 
+/** A page someone made through the API, with its lines in order. Returns each line's id and add's id. */
+export async function pageBy(backend: FakeBackend, title: string, lines: [string, LineKind, { listItem?: true }?][]) {
+  const projectId = freshId<ProjectId>();
+  const madeId = freshId<ActivityId>();
+  const sent = async (command: Command) => expect(await backend.api.act(command)).toEqual({ outcome: "accepted" });
+  await sent({ type: "createProject", id: madeId, circleId: fakeHome.id, projectId, title });
+  let position: Position | undefined;
+  const added: { lineId: LineId; addId: ActivityId }[] = [];
+  for (const [words, kind, more] of lines) {
+    position = positionBetween(position, undefined);
+    const lineId = freshId<LineId>();
+    const addId = freshId<ActivityId>();
+    await sent({ type: "addLine", id: addId, circleId: fakeHome.id, projectId, lineId, words, kind, position, ...more });
+    added.push({ lineId, addId });
+  }
+  return { projectId, madeId, added };
+}
+
 export function showTab(backend: FakeBackend) {
   return render(<ProjectsTab api={backend.api} circleId={fakeHome.id} onUnsaved={() => {}} />);
+}
+
+export async function open(backend: FakeBackend, title: string) {
+  showTab(backend);
+  fireEvent.click(await screen.findByRole("button", { name: title }));
+  return within(await screen.findByRole("list", { name: "Lines" }));
 }
