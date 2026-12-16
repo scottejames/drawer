@@ -129,7 +129,7 @@ const projectsQuery = /* GraphQL */ `query Projects($circleId: ID!) {
 const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID!) {
   project(circleId: $circleId, projectId: $projectId) {
     outcome reason project { ${projectFields} }
-    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} }
+    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} link { url title } }
     activity { id by at verb projectId lineId before { ${lineFields} } after { ${lineFields} } reworded idea { id before { state archivedIn } after { state archivedIn } } undoes }
     reader names { personId name }
   }

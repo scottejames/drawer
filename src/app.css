@@ -76,6 +76,9 @@ input:focus { border-color: var(--spruce); outline: none; }
 .line-editor { flex: 1; display: grid; gap: 4px; padding: 8px 0; }
 .line h3 { font-size: 18px; margin: 8px 0 0; }
 .line h3 .words { font-weight: 700; }
+/* A link on a line: its name, one tap target tall (Scott, 16 Dec). */
+.link-name { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--spruce); overflow-wrap: anywhere; }
+.address { overflow-wrap: anywhere; }
 .meta { display: block; font-size: 13px; color: var(--muted); }
 .line.dropped { color: var(--muted); }
 .tick-box { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--spruce); background: var(--card); color: #fff; font-weight: 700; }

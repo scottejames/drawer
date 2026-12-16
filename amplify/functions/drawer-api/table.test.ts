@@ -591,7 +591,7 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   });
 
   test("reads a Project, a line and the page's activity by key, and nothing for ids that aren't there", async () => {
-    const line = tick(1, { done: marked, earlier: [{ words: "Tyres", activityId: commandId(7) }] });
+    const line = tick(1, { done: marked, earlier: [{ words: "Tyres", activityId: commandId(7) }], link: { url: "https://pitchup.com/x", title: "Pitchup" } });
     const ticking: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.ticked", projectId: project.id, lineId: line.id, before: {}, after: { done: marked } };
     const archiving: PageActivity = { id: commandId(10), circleId: home.id, by: jo.personId, at: now, verb: "project.archived", projectId: project.id, before: {}, after: { archived: marked } };
     const archived = { ...project, archived: marked };
@@ -613,6 +613,7 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   test.each([
     ["a line of a kind slice 2 doesn't have", { kind: "date" }],
     ["a line whose position isn't a key", { position: "A" }],
+    ["a line whose link has no address", { link: { title: "Pitchup" } }],
     ["a line whose tick has no time", { done: { by: jo.personId } }],
     ["a line whose earlier words have no activity", { earlier: [{ words: "Tyres" }] }],
   ])("refuses %s rather than trusting it", async (_what, fields) => {

@@ -1,0 +1,47 @@
+// A web address on a line (Scott, 16 Dec, Q9 to Q13): read once, as the line is typed, and stored as a field, apart
+// from the line's kind (P19). Plain code.
+import type { Line } from "./records";
+
+/** A line's link: its address and, for a line that's only a link, the page's title, fetched once by the server. */
+export interface Link {
+  url: string;
+  /** Set once by the server; "" when it found none, so it's never fetched again. */
+  title?: string;
+}
+
+/** Longer than any address a person would type or paste, and short enough to store. */
+const longestUrl = 2000;
+const address = /https?:\/\/[^\s<>"]+/iu;
+/** Punctuation that ends a sentence or closes a bracket, rather than ending the address. */
+const trailing = /[.,;:!?)\]}'"]+$/u;
+
+/** http or https, a site (a name or an IP address, with no user name before it), an optional port, then the rest. */
+const shape = /^https?:\/\/([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*|\[[\da-f:.]+\])(?::\d{1,5})?(?:[/?#]\S*)?$/iu;
+
+/** Whether this is an address a line may link to: http or https only, with a site. */
+export function urlWorks(url: string): boolean {
+  return url.length <= longestUrl && shape.test(url);
+}
+
+/** The first web address in the words, and the words without it; the other words are its name. Only one per line. */
+export function linkIn(words: string): { words: string; url?: string } {
+  const found = address.exec(words);
+  if (found === null) return { words };
+  const url = found[0].replace(trailing, "");
+  if (!urlWorks(url)) return { words };
+  const before = words.slice(0, found.index).trimEnd();
+  const after = words.slice(found.index + url.length).trimStart();
+  const joined = before !== "" && /^[\p{L}\p{N}]/u.test(after) ? `${before} ${after}` : `${before}${after}`;
+  return { words: joined.trim(), url };
+}
+
+/** The site an address is on, as a name: "pitchup.com". */
+export function siteName(url: string): string {
+  const site = shape.exec(url)?.[1];
+  return site === undefined ? url : site.toLowerCase().replace(/^www\./u, "");
+}
+
+/** What a link shows: the words typed with it, or the page's title, or the site name. */
+export function linkName(line: Pick<Line, "words"> & { link: Link }): string {
+  return line.words || line.link.title || siteName(line.link.url);
+}

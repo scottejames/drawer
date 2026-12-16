@@ -160,6 +160,11 @@ test("an Idea in the API carries the id of the Archive that archived it, for Und
   expect(schemaText).toMatch(/type Idea\b[^{]*\{[^}]*\barchivedIn: ID\n/);
 });
 
+test("a line in the API carries its link, an address and the title fetched once (Scott, 16 Dec)", () => {
+  expect(schemaText).toMatch(/type Line\b[^{]*\{[^}]*\blink: Link\n/);
+  expect(schemaText).toMatch(/type Link\b[^{]*\{\s*url: String!\n\s*title: String\n/);
+});
+
 describe("the table (ADR 0003 §7)", () => {
   test("is in the drawer-api function's stack, keyed PK and SK, with no indexes", () => {
     api.resourceCountIs("AWS::DynamoDB::Table", 1);

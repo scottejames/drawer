@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { goesAfter, lastActionOn, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { goesAfter, lastActionOn, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { RetryAlert } from "../notices";
 import { AddBox, type Adding } from "./AddBox";
@@ -129,13 +129,15 @@ export function ProjectPage({
               run && `added by ${who(line.createdBy)}, ${dayWord(line.createdAt, now)}${run > 1 ? ` (${run} lines)` : ""}`,
               projects.unsaved[line.id] && "Not saved yet",
             ].filter(Boolean);
+            const name = line.link ? linkName({ ...line, link: line.link }) : line.words;
+            const openEditor = () => setEditing(line.id);
             return [
               <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
                 {archived ? (
                   <span className="words">
                     {line.kind === "tick" && <span aria-hidden="true">{line.done ? "✓" : "○"}</span>}
                     {line.listItem && <span aria-hidden="true">• </span>}
-                    {line.dropped ? <s>{line.words}</s> : line.words}
+                    {line.dropped ? <s>{name}</s> : name}
                     {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
                   </span>
                 ) : editing === line.id ? (
@@ -158,7 +160,7 @@ export function ProjectPage({
                 ) : line.dropped ? (
                   <>
                     <span className="words">
-                      <s>{line.words}</s> <span className="quiet">Dropped</span>
+                      <s>{name}</s> <span className="quiet">Dropped</span>
                     </span>
                     <button type="button" className="link" onClick={() => mark(line, "bringBackLine", "Brought back.")}>
                       Bring back
@@ -171,21 +173,35 @@ export function ProjectPage({
                         type="button"
                         className="tick-box"
                         aria-pressed={line.done !== undefined}
-                        aria-label={`${line.done ? "Untick" : "Tick"} ${line.words}`}
+                        aria-label={`${line.done ? "Untick" : "Tick"} ${name}`}
                         onClick={() => (line.done ? mark(line, "untickLine", "Unticked.") : mark(line, "tickLine", "Ticked."))}
                       >
                         {line.done ? "✓" : ""}
                       </button>
                     )}
-                    {line.kind === "heading" ? (
+                    {line.link ? (
+                      // A link opens its page; Change opens the editor (Scott, 16 Dec).
+                      <>
+                        <span className="words">
+                          {line.listItem && <span aria-hidden="true">• </span>}
+                          <a className="link-name" href={line.link.url} target="_blank" rel="noopener noreferrer">
+                            {name}
+                          </a>
+                          {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
+                        </span>
+                        <button type="button" className="link" aria-label={`Change ${name}`} onClick={openEditor}>
+                          Change
+                        </button>
+                      </>
+                    ) : line.kind === "heading" ? (
                       <h3>
-                        <button type="button" className="words" onClick={() => setEditing(line.id)}>
+                        <button type="button" className="words" onClick={openEditor}>
                           {line.words}
                         </button>
                       </h3>
                     ) : (
                       // A blank line is a gap one tap target (44 px) tall, opened like any line (Scott, 16 Dec).
-                      <button type="button" className="words" aria-label={line.words === "" ? "A blank line" : undefined} onClick={() => setEditing(line.id)}>
+                      <button type="button" className="words" aria-label={line.words === "" ? "A blank line" : undefined} onClick={openEditor}>
                         {line.listItem && <span aria-hidden="true">• </span>}
                         {line.words}
                         {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}

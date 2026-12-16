@@ -9,7 +9,7 @@ const invite = { type: "invite", id: commandId(4), circleId: home.id, email: " J
 
 const page = { id: commandId(5), circleId: home.id, projectId: projectId(1) };
 const renameProject = { ...page, type: "renameProject", title: "Snow tyres", lastChange: commandId(4) };
-const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0] };
+const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0], url: "https://pitchup.com/x" };
 const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
 const marks = (["tickLine", "untickLine", "dropLine", "bringBackLine"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
@@ -29,6 +29,7 @@ describe("reading a command at the boundary", () => {
     ["a change with no change seen", "lastChange", changeLine],
     ["a change that doesn't untick", "untick", changeLine],
     ["a line that isn't a list item", "listItem", addLine],
+    ["a line with no link", "url", addLine],
   ])("reads %s: that field is left out", (_what, field, sent) => {
     const without: Record<string, unknown> = { ...sent };
     delete without[field];
@@ -64,6 +65,7 @@ describe("reading a command at the boundary", () => {
     ["a kind slice 2 doesn't have", { ...addLine, kind: "date" }],
     ["a list item that says false rather than leaving it out", { ...addLine, listItem: false }],
     ["a position that isn't a key", { ...addLine, position: "A1" }],
+    ["a link that isn't a string", { ...addLine, url: { href: "https://pitchup.com" } }],
     ["a line with no position", { ...addLine, position: undefined }],
     ["a change with no Project", { ...changeLine, projectId: undefined }],
     ["a change whose untick isn't true", { ...changeLine, untick: "yes" }],

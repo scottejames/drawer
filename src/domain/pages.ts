@@ -1,5 +1,6 @@
 // Commands on a Project's page (ADR 0004): one command changes one line or the Project itself, never the
 // whole page, and each can be taken back under ADR 0006 D2's one condition.
+import { urlWorks } from "./links";
 import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
 import type { ActivityId, CircleId, IdeaId, LineId, ProjectId } from "./ids";
 import { positionFrom, type Position } from "./position";
@@ -26,6 +27,8 @@ export interface AddLine extends Sent, Shown {
   projectId: ProjectId;
   lineId: LineId;
   position: Position;
+  /** The first web address typed, taken out of the words, which are its name (Scott, 16 Dec). */
+  url?: string;
 }
 
 /**
@@ -96,12 +99,14 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
 }
 
 /**
- * A new line's words, and a key that later adds can make keys beside. A blank line (Enter on an empty box: Scott,
- * 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or field.
+ * A new line's words, its link if any, and a key that later adds can make keys beside. A blank line (Enter on an empty
+ * box: Scott, 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or
+ * field; a bare link has no words either, and shows its page's title or site name.
  */
 function newLineWorks(command: AddLine): boolean {
-  const blank = command.words === "" && command.kind === "plain" && command.listItem === undefined;
-  return (blank || shapeWorks(command)) && positionFrom(command.position) !== undefined;
+  const blank = command.words === "" && (command.url !== undefined || (command.kind === "plain" && command.listItem === undefined));
+  const link = command.url === undefined || urlWorks(command.url);
+  return (blank || shapeWorks(command)) && link && positionFrom(command.position) !== undefined;
 }
 
 /** The Idea being made into a Project: the actor's own, still unsorted. */
@@ -153,6 +158,7 @@ function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot)
     createdAt: recorded.at,
     ...after,
     words: command.words,
+    ...(command.url !== undefined && { link: { url: command.url } }),
     position: command.position,
     earlier: [],
   };

@@ -61,8 +61,12 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
   switch (sent["type"]) {
     case "renameProject":
       return typeof title === "string" && seen ? { type: "renameProject", ...page, title, ...(lastChange && { lastChange }) } : undefined;
-    case "addLine":
-      return lineId && shown && position ? { type: "addLine", ...page, lineId, ...shown, position } : undefined;
+    case "addLine": {
+      // Optional; the core checks it's an address a line may link to.
+      const url = sent["url"];
+      const link = url === undefined || typeof url === "string";
+      return lineId && shown && position && link ? { type: "addLine", ...page, lineId, ...shown, position, ...(typeof url === "string" && { url }) } : undefined;
+    }
     case "changeLine":
       return lineId && shown && seen && untick
         ? { type: "changeLine", ...page, lineId, ...shown, ...(lastChange && { lastChange }), ...(sent["untick"] === true ? { untick: true as const } : {}) }

@@ -186,6 +186,24 @@ describe("adding a line", () => {
     expect(decide(add(""), sam.personId, page([]), now)).toMatchObject({ outcome: "accepted", changes: [{ kind: "createLine", line: { kind: "plain", words: "" } }, touch()] });
   });
 
+  test("a line with a link stores its address apart from its words, the name; a bare link has no words (Scott, 16 Dec)", () => {
+    const url = "https://pitchup.com/sites/123";
+    expect(decide(add("Book the campsite", { kind: "tick", url }), sam.personId, page([]), now)).toMatchObject({
+      outcome: "accepted",
+      changes: [{ kind: "createLine", line: { kind: "tick", words: "Book the campsite", link: { url } } }, touch()],
+    });
+    expect(decide(add("", { url }), sam.personId, page([]), now)).toMatchObject({ outcome: "accepted", changes: [{ kind: "createLine", line: { words: "", link: { url } } }, touch()] });
+  });
+
+  test.each([
+    ["javascript:", "javascript:alert(1)"],
+    ["ftp:", "ftp://files.example.com"],
+    ["no http", "pitchup.com"],
+    ["over 2,000 characters", `https://example.com/${"a".repeat(2000)}`],
+  ])("a link that's %s is invalid", (_what, url) => {
+    expect(decide(add("Campsite", { url }), sam.personId, page([]), now)).toEqual(invalid);
+  });
+
   test.each(["", "A1", "a0", "z".repeat(1001)])("a position that isn't a key (%j) is invalid, so no later add can loop on it", (position) => {
     expect(decide(add("Milk", { position: position as Position }), sam.personId, page([]), now)).toEqual(invalid);
   });

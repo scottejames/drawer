@@ -1,3 +1,4 @@
+import type { Link } from "./links";
 import type { ActivityId, CircleId, IdeaId, InviteHash, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import type { Position } from "./position";
 
@@ -111,6 +112,8 @@ export interface Line extends LineFields {
   position: Position;
   /** Words a change replaced, oldest first. Only ever added to. */
   earlier: readonly EarlierWords[];
+  /** A web address typed on the line, apart from its kind; its words are the name (Scott, 16 Dec). */
+  link?: Link;
 }
 
 export const verbs = ["idea.captured", "idea.archived", "takenBack", "member.invited", "member.joined"] as const;

@@ -29,6 +29,7 @@ import {
   type Joining,
   type Line,
   type LineFields,
+  type Link,
   type PageFields,
   type LineId,
   type Mark,
@@ -429,9 +430,18 @@ function lineFrom(item: Item): Line {
     words: field(item, "words", text),
     position: field(item, "position", positionFrom),
     earlier: field(item, "earlier", earlierWords),
+    ...present({ link: optional(item, "link", linkFrom) }),
     ...lineFields(item),
   };
 }
+
+const linkFrom = (value: unknown): Link | undefined => {
+  const stored = value as Item | null | undefined;
+  const url = text(stored?.["url"]);
+  const title = stored?.["title"] === undefined ? undefined : text(stored["title"]);
+  if (url === undefined || (stored?.["title"] !== undefined && title === undefined)) return undefined;
+  return title === undefined ? { url } : { url, title };
+};
 
 const isTrue = (value: unknown) => (value === true ? (true as const) : undefined);
 const mark = (value: unknown): Mark | undefined => {

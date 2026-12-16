@@ -288,3 +288,48 @@ test("the label's tap leaves the typing in the box, so Enter adds (ui test 2, N3
 
   expect(document.activeElement).toBe(box());
 });
+
+test("a link: the other words are its name, a bare link shows its site, and either opens in a new tab (Scott, 16 Dec)", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Camping", []);
+  await open(sam, "Camping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+
+  type("-- Book the campsite https://pitchup.com/sites/123 and https://example.com/b");
+  add();
+  type("https://www.eastwickfarm.example.com/camping");
+  add();
+
+  const named = await screen.findByRole("link", { name: "Book the campsite and https://example.com/b" });
+  expect(named.getAttribute("href")).toBe("https://pitchup.com/sites/123");
+  expect(named.getAttribute("target")).toBe("_blank");
+  expect(named.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(screen.getByRole("button", { name: "Tick Book the campsite and https://example.com/b" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "eastwickfarm.example.com" }).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
+  await vi.waitFor(() =>
+    expect(sam.stored().lines.map(({ kind, words, link }) => [kind, words, link])).toEqual([
+      ["tick", "Book the campsite and https://example.com/b", { url: "https://pitchup.com/sites/123" }],
+      // Like the line above: a Tick.
+      ["tick", "", { url: "https://www.eastwickfarm.example.com/camping" }],
+    ]),
+  );
+});
+
+test("renaming a link: the editor shows the name and the address apart, and a new name keeps the address", async () => {
+  const { sam } = samAndJo();
+  await pageBy(sam, "Camping", []);
+  await open(sam, "Camping");
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+  type("https://www.eastwickfarm.example.com/camping");
+  add();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Change eastwickfarm.example.com" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("");
+  expect(screen.getByText("https://www.eastwickfarm.example.com/camping")).toBeDefined();
+  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Eastwick Farm campsite" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect((await screen.findByRole("link", { name: "Eastwick Farm campsite" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
+  await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words: "Eastwick Farm campsite", link: { url: "https://www.eastwickfarm.example.com/camping" } }));
+});

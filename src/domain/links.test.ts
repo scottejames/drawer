@@ -1,0 +1,48 @@
+import { describe, expect, test } from "vitest";
+import { linkIn, linkName, siteName, urlWorks } from "./links";
+
+// Scott, 16 Dec (Q9 to Q13): a web address on a line is its link; the rest of the words are its name.
+describe("the link on a line", () => {
+  test.each([
+    ["Book the campsite https://pitchup.com/sites/123", "Book the campsite", "https://pitchup.com/sites/123"],
+    ["https://pitchup.com/sites/123 for the campsite", "for the campsite", "https://pitchup.com/sites/123"],
+    ["See https://pitchup.com/x, it's cheapest", "See, it's cheapest", "https://pitchup.com/x"],
+    ["Campsite (https://pitchup.com/x).", "Campsite ().", "https://pitchup.com/x"],
+    ["https://pitchup.com/sites/123", "", "https://pitchup.com/sites/123"],
+    ["HTTP://Pitchup.com", "", "HTTP://Pitchup.com"],
+  ])("%j: the name is the other words, the address a field", (typed, words, url) => {
+    expect(linkIn(typed)).toEqual({ words, url });
+  });
+
+  test("only the first address is the link; the others stay as typed", () => {
+    expect(linkIn("Compare https://a.example.com and https://b.example.com")).toEqual({ words: "Compare and https://b.example.com", url: "https://a.example.com" });
+  });
+
+  test.each(["Book the campsite", "pitchup.com", "https://jo@pitchup.com/x", "https://pitchup..com", "ftp://files.example.com/a", "mailto:jo@example.com", "javascript:alert(1)", "https://"])("%j has no link", (typed) => {
+    expect(linkIn(typed)).toEqual({ words: typed });
+  });
+
+  test("an address that's too long to be one isn't a link", () => {
+    const long = `https://example.com/${"a".repeat(2000)}`;
+    expect(linkIn(long)).toEqual({ words: long });
+    expect(urlWorks(long)).toBe(false);
+  });
+});
+
+describe("the name a link shows", () => {
+  const url = "https://www.pitchup.com/sites/123";
+  test("the words typed with it, then the page's title, then the site name", () => {
+    expect(linkName({ words: "Book the campsite", link: { url, title: "Pitchup: Eastwick Farm" } })).toBe("Book the campsite");
+    expect(linkName({ words: "", link: { url, title: "Pitchup: Eastwick Farm" } })).toBe("Pitchup: Eastwick Farm");
+    expect(linkName({ words: "", link: { url } })).toBe("pitchup.com");
+    // Fetched and no title found: stored as "", so it's never fetched again.
+    expect(linkName({ words: "", link: { url, title: "" } })).toBe("pitchup.com");
+  });
+
+  test.each([
+    ["https://www.pitchup.com/a", "pitchup.com"],
+    ["http://shop.example.com:8080/x", "shop.example.com"],
+  ])("the site name of %s is %s", (address, name) => {
+    expect(siteName(address)).toBe(name);
+  });
+});

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent } from "react";
-import { checkIdeaWords, goesAfter, infer, inferPasted, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
+import { checkIdeaWords, goesAfter, infer, inferPasted, linkIn, type AddLine, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type ProjectId, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -74,16 +74,11 @@ export function AddBox({
   }
   const atNow = () => box.current?.getBoundingClientRect().top;
 
-  const addLine = (line: Inferred, position: Line["position"]): AddLine => ({
-    type: "addLine",
-    id: freshId(),
-    ...ids,
-    lineId: freshId(),
-    words: line.words,
-    kind: line.kind,
-    ...(line.listItem && { listItem: true }),
-    position,
-  });
+  const addLine = (line: Inferred, position: Line["position"]): AddLine => {
+    // The first web address is the line's link; the other words are its name (Scott, 16 Dec).
+    const { words, url } = linkIn(line.words);
+    return { type: "addLine", id: freshId(), ...ids, lineId: freshId(), words, kind: line.kind, ...(line.listItem && { listItem: true }), position, ...(url !== undefined && { url }) };
+  };
 
   /** Adds these lines one after another, says where, and holds the box under the last, with `next` for what follows. */
   function addLines(lines: readonly Inferred[], where: Where, after: LineId | undefined, say: (place: string) => string, next: (last: LineId) => Partial<Adding>) {

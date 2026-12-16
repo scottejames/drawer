@@ -43,7 +43,10 @@ export const schema = a.schema({
     listItem: a.boolean(),
     done: a.ref("Mark"),
     dropped: a.ref("Mark"),
+    link: a.ref("Link"),
   }),
+  /** A web address on a line; its words are the name. `title` is fetched once by the server for a bare link (Scott, 16 Dec). */
+  Link: a.customType({ url: a.string().required(), title: a.string() }),
   /** An action's before and after: a line's fields, or a Project's (`removedAt`, `archived`). */
   LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string(), archived: a.ref("Mark") }),
   IdeaFields: a.customType({ state: a.string().required(), archivedIn: a.id() }),

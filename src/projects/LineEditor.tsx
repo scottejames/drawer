@@ -95,6 +95,12 @@ export function LineEditor({
       </label>
       <input id="line-words" ref={input} autoComplete="off" value={text} onChange={(event) => (setText(event.target.value), setTooLong(false))} />
       <KindLabel shown={{ ...shown, label }} onTap={(tapped) => (setEscape(tapped), input.current?.focus({ preventScroll: true }))} />
+      {/* The name above, the address apart: a new name keeps it (Scott, 16 Dec). */}
+      {line.link && (
+        <p className="meta">
+          Link: <span className="address">{line.link.url}</span>
+        </p>
+      )}
       {tooLong && <p role="alert">A line can be up to 1,000 characters.</p>}
       {changed && (
         <p className="meta">
