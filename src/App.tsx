@@ -6,22 +6,38 @@ import { inviteTokenIn } from "./invites/invite-link";
 import { InvitedTo } from "./invites/InvitedTo";
 import { InvitePanel } from "./invites/InvitePanel";
 import { JoinScreen } from "./invites/JoinScreen";
+import { ProjectsTab } from "./projects/ProjectsTab";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 /** Signed in: your Circles, or with none, the Circles your email is invited to. */
 type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] } | { invitedTo: Circle[] };
 
+type Tab = "ideas" | "projects";
+
 /**
- * Slice 1 has only Ideas, so the app opens there with no tab bar (P3). The three tabs, opening on
- * Projects (spec §5), come back when Projects arrive in slice 2. An invite link opens the join step
- * once signed in; so does Join on an invite found by email, for someone with no Circle.
+ * Two tabs, Ideas and Projects, opening on Projects (spec §5; Ask comes with AI). An invite link opens the join
+ * step once signed in; so does Join on an invite found by email, for someone with no Circle.
  */
 export function App({ backend }: { backend: Backend }) {
   const [where, setWhere] = useState<Where>("checking");
   const [inviteToken, setInviteToken] = useState(() => inviteTokenIn(location.hash));
   const [joiningCircle, setJoiningCircle] = useState<Circle>();
   const [inviting, setInviting] = useState(false);
-  const unsaved = useRef(false);
+  const [tab, setTab] = useState<Tab>("projects");
+  /** Ideas is read only once first opened, then kept: hiding it mustn't drop Ideas still waiting to save. */
+  const [ideasOpened, setIdeasOpened] = useState(false);
+  /** Each tab's changes the server hasn't answered yet. */
+  const unsaved = useRef<Record<Tab, boolean>>({ ideas: false, projects: false });
+  const anyUnsaved = () => unsaved.current.ideas || unsaved.current.projects;
+
+  // A reload or closing the tab would lose them: the browser asks first (Scott, 15 Dec 2026).
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved.current.ideas || unsaved.current.projects) event.preventDefault();
+    };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, []);
 
   const findCircles = useCallback(async () => {
     setWhere("loading");
@@ -51,9 +67,11 @@ export function App({ backend }: { backend: Backend }) {
 
   function signOut() {
     const warning = "Some changes aren't saved yet, and signing out loses them. Sign out anyway?";
-    if (unsaved.current && !window.confirm(warning)) return;
-    unsaved.current = false;
+    if (anyUnsaved() && !window.confirm(warning)) return;
+    unsaved.current = { ideas: false, projects: false };
     setInviting(false);
+    setTab("projects");
+    setIdeasOpened(false);
     setJoiningCircle(undefined);
     setWhere("signedOut");
     void backend.signIn.signOut();
@@ -70,7 +88,7 @@ export function App({ backend }: { backend: Backend }) {
   return (
     <main>
       <header className="top">
-        <h1>{joining ? "Join" : "Ideas"}</h1>
+        <h1>{joining ? "Join" : tab === "ideas" ? "Ideas" : "Projects"}</h1>
         <span>
           {circle && !joining && !inviting && (
             <button type="button" className="link" onClick={() => setInviting(true)}>
@@ -101,7 +119,25 @@ export function App({ backend }: { backend: Backend }) {
           {"invitedTo" in where ? (
             <InvitedTo circles={where.invitedTo} onJoin={setJoiningCircle} />
           ) : (
-            circle && <IdeasTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current = now)} />
+            circle && (
+              <>
+                <div className="tabs" role="tablist" aria-label="Drawer">
+                  {(["ideas", "projects"] as const).map((each) => (
+                    <button key={each} type="button" role="tab" aria-selected={tab === each} onClick={() => (setTab(each), each === "ideas" && setIdeasOpened(true))}>
+                      {each === "ideas" ? "Ideas" : "Projects"}
+                    </button>
+                  ))}
+                </div>
+                <div hidden={tab !== "projects"}>
+                  <ProjectsTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current.projects = now)} />
+                </div>
+                {ideasOpened && (
+                  <div hidden={tab !== "ideas"}>
+                    <IdeasTab api={backend.api} circleId={circle.id} onUnsaved={(now) => (unsaved.current.ideas = now)} />
+                  </div>
+                )}
+              </>
+            )
           )}
         </div>
       )}

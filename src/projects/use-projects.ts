@@ -1,0 +1,184 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { DrawerApi } from "../backend";
+import {
+  applyAccepted,
+  changedSinceBy,
+  decide,
+  serverTime,
+  type CircleId,
+  type CircleSnapshot,
+  type Command,
+  type LineId,
+  type MemberName,
+  type PersonId,
+  type ProjectId,
+  type Reason,
+} from "../domain";
+import { saveWatcher, type Saved } from "../ideas/save-watcher";
+import { whyRefused } from "../refusals";
+
+export type Loading = "loading" | "failed" | "notFound";
+
+export interface Held {
+  /** The Projects read so far, the lines and actions of the pages opened, and every change made here since. */
+  snapshot: CircleSnapshot;
+  /** A save failed and waits for Try again. */
+  failing: boolean;
+  /** Why the last refused command didn't happen. */
+  problem?: string;
+  reader?: PersonId;
+  names: readonly MemberName[];
+  list: Loading | "ready";
+  pages: Partial<Record<ProjectId, Loading | "ready">>;
+}
+
+/**
+ * The Projects tab's data, for as long as the tab is there. Signing out unmounts the tab: nothing more may be
+ * sent under whoever is signed in next.
+ */
+export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
+  const [store] = useState(() => projectsStore(api, circleId, onUnsaved));
+  useEffect(() => store.start(), [store]);
+  return { ...store, ...useSyncExternalStore(store.subscribe, store.held) };
+}
+
+/**
+ * The Circle's Projects and the pages opened, as this phone last read them plus its own changes. A change shows at
+ * once, worked out by the same rules the server uses (`decide`), and is saved one at a time through the
+ * save-watcher (ENGINEERING §4, §5). Others' changes arrive only when a list or page is read again (P20).
+ */
+function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
+  const empty: CircleSnapshot = { circle: { id: circleId, name: "" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
+  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false };
+  const listeners = new Set<() => void>();
+  const change = (update: (now: Held) => Held) => {
+    held = update(held);
+    listeners.forEach((listener) => listener());
+  };
+  const watcher = saveWatcher(api, (state) => {
+    if (state.failing !== held.failing) change((now) => ({ ...now, failing: state.failing }));
+    onUnsaved(state.unsaved);
+  });
+  /** Counts changes made on screen, so a read that crossed one can tell. */
+  const edits = { current: 0 };
+
+  async function read<A>(ask: () => Promise<A>): Promise<A> {
+    await watcher.idle();
+    const before = edits.current;
+    const answer = await ask();
+    return edits.current === before ? answer : read(ask);
+  }
+
+  const members = (names: readonly MemberName[]) => names.map((name) => ({ ...name, circleId }));
+
+  /** A read that failed leaves a list or page already on screen as it was: nothing moves under the person (P20). */
+  const statusAfter = (answer: { outcome: string }, shown: Loading | "ready" | undefined) =>
+    answer.outcome !== "failed" ? "notFound" : shown === "ready" ? "ready" : "failed";
+
+  /** False if the server couldn't be reached. */
+  async function readList(): Promise<boolean> {
+    const answer = await read(() => api.projects(circleId));
+    if (answer.outcome !== "found") {
+      change((now) => ({ ...now, list: statusAfter(answer, now.list) }));
+      return answer.outcome !== "failed";
+    }
+    change((now) => ({
+      ...now,
+      reader: answer.reader,
+      names: answer.names,
+      list: "ready",
+      snapshot: { ...now.snapshot, members: members(answer.names), projects: answer.projects },
+    }));
+    return true;
+  }
+
+  /** False if the server couldn't be reached. */
+  async function readPage(projectId: ProjectId): Promise<boolean> {
+    const answer = await read(() => api.project(circleId, projectId));
+    if (answer.outcome !== "found") {
+      change((now) => ({ ...now, pages: { ...now.pages, [projectId]: statusAfter(answer, now.pages[projectId]) } }));
+      return answer.outcome !== "failed";
+    }
+    change(({ snapshot, ...now }) => ({
+      ...now,
+      reader: answer.reader,
+      names: answer.names,
+      pages: { ...now.pages, [projectId]: "ready" },
+      snapshot: {
+        ...snapshot,
+        members: members(answer.names),
+        projects: [...snapshot.projects.filter((project) => project.id !== projectId), answer.project],
+        lines: [...snapshot.lines.filter((line) => line.projectId !== projectId), ...answer.lines],
+        activity: [...snapshot.activity.filter((action) => !("projectId" in action) || action.projectId !== projectId), ...answer.activity],
+      },
+    }));
+    return true;
+  }
+
+  /** The page and line a command acts on, directly or through the action it takes back. */
+  function actedOn(command: Command): { projectId?: ProjectId; lineId?: LineId } {
+    if (command.type !== "takeBack") return { ...("projectId" in command && { projectId: command.projectId }), ...("lineId" in command && { lineId: command.lineId }) };
+    const target = held.snapshot.activity.find((action) => action.id === command.activityId);
+    return target && "projectId" in target ? target : {};
+  }
+
+  function nameOf(person: PersonId): string {
+    return held.names.find((name) => name.personId === person)?.name ?? "Someone";
+  }
+
+  /** Why a refused command didn't happen, said once the page is as the server has it. */
+  function why(command: Command, reason: Reason): string {
+    const on = actedOn(command);
+    const { reader, snapshot } = held;
+    if (reason !== "changedSince" || on.projectId === undefined || reader === undefined) return whyRefused(command.id, reason);
+    const since = changedSinceBy({ ...on, projectId: on.projectId }, snapshot.activity, reader);
+    if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
+    const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";
+    return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
+  }
+
+  /**
+   * Shows the command at once and saves it. Anything but `accepted` reads the page (or list) again, so the
+   * screen ends up as the server has it; a refusal then says why. If that read fails, the screen goes back to
+   * how it was before the command and says it couldn't load: a guess is never left showing, or named from.
+   */
+  async function act(command: Command): Promise<Saved> {
+    change((now) => ({ ...now, problem: undefined }));
+    const { reader, snapshot: before } = held;
+    const shown = reader && decide(command, reader, before, serverTime(Date.now()));
+    if (shown?.outcome === "accepted") {
+      edits.current++;
+      change((now) => ({ ...now, snapshot: applyAccepted(now.snapshot, shown) }));
+    }
+    const saved = await watcher.save(command);
+    // The server and this phone agree, so the screen is right. (The phone may not hold what the server does, such
+    // as a hidden Project an Undo brings back.)
+    if (saved.outcome === "accepted" && shown?.outcome === "accepted") return saved;
+    const { projectId } = actedOn(command);
+    const reached = await (projectId ? readPage(projectId) : readList());
+    if (!reached) change((now) => ({ ...now, snapshot: before, ...(projectId ? { pages: { ...now.pages, [projectId]: "failed" } } : { list: "failed" }) }));
+    if (saved.outcome !== "refused") return saved;
+    // Only a page read just now can say who changed it since.
+    const problem = reached ? why(command, saved.reason) : whyRefused(command.id, saved.reason);
+    change((now) => ({ ...now, problem }));
+    return saved;
+  }
+
+  return {
+    held: () => held,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    start() {
+      watcher.start();
+      return () => watcher.stop();
+    },
+    tryAgain: watcher.tryAgain,
+    readList,
+    act,
+    nameOf,
+  };
+}
+
+export type Projects = ReturnType<typeof useProjects>;

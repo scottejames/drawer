@@ -5,6 +5,14 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 ## Sign-in: a wrong code for an email with no account (16 Dec 2026)
 - A code typed after asking for one with an email that has no account now says "That code isn't right. Check the email and try again.", every time, as for a real account. It said "Something went wrong. Check your connection", which was untrue and told which emails have accounts. Found in the household live check; Cognito's answer was checked on the sandbox.
 - As for a real account, the second wrong code (as seen on the test site), or one typed 3 minutes after asking, has expired, and every code's answer takes at least 0.8 seconds, so neither the answers nor their timing tell the two apart (review, 16 Dec). The 3 minutes are still to be confirmed on the sandbox.
+## Slice 2: Project pages, on the phone: the Projects tab (15 Dec 2026)
+Slice 2 PR 3b. Tested with the in-memory fake (component tests, and Playwright on the phone); nothing has touched AWS.
+- **Two tabs, Ideas | Projects,** at the bottom, opening on Projects. Projects are listed with the newest action first. A new one is made from a title, with "Made Winter tyres." and Undo. Every "Undone." offers Undo again, to put it back.
+- **Not live:** the list is read again on coming back to the app, and on a pull down at the top.
+- **Saving:** a change shows at once and is saved one at a time; with no signal, "Not saved yet. Check your connection." and **Try again**. Leaving or reloading the page with something not saved asks first, on the Ideas tab too.
+- **A refused change** says why, naming who changed it since. If the list can't be read to show what's there now, it goes back to how it was.
+- Decisions 48 and 49 in [`src/domain/README.md`](src/domain/README.md).
+
 ## Slice 2: Project pages, on the phone: reading them (15 Dec 2026)
 Slice 2 PR 3a, the groundwork for the Projects tab; nothing new on screen yet. **The GraphQL schema changed (`reader` and `names` on the projects and project reads): the sandbox needs a redeploy.**
 - The app can read the Projects list and a page, with every Member's name, so a page can say who did what.

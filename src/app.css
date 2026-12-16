@@ -13,8 +13,10 @@
   background: var(--paper);
 }
 * { box-sizing: border-box; }
+/* A pull down reads the list or page again (src/projects/refresh.ts), rather than the browser reloading the app. */
+html { overscroll-behavior-y: contain; }
 body { margin: 0; }
-main { max-width: 480px; margin: 0 auto; padding: 0 16px 96px; }
+main { max-width: 480px; margin: 0 auto; padding: 0 16px 160px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #9fb8ae; outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -44,7 +46,7 @@ input:focus { border-color: var(--spruce); outline: none; }
 .side-heading { font-size: 15px; color: var(--muted); margin: 12px 4px 4px; }
 .side-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 6px 4px 18px; color: var(--muted); }
 
-.toast { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: 76px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
 .toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
 
 .sign-in form { display: grid; gap: 10px; }
@@ -55,3 +57,8 @@ input:focus { border-color: var(--spruce); outline: none; }
 .invite p { margin: 0; }
 .invited { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .invited li { display: grid; gap: 10px; padding: 4px 16px 16px; border-radius: 16px; background: var(--card); }
+
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; background: var(--card); border-top: 1px solid var(--line); }
+.tabs button { flex: 0 1 240px; min-height: 60px; background: none; border: 0; font-weight: 600; color: var(--muted); }
+.tabs [aria-selected="true"] { color: var(--spruce); box-shadow: inset 0 3px 0 var(--spruce); }
+.back { padding-left: 0; }

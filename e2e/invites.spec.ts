@@ -27,6 +27,7 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/");
   await signIn(page, "sam@example.com");
+  await page.getByRole("tab", { name: "Ideas" }).click();
   await page.getByLabel("New idea").fill("Jo's present: the blue scarf");
   await page.getByRole("button", { name: "Add" }).click();
   await expect(page.getByRole("list", { name: "Your ideas" }).getByRole("listitem")).toHaveText(["Jo's present: the blue scarf"]);
@@ -56,7 +57,8 @@ test("Jo joins by Sam's invite and sees none of Sam's Ideas: not in her list, no
   await page.getByLabel("Your name").fill("Jo");
   await page.getByRole("button", { name: "Join" }).click();
 
-  await expect(page.getByRole("heading", { name: "Ideas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await page.getByRole("tab", { name: "Ideas" }).click();
   await expect(page.getByText("No ideas yet.")).toBeVisible();
   await expect(page.locator("body")).not.toContainText("blue scarf");
 
@@ -130,7 +132,8 @@ test("Jo never opens the link: she signs in on her own phone, sees she's invited
   await page.getByLabel("Your name").fill("Jo");
   await page.getByRole("button", { name: "Join" }).click();
 
-  await expect(page.getByText("No ideas yet.")).toBeVisible();
+  await expect(page.getByText("No projects yet.")).toBeVisible();
+  await page.getByRole("tab", { name: "Ideas" }).click();
   await expect(page.getByLabel("New idea")).toBeVisible();
   await page.reload();
   await expect(page.locator("body")).not.toContainText("invited");

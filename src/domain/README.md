@@ -74,6 +74,9 @@ Every rule that must be exactly right, in plain TypeScript with no React, AWS or
 
 47. **The `projects` and `project` reads name who's who** (`reader` and `names`: every Member's name, former Members included), so a page can say "added by Jo, Tue" and "Jo has changed this since" without another read. A refusal on the Project itself (an Undo of making it) names the newest action anywhere on the page by someone else (`changedSinceBy` with no line, `lastActionOnPage`). A schema change.
 
+48. **The app decides on the phone first, with the same `decide`, then saves.** It runs `decide` on what it holds and shows the result straight away (`applyAccepted`); the server decides again and has the last word. When the two differ (anything but `accepted` from the server, or the phone not holding what the server does, such as a hidden Project an Undo brings back), the app reads the page or list again, so a guess is never left on screen. If that read fails too, the screen goes back to how it was before the command, and a refusal's reason names no one (only a fresh read can say who). No toast or Undo is offered for `unchanged`.
+49. **Making a Project has an Undo**: "Made Winter tyres." offers Undo for 6 seconds. Taking back is itself an action, so every "Undone." toast offers Undo again, which puts it back (decisions 29 and 31).
+
 ## Files
 - `ids.ts`: the id types, server time (`serverTime`), `idFrom` (reads a UUIDv7 at the boundary), and reading the time inside one.
 - `records.ts`: Circle, Member, Idea, Project, Line, Activity, and the Circle snapshot `decide` reads. `ideaStates`, `lineKinds`, `verbs` and `pageVerbs` list the allowed values, so storage reads can check them. A Circle's time zone arrives with Later, the first rule that needs a local day.

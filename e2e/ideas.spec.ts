@@ -15,6 +15,7 @@ test("Sam captures Ideas, deletes one and takes it back, on the phone", async ({
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await signIn(page, "sam@example.com");
+  await page.getByRole("tab", { name: "Ideas" }).click();
 
   await expect(page.getByText("No ideas yet.")).toBeVisible();
   const box = page.getByLabel("New idea");
@@ -50,4 +51,24 @@ test("Sam captures Ideas, deletes one and takes it back, on the phone", async ({
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Your email")).toBeVisible();
   expect(pageErrors).toEqual([]);
+});
+
+test("an Idea not saved yet: reloading asks first, and staying keeps it to save", async ({ page }) => {
+  await signIn(page, "sam@example.com");
+  await page.getByRole("tab", { name: "Ideas" }).click();
+  await page.evaluate(() => (globalThis as unknown as { drawerFake: { failNext(calls: number): void } }).drawerFake.failNext(1));
+  await page.getByLabel("New idea").fill("repeat prescription");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByText("Not saved yet. Check your connection.")).toBeVisible();
+
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Not saved yet. Check your connection.")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Your ideas" }).getByRole("listitem")).toHaveText(["repeat prescription"]);
 });
