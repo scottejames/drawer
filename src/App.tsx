@@ -6,6 +6,7 @@ import { inviteTokenIn } from "./invites/invite-link";
 import { InvitedTo } from "./invites/InvitedTo";
 import { InvitePanel } from "./invites/InvitePanel";
 import { JoinScreen } from "./invites/JoinScreen";
+import { useRefresh } from "./projects/refresh";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 /** Signed in: your Circles, or with none, the Circles your email is invited to. */
@@ -46,6 +47,13 @@ export function App({ backend }: { backend: Backend }) {
   useEffect(() => {
     void backend.signIn.isSignedIn().then((signedIn) => (signedIn ? findCircles() : setWhere("signedOut")));
   }, [backend, findCircles]);
+
+  // Showing an invite, coming back to the app reads again, as the tabs do: the person may have joined on another
+  // device (household check, 16 Dec). Only a Circle found moves on, so nothing else on screen changes.
+  useRefresh(() => {
+    if (typeof where === "string" || !("invitedTo" in where) || inviteToken !== undefined || joiningCircle !== undefined) return;
+    void backend.api.circles().then((answer) => answer.outcome === "found" && answer.circles.length > 0 && setWhere({ circles: answer.circles }));
+  });
 
   useEffect(() => {
     const read = () => setInviteToken(inviteTokenIn(location.hash));

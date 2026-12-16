@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { CircleId } from "./domain";
@@ -378,6 +378,20 @@ describe("inviting and joining", () => {
       expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
       expect(backend.stored().members.map((m) => m.name)).toEqual(["Sam", "Jo"]);
       expect(backend.stored().invites).toEqual([]);
+    });
+
+    test("Jo joins on her phone while her laptop shows the invite: the laptop moves on when she comes back to it (household check, 16 Dec)", async () => {
+      const backend = fakeBackend({ signedInAs: "sam@example.com" });
+      await samInvitesJoAndSignsOut(backend);
+      await signInAs("jo@example.com");
+      await screen.findByText("You're invited to Home.");
+      // Her phone: the same account, on the same server.
+      expect(await backend.api.joinCircle({ circleId: fakeHome.id }, "Jo")).toEqual({ outcome: "accepted" });
+
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+
+      expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
+      expect(screen.queryByText("You're invited to Home.")).toBeNull();
     });
 
     test("Not now goes back to the invite, still there to join", async () => {
