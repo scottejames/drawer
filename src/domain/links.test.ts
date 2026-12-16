@@ -18,6 +18,12 @@ describe("the link on a line", () => {
     ["See “https://pitchup.com/x”", "See", "https://pitchup.com/x"],
     ["[Docs](https://example.com/docs)", "Docs", "https://example.com/docs"],
     ["Read [the docs](https://example.com/docs) first", "Read the docs first", "https://example.com/docs"],
+    // A pasted email's <…> and a bare [https://…] go too (review 7, #8); a quote that opens words after it stays.
+    ["Docs <https://x.example.com/a>", "Docs", "https://x.example.com/a"],
+    ["[https://x.example.com/a]", "", "https://x.example.com/a"],
+    ["Read https://x.example.com/a 'Gate' first", "Read 'Gate' first", "https://x.example.com/a"],
+    // Curly quotes end a sentence as straight ones do (slop 4, #3).
+    ["See “https://x.example.com/a”.", "See", "https://x.example.com/a"],
     ["https://pitchup.com/sites/123", "", "https://pitchup.com/sites/123"],
     ["HTTP://Pitchup.com", "", "HTTP://Pitchup.com"],
   ])("%j: the name is the other words, the address a field", (typed, words, url) => {

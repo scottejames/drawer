@@ -14,10 +14,17 @@ export interface Link {
 /** Longer than any address a person would type or paste, and short enough to store. */
 const longestUrl = 2000;
 const address = /https?:\/\/[^\s<>"]+/iu;
-/** Punctuation that ends a sentence, rather than the address. */
-const trailing = /[.,;:!?'’”]$/u;
-/** Marks that wrap an address, left round nothing once it's taken out: brackets and quotes (ui test 4, re-check 5). */
-const wraps: Record<string, string> = { "(": ")", '"': '"', "“": "”", "'": "'", "‘": "’" };
+/** Punctuation that ends a sentence, rather than the address: one set, so the rules below can't drift (slop 4). */
+const ending = "[.,;:!?'’”]";
+const trailing = new RegExp(`${ending}$`, "u");
+const onlyEnding = new RegExp(`^${ending}+$`, "u");
+/** Words after the address that join the words before it with no space: an ending, then a space, or a closing bracket. */
+const joins = new RegExp(`^(?:${ending}(?:\\s|$)|[)\\]}])`, "u");
+/**
+ * Marks that wrap an address, left round nothing once it's taken out: brackets, quotes and a pasted email's <…>
+ * (ui test 4, re-checks 5 and 7). Not a single quote, which can't be told from an apostrophe ("Kit's").
+ */
+const wraps: Record<string, string> = { "(": ")", "[": "]", "<": ">", '"': '"', "“": "”" };
 const closes: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 /** http or https, a site (a name or an IP address, with no user name before it), an optional port, then the rest. */
@@ -58,8 +65,8 @@ export function linkIn(words: string): { words: string; url?: string } {
     if (opened === "(") before = before.replace(/\[([^\]]*)\]$/u, "$1");
   }
   [before, after] = [before.trimEnd(), after.trimStart()];
-  if (/^[.,;:!?']+$/u.test(after)) after = "";
-  const joined = before === "" || after === "" || /^[.,;:!?)\]}]/u.test(after) ? `${before}${after}` : `${before} ${after}`;
+  if (onlyEnding.test(after)) after = "";
+  const joined = before === "" || after === "" || joins.test(after) ? `${before}${after}` : `${before} ${after}`;
   return { words: joined, url };
 }
 
