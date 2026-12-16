@@ -12,8 +12,8 @@ function type(words: string) {
   fireEvent.change(box(), { target: { value: words } });
 }
 const add = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
-/** Long enough after an add that Enter on the empty box is a gap, not the key pressed again. */
-const pause = () => new Promise((settle) => setTimeout(settle, 310));
+/** Long enough after an add that Enter on the empty box is a gap, not the key pressed again: the clock moves on. */
+const later = () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 400);
 const storedWords = (backend: ReturnType<typeof samAndJo>["sam"]) => backend.stored().lines.map((line) => line.words);
 
 test("a line with no marker is like the line above where it lands; a tap on the label is for that line only", async () => {
@@ -60,7 +60,7 @@ test("a list: '- ' once, then lines like it; Enter on the empty box adds a blank
   expect(label().textContent).toBe("List item (like the line above) · make it a Tick");
   add();
   expect(screen.getByRole("button", { name: "Blank line" }).textContent).toBe("Blank line");
-  await pause();
+  later();
   fireEvent.keyDown(box(), { key: "Enter" });
   type("Shop shuts at 6");
   expect(label().textContent).toBe("Plain · make it a Tick");
@@ -466,7 +466,7 @@ test("the Add button never adds a blank line, so fast taps add a line once; only
   add();
   type("--");
   expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
-  await pause();
+  later();
   fireEvent.keyDown(box(), { key: "Enter" });
 
   await vi.waitFor(() => expect(sam.stored().lines.map(({ words, listItem }) => [words, listItem])).toEqual([["double tap", true], ["", undefined]]));

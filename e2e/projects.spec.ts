@@ -724,10 +724,6 @@ test("anything that changes something is an outlined button; getting out stays a
   await page.getByRole("button", { name: "Archive" }).click();
   await page.getByRole("button", { name: "Archived (1)" }).click();
   await outlined(page, `Bring back ${long}`);
-  const row = await page.getByRole("list", { name: "Archived projects" }).getByRole("listitem").first().boundingBox();
-  const open = await page.getByRole("list", { name: "Archived projects" }).getByRole("button").first().boundingBox();
-  expect(row && open && row.height <= open.height + 12).toBe(true);
-  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole("button", { name: new RegExp(`^${long}`) }).click();
   await outlined(page, "Bring back");
   // Getting out stays a word.

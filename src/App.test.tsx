@@ -152,18 +152,6 @@ test("if the Drawer can't be reached, says so plainly, and Try again carries on"
   expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
 });
 
-test("the start-up error reads again by itself on coming back online (household live check 4)", async () => {
-  const backend = fakeBackend({ signedInAs: "sam@example.com" });
-  backend.failNext(1);
-  render(<App backend={backend} />);
-  await screen.findByText(/Couldn't reach the Drawer/u);
-
-  act(() => void dispatchEvent(new Event("online")));
-
-  expect(await screen.findByText(/Projects start as Ideas/)).toBeDefined();
-  expect(screen.queryByText(/Couldn't reach the Drawer/u)).toBeNull();
-});
-
 test("the start-up error is tried once more by itself after 30 s, and only once (ui re-check 5, #4)", async () => {
   const backend = fakeBackend({ signedInAs: "sam@example.com" });
   // A second to answer, as a real network takes: "Loading…" shows in between, so the error is shown anew.
@@ -180,6 +168,25 @@ test("the start-up error is tried once more by itself after 30 s, and only once 
     await act(async () => void vi.advanceTimersByTime(30_000));
     expect(circles).toHaveBeenCalledTimes(2);
     await act(async () => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
+    await act(async () => void vi.advanceTimersByTime(120_000));
+    expect(circles).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    circles.mockRestore();
+  }
+});
+
+test("a Try again by hand is that one more try: none follows by itself (slop 4, #1)", async () => {
+  const backend = fakeBackend({ signedInAs: "sam@example.com" });
+  const circles = vi.spyOn(backend.api, "circles");
+  backend.failNext(2);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    render(<App backend={backend} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => {});
     expect(screen.getByText(/Couldn't reach the Drawer/u)).toBeDefined();
     await act(async () => void vi.advanceTimersByTime(120_000));
     expect(circles).toHaveBeenCalledTimes(2);

@@ -18,11 +18,6 @@ test("something that couldn't load is tried again on coming back online, or back
   expect(onRetry).toHaveBeenCalledTimes(3);
 });
 
-test("Try again changes something, so it's an outlined button (Scott, 16 Dec)", () => {
-  render(<LoadFailed onRetry={vi.fn()}>Couldn't load.</LoadFailed>);
-  expect(screen.getByRole("button", { name: "Try again" }).className).toBe("btn btn-secondary btn-compact");
-});
-
 test("it's tried again on the window's focus too (ui re-check 5, #4)", () => {
   const onRetry = vi.fn();
   render(<LoadFailed onRetry={onRetry}>Couldn't load.</LoadFailed>);

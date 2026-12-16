@@ -36,6 +36,7 @@ export function App({ backend }: { backend: Backend }) {
     return () => removeEventListener("beforeunload", warn);
   }, []);
 
+  // The start-up error is tried once more by itself after 30 s; any retry, by hand or on coming back, uses that up.
   const [triedLater, setTriedLater] = useState(false);
   const findCircles = useCallback(async () => {
     setWhere("loading");
@@ -110,7 +111,7 @@ export function App({ backend }: { backend: Backend }) {
       {!joining && (where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
       {!joining && where === "failed" && (
         // Tried once more by itself after 30 s, once (ui re-check 5).
-        <LoadFailed onRetry={() => void findCircles()} retryAfterMs={triedLater ? undefined : 30_000} onRetryLater={() => (setTriedLater(true), void findCircles())}>Couldn't reach the Drawer. Check your connection.</LoadFailed>
+        <LoadFailed onRetry={() => (setTriedLater(true), void findCircles())} retryAfterMs={triedLater ? undefined : 30_000}>Couldn't reach the Drawer. Check your connection.</LoadFailed>
       )}
       {circle && inviting && !joining && <InvitePanel api={backend.api} circleId={circle.id} onClose={() => setInviting(false)} />}
       {/* Hidden, not unmounted, while joining: unmounting would drop Ideas still waiting to save. */}

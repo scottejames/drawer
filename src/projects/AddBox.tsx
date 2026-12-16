@@ -106,7 +106,7 @@ export function AddBox({
     addLines([shown], adding.where, adding.after, (place) => `Added${place}: ${shown.label}.`, () => ({}));
   }
 
-  /** A paste of several lines is shown first, each Plain unless it starts with "- " or "-- ", in order. */
+  /** A paste of several lines is shown first, each read as typing it would be (Scott, item 17), in order. */
   function paste(event: ClipboardEvent<HTMLInputElement>) {
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;

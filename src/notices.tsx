@@ -80,23 +80,20 @@ export function LoadFailed({
   children,
   onRetry,
   retryAfterMs,
-  onRetryLater = onRetry,
 }: {
   children: ReactNode;
   onRetry: () => void;
-  /** Tried once more by itself after this long, while still shown, with `onRetryLater`. */
+  /** Tried once more by itself after this long, while still shown. */
   retryAfterMs?: number;
-  onRetryLater?: () => void;
 }) {
   // The retry for what's on screen now, even straight after a change.
   const latest = useEffectEvent(onRetry);
-  const later = useEffectEvent(onRetryLater);
   useEffect(() => {
     const back = () => document.visibilityState === "visible" && latest();
     addEventListener("online", back);
     addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
-    const waiting = retryAfterMs === undefined ? undefined : setTimeout(() => later(), retryAfterMs);
+    const waiting = retryAfterMs === undefined ? undefined : setTimeout(() => latest(), retryAfterMs);
     return () => {
       removeEventListener("online", back);
       removeEventListener("focus", back);
