@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { serverTime, visibleProjects, type PersonId, type ProjectId } from "../domain";
+import { visibleProjects, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { ProjectPage } from "./ProjectPage";
@@ -38,11 +38,11 @@ export function ProjectsTab({
 
   const who = (person: PersonId) => (person === projects.reader ? "you" : projects.nameOf(person));
 
-  const [now] = useState(() => new Date());
-  const shown = projects.reader && visibleProjects(projects.reader, projects.snapshot, serverTime(now.getTime()));
+  const shown = projects.reader && visibleProjects(projects.reader, projects.snapshot);
   const all = shown?.outcome === "found" ? shown.projects : [];
   const current = all.filter((project) => project.archived === undefined);
   const archived = all.filter((project) => project.archived !== undefined);
+  const [now] = useState(() => new Date());
   return (
     <>
       {open && <ProjectPage key={open.projectId} projects={projects} undoable={undoable} projectId={open.projectId} adding={open.adding} onBack={onClose} />}
@@ -60,13 +60,23 @@ export function ProjectsTab({
             </div>
           ) : (
             <ul className="rows" aria-label="Projects">
-              {current.map((project) => (
-                <li key={project.id}>
-                  <button type="button" className="row" onClick={() => onOpen({ projectId: project.id })}>
-                    {project.title}
-                  </button>
-                </li>
-              ))}
+              {current.map((project) => {
+                const forYou = projects.forYou[project.id] ?? 0;
+                return (
+                  <li key={project.id}>
+                    <button type="button" className="row" onClick={() => onOpen({ projectId: project.id })}>
+                      {project.title}
+                      {/* Your open Ticks there; no other count (Scott, 16 Dec). */}
+                      {forYou > 0 && (
+                        <>
+                          {" "}
+                          <span className="meta">{forYou} for you</span>
+                        </>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
           {/* Quiet, at the bottom: archived Projects keep everything (Scott, 16 Dec). */}

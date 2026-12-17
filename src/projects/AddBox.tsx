@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import { checkIdeaWords, following, goesAfter, infer, inferPasted, linkIn, linkName, pasteLimit, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type PastedLine, type ProjectId, type Where } from "../domain";
+import { Fragment, useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { checkIdeaWords, following, goesAfter, infer, inferPasted, linkIn, linkName, pasteLimit, wordsToEdit, placedAt, placesFor, type Command, type Escape, type Inferred, type Line, type LineId, type PastedLine, type ProjectId, type Reading, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The box's state, held by the page so the box can sit under the line just added. */
@@ -33,6 +33,7 @@ export function AddBox({
   onAdd,
   onClose,
   ids,
+  reading,
 }: {
   page: readonly Line[];
   adding: Adding;
@@ -41,11 +42,14 @@ export function AddBox({
   onAdd: (text: string, command: Command, lines: Inferred[]) => void;
   onClose: () => void;
   ids: { circleId: Command["circleId"]; projectId: ProjectId };
+  /** Today, the Members and who's typing, for dates and names (ADR 0005); none until the page is read. */
+  reading: Reading | undefined;
 }) {
   const box = useRef<HTMLInputElement>(null);
   // A line with no marker is like the line directly above where it lands (Scott, 16 Dec).
   const above = goesAfter(page, adding.where, adding.after);
-  const shown = infer(adding.text, page.find((line) => line.id === above), adding.escape);
+  const aboveLine = page.find((line) => line.id === above);
+  const shown = infer(adding.text, aboveLine, adding.escape, reading);
   const follows = following(page, adding.where, adding.after);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
   // Kept from the first render: the effect below runs once, as the box is made.
@@ -86,7 +90,8 @@ export function AddBox({
   const newLine = (line: Inferred, position: Line["position"]): PastedLine => {
     // The first web address is the line's link; the other words are its name (Scott, 16 Dec).
     const { words, url } = linkIn(line.words);
-    return { lineId: freshId(), words, kind: line.kind, ...(line.listItem && { listItem: true }), position, ...(url !== undefined && { url }) };
+    const { kind, listItem, todo, date, dateText, waitOn } = line;
+    return { lineId: freshId(), words, kind, ...(listItem && { listItem }), ...(todo && { todo }), ...(date && { date, dateText }), ...(waitOn && { waitOn }), position, ...(url !== undefined && { url }) };
   };
 
   /**
@@ -119,7 +124,7 @@ export function AddBox({
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;
     event.preventDefault();
-    const pasted = inferPasted(text, page.find((line) => line.id === above));
+    const pasted = inferPasted(text, aboveLine, reading);
     if (pasted.length === 0) return;
     if (pasted.some((each) => checkIdeaWords(each.words) === "tooLong")) return onChange({ ...adding, tooLong: true });
     onChange({ ...adding, pasted, tooLong: false });
@@ -138,8 +143,11 @@ export function AddBox({
             // oxlint-disable-next-line react/no-array-index-key
             <li key={n}>
               {line.listItem && <span aria-hidden="true">• </span>}
+              {/* As the row will read once added (household check, 16 Dec). */}
+              {line.kind === "waitingOn" && "Waiting on "}
               {line.words}
-              <span className="meta">{line.label}</span>
+              {/* Each line's label has its taps, as typing it would, so every one can be changed before Add. */}
+              <KindLabel shown={line} onTap={(escape) => onChange({ ...adding, pasted: pasted.map((each, m) => (m === n ? infer(wordsToEdit(each), pasted[n - 1] ?? aboveLine, escape, reading) : each)) })} />
             </li>
           ))}
         </ul>
@@ -209,16 +217,39 @@ export function AddBox({
   );
 }
 
+/** What each of the label's taps makes the line. */
+const offerWords: Record<Escape, string> = { tick: "a Tick", plain: "Plain", date: "a plain Date", keepPlain: "Plain" };
+
 /**
- * The label under a box: what will be saved. A tap offers Plain or Tick for this line, or Plain for a heading; a
- * heading kept Plain offers the Heading back, by clearing the tap (review 6). A blank line has no other choice.
+ * The label under a box: what will be saved. A tap offers what else it could be, for this line only: one choice makes
+ * the whole label the button; with more (a Date: a Tick or Plain), each is its own word. A heading kept Plain offers
+ * the Heading back, by clearing the tap (review 6). A blank line has no other choice.
  */
 export function KindLabel({ shown, onTap }: { shown: Inferred; onTap: (escape: Escape | undefined) => void }) {
-  const other = shown.words === "" || shown.keptPlain ? undefined : shown.offers[0];
-  const offer = shown.keptPlain ? "a Heading" : other === undefined ? undefined : other === "tick" ? "a Tick" : "Plain";
+  const offers = shown.words === "" || shown.keptPlain ? [] : shown.offers;
+  const [only] = offers;
+  // The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3).
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
+  if (offers.length > 1)
+    return (
+      <fieldset className="kind-label" aria-label="Saved as">
+        {shown.label}
+        <span className="quiet">
+          {" · make it "}
+          {offers.map((offer, n) => (
+            <Fragment key={offer}>
+              {n === 0 ? "" : n === offers.length - 1 ? " or " : ", "}
+              <button type="button" className="offer" aria-label={`make it ${offerWords[offer]}`} onMouseDown={keepFocus} onClick={() => onTap(offer)}>
+                {offerWords[offer]}
+              </button>
+            </Fragment>
+          ))}
+        </span>
+      </fieldset>
+    );
+  const offer = shown.keptPlain ? "a Heading" : only === undefined ? undefined : offerWords[only];
   return (
-    // The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3).
-    <button type="button" className="kind-label" disabled={offer === undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => offer && onTap(other)}>
+    <button type="button" className="kind-label" disabled={offer === undefined} onMouseDown={keepFocus} onClick={() => offer && onTap(only)}>
       {shown.label}
       {offer && <span className="quiet"> · make it {offer}</span>}
     </button>

@@ -178,3 +178,26 @@ test("with the phone offline, nothing is sent: Not saved yet at once", async () 
   expect(api.sent).toEqual([]);
   online.mockRestore();
 });
+
+test("back online, or back to the app, a failed save is sent again by itself, under the same id, and the queue goes on (household check, 16 Dec)", async () => {
+  const api = scriptedApi();
+  const states: boolean[] = [];
+  const watcher = saveWatcher(api, (state) => states.push(state.failing));
+  watcher.start();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const chase = watcher.save(command(1));
+  const added = watcher.save(command(2));
+  await vi.waitFor(() => expect(states.at(-1)).toBe(true));
+  expect(api.sent).toEqual([]);
+
+  online.mockReturnValue(true);
+  dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(api.sent).toEqual([command(1)]));
+  expect(states.at(-1)).toBe(false);
+  void api.answer({ outcome: "accepted" });
+  await vi.waitFor(() => expect(api.sent).toEqual([command(1), command(2)]));
+  void api.answer({ outcome: "accepted" });
+  expect(await chase).toEqual({ outcome: "accepted" });
+  expect(await added).toEqual({ outcome: "accepted" });
+  online.mockRestore();
+});

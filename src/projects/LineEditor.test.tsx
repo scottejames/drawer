@@ -67,7 +67,10 @@ test("Jo changes the words while Sam has the line open: Sam's Save says so and k
   fireEvent.change(words(), { target: { value: "-- Ring Smiths Garage" } });
   save();
 
-  const refused = await screen.findByRole("alert");
+  // Save closes the menu at once; refused, it opens again with his words (review of #25-#28, 4).
+  expect(screen.queryByLabelText("Words")).toBeNull();
+  await screen.findByLabelText("Words");
+  const refused = screen.getByRole("alert");
   expect(refused.textContent).toBe("Jo has changed this since, so nothing was changed.");
   // Said by the editor, not at the foot of a long page (ui and household checks, 16 Dec).
   expect(words().closest("li")?.contains(refused)).toBe(true);
@@ -208,24 +211,30 @@ test("Jo ticks it while Sam makes it Plain: refused, the editor now says it was 
   expect(stored(sam)?.done).toBeUndefined();
 });
 
-test("Save does what the label shows: an old Plain line ending ':' opens as a Heading and is saved as one (Scott, 16 Dec, Q14)", async () => {
+// Q14 (16 Dec) read a saved line's words again as the menu opened; since the consistency re-check (17 Dec, P19) it
+// opens as saved, and the words are read again only once they're edited. Save still does what the label shows.
+test("an old Plain line ending ':' opens as Plain; edited, it reads as a Heading and is saved as one", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Moving", [["These are key features:", "plain"], ["Boxes", "plain"]]);
   await open(sam, "Moving");
 
   fireEvent.click(screen.getByRole("button", { name: "These are key features:" }));
+  expect(label().textContent).toBe("Plain · make it a Tick");
+  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "These are key features :" } });
   expect(screen.getByRole("button", { name: /^Heading/u })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   await vi.waitFor(() => expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["These are key features", "heading"], ["Boxes", "plain"]]));
 });
 
-test("to keep it Plain, tap the label first: Save then leaves it as it was (Scott, 16 Dec, Q14)", async () => {
+test("to keep edited words ending ':' Plain, tap the label: Save then keeps it Plain (Scott, 16 Dec, Q14)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Moving", [["Book a van:", "plain"]]);
   await open(sam, "Moving");
 
   fireEvent.click(screen.getByRole("button", { name: "Book a van:" }));
+  expect(label().textContent).toBe("Plain · make it a Tick");
+  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Book the van:" } });
   expect(label().textContent).toBe("Heading · make it Plain");
   fireEvent.click(label());
   expect(label().textContent).toBe("Plain · make it a Heading");
@@ -236,8 +245,8 @@ test("to keep it Plain, tap the label first: Save then leaves it as it was (Scot
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(screen.queryByLabelText("Words")).toBeNull();
-  expect(screen.getByRole("button", { name: "Book a van:" })).toBeDefined();
-  expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["Book a van:", "plain"]]);
+  expect(await screen.findByRole("button", { name: "Book the van:" })).toBeDefined();
+  await vi.waitFor(() => expect(sam.stored().lines.map((line) => [line.words, line.kind])).toEqual([["Book the van:", "plain"]]));
 });
 
 test("the label's tap leaves the typing in Words, and Save or Cancel gives the focus back to the line (ui test 2, N3)", async () => {

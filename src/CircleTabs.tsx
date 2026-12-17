@@ -6,7 +6,7 @@ import { IdeasTab } from "./ideas/IdeasTab";
 import { RetryAlert, Toast, useTapsWatched } from "./notices";
 import { useRefresh } from "./projects/refresh";
 import { ProjectsTab, type OpenPage } from "./projects/ProjectsTab";
-import { useUndoable } from "./projects/undoable";
+import { untilSaved, useUndoable } from "./projects/undoable";
 import { useProjects } from "./projects/use-projects";
 
 export type Tab = "ideas" | "projects";
@@ -179,7 +179,12 @@ export function CircleTabs({
         </p>
       ))}
       {/* On either tab: a Make waits here too. */}
-      {projects.failing && <RetryAlert onRetry={projects.tryAgain}>Not saved yet. Check your connection.</RetryAlert>}
+      {/* Kept in sight: Jo, scrolled down to her line, never saw it (household check, 16 Dec). */}
+      {projects.failing && (
+        <RetryAlert onRetry={projects.tryAgain} stays>
+          Not saved yet. Check your connection.
+        </RetryAlert>
+      )}
       <div hidden={tab !== "projects"}>
         <ProjectsTab projects={projects} undoable={undoable} open={open} onOpen={openPage} onClose={() => closePage()} onToIdeas={() => show("ideas")} />
       </div>
@@ -191,7 +196,7 @@ export function CircleTabs({
       {/* On either tab, so a Make that lands once Sam has moved on can offer its page. */}
       {toast && (
         <Toast
-          text={toast.text}
+          text={projects.failing && undoable.unsaved ? untilSaved(toast.text) : toast.text}
           undoLabel={toast.undone ? "Redo" : "Undo"}
           onUndo={() => undo(toast.undo)}
           onOpen={toast.open && (() => toast.open && openFromIdeas({ projectId: toast.open }))}

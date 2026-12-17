@@ -43,7 +43,12 @@ function belongsAtTop(): boolean {
 }
 
 function place(toast: HTMLOutputElement | null) {
-  toast?.classList.toggle("toast-top", belongsAtTop());
+  if (!toast) return;
+  const top = belongsAtTop();
+  toast.classList.toggle("toast-top", top);
+  // Under a save's Try again kept in sight, never over it.
+  const waiting = document.querySelector('[role="alert"].stays')?.getBoundingClientRect().bottom;
+  toast.style.top = top && waiting !== undefined ? `${waiting + 8}px` : "";
 }
 
 export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: string; onUndo?: () => void; undoLabel?: "Undo" | "Redo"; onOpen?: () => void }) {
@@ -105,9 +110,9 @@ export function LoadFailed({
 }
 
 /** Something that didn't work, and the button to try it again. */
-export function RetryAlert({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+export function RetryAlert({ children, onRetry, stays }: { children: ReactNode; onRetry: () => void; /** Kept in sight under the tabs as the page scrolls. */ stays?: boolean }) {
   return (
-    <p role="alert">
+    <p role="alert" className={stays ? "stays" : undefined}>
       {children}
       <button type="button" className="btn btn-secondary btn-compact" onClick={onRetry}>
         Try again

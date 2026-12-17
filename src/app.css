@@ -109,3 +109,13 @@ html:has(.adding) { overflow-anchor: none; }
 .kind-label { justify-self: start; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-align: left; }
 .add-box label { align-self: center; color: var(--muted); }
 select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font: inherit; padding: 0 8px; }
+/* A label with more than one tap (a Date: a Tick or Plain): each choice is its own word, a full tap tall. */
+fieldset.kind-label { margin: 0; padding: 0 8px; }
+.kind-label .offer { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-decoration: underline; }
+/* A Date's day, or a Tick's, before its words: what the line is about at a glance. */
+.day { font-weight: 700; color: var(--spruce); }
+.line-words { display: grid; gap: 4px; }
+.line-editor .field-row { flex-wrap: wrap; align-items: center; }
+.line-editor input[type="date"] { flex: 1; min-width: 10em; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); padding: 0 8px; }
+/* A save that's waiting: kept in sight under the sticky tabs (household check, 16 Dec). */
+[role="alert"].stays { position: sticky; top: 49px; z-index: 4; background: var(--paper); margin: 0 -16px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }

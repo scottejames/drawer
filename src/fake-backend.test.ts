@@ -61,22 +61,19 @@ describe("slice 3a's commands through the fake, as drawer-api answers them", () 
       { type: "changeDate", id: freshId<ActivityId>(), ...at, lineId: lines.dentist, from: "2099-01-12" as LocalDate, date: "2099-01-19" as LocalDate, dateText: "19 Jan" },
       { type: "chase", id: freshId<ActivityId>(), ...at, lineId: lines.dan },
       { type: "stopWaiting", id: freshId<ActivityId>(), ...at, lineId: lines.dan },
-      { type: "hideTillTomorrow", id: freshId<ActivityId>(), ...at, lineId: lines.ring },
-      { type: "undoHide", id: freshId<ActivityId>(), ...at, lineId: lines.ring },
+      { type: "tickLine", id: freshId<ActivityId>(), ...at, lineId: lines.ring },
     ];
     return { sam, commands };
   }
 
-  test("each is accepted, and Hide till tomorrow takes the Tick out of the list's count", async () => {
+  test("each is accepted, and the list counts Sam's open Tick for him until it's ticked", async () => {
     const { sam, commands } = await samsPage();
     expect(await sam.api.projects(fakeHome.id)).toMatchObject({ projects: [{ forYou: 1 }], timeZone: "Europe/London" });
-    for (const command of commands.slice(0, 4)) expect(await sam.api.act(command)).toEqual({ outcome: "accepted" });
+    for (const command of commands) expect(await sam.api.act(command)).toEqual({ outcome: "accepted" });
     expect(await sam.api.projects(fakeHome.id)).toMatchObject({ projects: [{ forYou: 0 }] });
-    expect(await sam.api.act(commands[4] as Command)).toEqual({ outcome: "accepted" });
-    expect(await sam.api.projects(fakeHome.id)).toMatchObject({ projects: [{ forYou: 1 }] });
   });
 
-  test.each([0, 1, 2, 3, 4])("command %i on a dropped connection fails, and nothing is written", async (n) => {
+  test.each([0, 1, 2, 3])("command %i on a dropped connection fails, and nothing is written", async (n) => {
     const { sam, commands } = await samsPage();
     const before = sam.stored();
     sam.failNext(1);
@@ -84,7 +81,7 @@ describe("slice 3a's commands through the fake, as drawer-api answers them", () 
     expect(sam.stored()).toEqual(before);
   });
 
-  test.each([0, 1, 2, 3, 4])("command %i sent offline never answers, as the live site didn't", async (n) => {
+  test.each([0, 1, 2, 3])("command %i sent offline never answers, as the live site didn't", async (n) => {
     const { sam, commands } = await samsPage();
     const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const answered = vi.fn();

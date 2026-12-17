@@ -142,7 +142,7 @@ test("a paste of 11 lines adds each read as typing would, a blank line kept, in 
 
   // Shown with their labels first (ui check, 16 Dec): nothing is added until Sam says so.
   const preview = within(screen.getByRole("list", { name: "Pasted lines" }));
-  expect(preview.getAllByRole("listitem").slice(0, 5).map((item) => item.textContent)).toEqual(["Call the vetPlain", "• passportsList item", "Blank line", "Book a vanHeading", "Thing 5Plain"]);
+  expect(preview.getAllByRole("listitem").slice(0, 5).map((item) => item.textContent)).toEqual(["Call the vetPlain · make it a Tick", "• passportsList item · make it a Tick", "Blank line", "Book a vanHeading · make it Plain", "Thing 5Plain · make it a Tick"]);
   expect(sam.stored().lines).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Add 11 lines" }));
 
@@ -336,7 +336,7 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
 
     fireEvent.click(await screen.findByRole("button", { name: "Packing" }));
     const preview = await screen.findByRole("list", { name: "Pasted lines" });
-    expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain", "PegsPlain", "MalletPlain"]);
+    expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain · make it a Tick", "PegsPlain · make it a Tick", "MalletPlain · make it a Tick"]);
   });
 
   test("refused while another paste is shown: that one stays, and the refused one is shown once it's added or put back", async () => {
@@ -347,9 +347,9 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
 
     refuse();
     await screen.findByRole("alert");
-    expect(shown()).toEqual(["TorchPlain", "StovePlain"]);
+    expect(shown()).toEqual(["TorchPlain · make it a Tick", "StovePlain · make it a Tick"]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await vi.waitFor(() => expect(shown()).toEqual(["TentPlain", "PegsPlain", "MalletPlain"]));
+    await vi.waitFor(() => expect(shown()).toEqual(["TentPlain · make it a Tick", "PegsPlain · make it a Tick", "MalletPlain · make it a Tick"]));
   });
 
   test("refused: no line of it stays on the page, one message says why, and the pasted lines are shown again to add", async () => {
@@ -360,7 +360,7 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
     const onPage = () => [...document.querySelectorAll("li[data-line]")].map((line) => line.textContent);
     await vi.waitFor(() => expect(onPage()).toEqual(["Already here"]));
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain", "PegsPlain", "MalletPlain"]);
+    expect(within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain · make it a Tick", "PegsPlain · make it a Tick", "MalletPlain · make it a Tick"]);
     expect(await josPage()).toEqual(["Already here"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));

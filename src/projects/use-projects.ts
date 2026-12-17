@@ -2,8 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import {
   applyAccepted,
-  changedSinceBy,
   decide,
+  homeTimeZone,
+  changedSinceBy,
   linesOf,
   lastActionOnPage,
   needsTitle,
@@ -47,6 +48,8 @@ export interface Held {
   unsaved: Partial<Record<LineId, number>>;
   /** Pastes the server refused, waiting to be shown again on their page. */
   refusedPastes: Partial<Record<ProjectId, readonly Inferred[]>>;
+  /** Each Project's open Ticks for you, as the list last read it ("2 for you"). */
+  forYou: Partial<Record<ProjectId, number>>;
 }
 
 /**
@@ -65,9 +68,9 @@ export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsa
  * save-watcher (ENGINEERING §4, §5). Others' changes arrive only when a list or page is read again (P20).
  */
 function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
-  // Home's time zone: v1 has one Circle, Home (spec §9), and the reads don't bring the Circle. The server's "today" has the last word.
-  const empty: CircleSnapshot = { circle: { id: circleId, name: "", timeZone: "Europe/London" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
-  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {} };
+  // Home's time zone until the first read brings the Circle's own.
+  const empty: CircleSnapshot = { circle: { id: circleId, name: "", timeZone: homeTimeZone }, members: [], ideas: [], projects: [], lines: [], activity: [] };
+  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {}, forYou: {} };
   const listeners = new Set<() => void>();
   const change = (update: (now: Held) => Held) => {
     held = update(held);
@@ -107,12 +110,14 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       change((now) => ({ ...now, list: statusAfter(answer, now.list) }));
       return answer.outcome !== "failed";
     }
+    const forYou = Object.fromEntries(answer.projects.map((project) => [project.id, project.forYou]));
     change((now) => ({
       ...now,
       reader: answer.reader,
       names: answer.names,
       list: "ready",
-      snapshot: { ...now.snapshot, members: members(answer.names), projects: answer.projects },
+      forYou,
+      snapshot: { ...now.snapshot, circle: { ...now.snapshot.circle, timeZone: answer.timeZone }, members: members(answer.names), projects: answer.projects },
     }));
     return true;
   }
@@ -131,6 +136,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       pages: { ...now.pages, [projectId]: "ready" },
       snapshot: {
         ...snapshot,
+        circle: { ...snapshot.circle, timeZone: answer.timeZone },
         members: members(answer.names),
         projects: [...snapshot.projects.filter((project) => project.id !== projectId), answer.project],
         lines: [...snapshot.lines.filter((line) => line.projectId !== projectId), ...answer.lines],

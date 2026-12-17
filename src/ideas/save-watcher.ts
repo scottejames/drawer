@@ -47,7 +47,9 @@ export interface SaveWatcher {
 /**
  * Every save goes through here (ENGINEERING §5). Commands go one at a time, in the order they were
  * made, so an Undo never reaches the server before its Archive. A failure stops the queue and is
- * surfaced through `onState` until the person taps Try again; nothing is retried behind their back.
+ * surfaced through `onState` until the person taps Try again, or the phone comes back online or back to the app:
+ * then it's sent again by itself, under the same id, as a load is (household check, 16 Dec: Jo, scrolled down the
+ * page, never saw Try again, and her chase and the line she added next were never saved).
  */
 export function saveWatcher(api: Pick<DrawerApi, "act">, onState: (state: WatcherState) => void): SaveWatcher {
   const queue: { command: Command; settle: (saved: Saved) => void }[] = [];
@@ -83,6 +85,13 @@ export function saveWatcher(api: Pick<DrawerApi, "act">, onState: (state: Watche
     report();
   }
 
+  const tryAgain = () => {
+    failing = false;
+    report();
+    void sendQueued();
+  };
+  const back = () => failing && document.visibilityState === "visible" && tryAgain();
+
   return {
     save: (command) =>
       new Promise((settle) => {
@@ -90,17 +99,19 @@ export function saveWatcher(api: Pick<DrawerApi, "act">, onState: (state: Watche
         report();
         void sendQueued();
       }),
-    tryAgain: () => {
-      failing = false;
-      report();
-      void sendQueued();
-    },
+    tryAgain,
     idle: () => (queue.length === 0 ? Promise.resolve() : new Promise((settle) => idleWaiters.push(settle))),
     stop: () => {
       stopped = true;
+      removeEventListener("online", back);
+      removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
     },
     start: () => {
       stopped = false;
+      addEventListener("online", back);
+      addEventListener("focus", back);
+      document.addEventListener("visibilitychange", back);
       void sendQueued();
     },
   };
