@@ -41,6 +41,13 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 12. No `any`, no non-null `!` without a reason, and no relaxing tsconfig to get rid of an error.
 13. No two tests in a file that check the same thing. Make them one `test.each`, or cut one.
 14. One function for each value worked out from the same source (such as seconds from a server time). Rule 6 covers abstractions; this covers repeated sums.
+15. One rule, one function: a business rule (who can undo, what counts as past) is written once and called, never re-worked where it's used.
+16. A test lives in the file for the function it can break, so a failure says where to look.
+17. Every export has an importer outside its own file (tests aside). Nothing is made public just in case.
+18. A placeholder throws an error naming the PR that replaces it.
+19. A rule written as a window of days (a "was" or an Undo that lasts till the end of tomorrow) has one function. Don't redo the sum where it's shown.
+
+*Rules 15–19 adopted by Scott, 17 Dec 2026 (#39), from slop-hunter's proposals.*
 
 ## 4. React and TypeScript
 - Strict mode, always (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`).
