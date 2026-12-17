@@ -1,6 +1,7 @@
 import type { ActivityId, IdeaId, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import { byPosition } from "./position";
-import { linesOf, type Activity, type CircleSnapshot, type Idea, type Line, type Member, type PageActivity, type Project } from "./records";
+import { forYouCounts } from "./for-you";
+import { linesOf, present, type Activity, type CircleSnapshot, type Idea, type Line, type Member, type PageActivity, type Project } from "./records";
 
 export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome: "refused"; reason: "notFound" };
 
@@ -29,30 +30,53 @@ export function ideaSeenBy(person: PersonId, ideaId: IdeaId, snapshot: CircleSna
   return snapshot.ideas.find((idea) => idea.id === ideaId && idea.createdBy === person);
 }
 
-/** A Member's name, which the app shows for who added, did or changed something. */
-export type MemberName = Pick<Member, "personId" | "name">;
+/**
+ * A Member's name, which the app shows for who added, did or changed something, and when they left, if they have: a
+ * line typed reads only current Members' names (`Reading`).
+ */
+export type MemberName = Pick<Member, "personId" | "name" | "leftAt">;
 
-/** Who's who, for the app: the person reading, and every Member's name, including ones who've left (their lines stay theirs). */
+/**
+ * Who's who, for the app: the person reading, and every Member's name, including ones who've left (their lines stay
+ * theirs); and the Circle's time zone, whose today a line typed is read against (Scott, 16 Dec).
+ */
 interface Names {
   reader: PersonId;
   names: readonly MemberName[];
+  timeZone: string;
 }
 
-function namesFor(reader: PersonId, snapshot: Pick<CircleSnapshot, "members">): Names {
-  return { reader, names: snapshot.members.map(({ personId, name }) => ({ personId, name })) };
+function namesFor(reader: PersonId, snapshot: Pick<CircleSnapshot, "members" | "circle">): Names {
+  return { reader, names: snapshot.members.map(({ personId, name, leftAt }) => present({ personId, name, leftAt })), timeZone: snapshot.circle.timeZone };
 }
 
-export type ProjectsView = ({ outcome: "found"; projects: readonly Project[] } & Names) | { outcome: "refused"; reason: "notFound" };
+/** A Project on the list, with how many of the reader's open Ticks are on it: "2 for you". */
+export interface ListedProject extends Project {
+  forYou: number;
+}
 
-/** The Projects list: every Project this person may see, the one with the newest action first. */
+export type ProjectsView = ({ outcome: "found"; projects: readonly ListedProject[] } & Names) | { outcome: "refused"; reason: "notFound" };
+
+/**
+ * The Projects list: every Project this person may see, the one with the newest action first, each with its "for you"
+ * count: their open Ticks there.
+ */
 export function visibleProjects(person: PersonId, snapshot: CircleSnapshot): ProjectsView {
   if (!isCurrentMember(person, snapshot)) return { outcome: "refused", reason: "notFound" };
-  const seen = snapshot.projects.filter((project) => projectSeenBy(person, project.id, snapshot) !== undefined);
+  const counts = forYouCounts(person, snapshot.lines);
+  // An archived Project is read-only, so nothing there is counted (review, 16 Dec).
+  const forYou = (project: Project) => (project.archived === undefined ? (counts.get(project.id) ?? 0) : 0);
+  const seen = snapshot.projects.filter((project) => projectSeenBy(person, project.id, snapshot) !== undefined).map((project) => ({ ...project, forYou: forYou(project) }));
   return { outcome: "found", ...namesFor(person, snapshot), projects: seen.toSorted((a, b) => latestFirst({ at: a.lastActivityAt, id: a.lastActivity }, { at: b.lastActivityAt, id: b.lastActivity })) };
 }
 
 export type PageView =
-  | ({ outcome: "found"; project: Project; lines: readonly Line[]; activity: readonly PageActivity[] } & Names)
+  | ({
+      outcome: "found";
+      project: Project;
+      lines: readonly Line[];
+      activity: readonly PageActivity[];
+    } & Names)
   | { outcome: "refused"; reason: "notFound" };
 
 /**

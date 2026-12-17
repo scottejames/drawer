@@ -1,26 +1,23 @@
 // Commands on a Project's page (ADR 0004): one command changes one line or the Project itself, never the
 // whole page, and each can be taken back under ADR 0006 D2's one condition.
+import { datesIn, localDateFrom, todayIn, withinNextDay, type LocalDate } from "./dates";
 import { urlWorks } from "./links";
 import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
-import type { ActivityId, CircleId, IdeaId, LineId, ProjectId } from "./ids";
+import type { ActivityId, CircleId, IdeaId, LineId, PersonId, ProjectId } from "./ids";
 import { positionFrom, type Position } from "./position";
-import { fieldNames, linesOf, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type LineKind, type Mark, type PageActivity, type Project, type ProjectFields } from "./records";
-import { ideaSeenBy, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
-import { checkIdeaWords, utf8Bytes } from "./words";
+import { fieldNames, linesOf, present, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type Mark, type PageActivity, type Project, type ProjectFields, type Worded } from "./records";
+import { ideaSeenBy, isCurrentMember, lastActionOn, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
+import { checkIdeaWords, isBlank, utf8Bytes } from "./words";
 
-export type PageCommand = RenameProject | AddLine | AddLines | ChangeLine | MarkLine | MakeProject | ArchiveProject;
+export type PageCommand = RenameProject | AddLine | AddLines | ChangeLine | ChangeDate | MarkLine | WaitingOnAction | MakeProject | ArchiveProject;
 
 interface Sent {
   id: ActivityId;
   circleId: CircleId;
 }
 
-/** Words and kind as the label showed them: the server never infers again (ADR 0006 D10). */
-interface Shown {
-  words: string;
-  kind: LineKind;
-  listItem?: true;
-}
+/** Words, kind and fields as the label showed them: the server never infers again (ADR 0006 D10). */
+type Shown = Pick<Line, "words" | "kind" | "listItem" | "todo" | "date" | "dateText" | "waitOn">;
 
 export interface AddLine extends Sent, Shown {
   type: "addLine";
@@ -32,7 +29,7 @@ export interface AddLine extends Sent, Shown {
 }
 
 /** One line of a paste, read as typing it would be (`inferPasted`), with its own id and place. */
-export type PastedLine = Pick<AddLine, "lineId" | "words" | "kind" | "listItem" | "position" | "url">;
+export type PastedLine = Pick<AddLine, "lineId" | "position" | "url" | keyof Shown>;
 
 /**
  * A paste of several lines, saved all or nothing in one write and taken back in one step (Scott, 16 Dec), so no
@@ -69,6 +66,27 @@ export interface RenameProject extends Sent {
   projectId: ProjectId;
   title: string;
   lastChange?: ActivityId;
+}
+
+/**
+ * Change date, from a tap on a Date or a Tick with a date: the new day, and the new date as typed (`dateTextFor`), which
+ * takes the old one's place in the words. `from` is the line's date when the menu opened: if it's not still the date,
+ * someone changed it meanwhile ("Jo has changed this since"). Other changes to the words don't matter.
+ */
+export interface ChangeDate extends Sent {
+  type: "changeDate";
+  projectId: ProjectId;
+  lineId: LineId;
+  from: LocalDate;
+  date: LocalDate;
+  dateText: string;
+}
+
+/** A tap on a Waiting on: I chased them (`chase`), or Still waiting? No (`stopWaiting`). */
+export interface WaitingOnAction extends Sent {
+  type: "chase" | "stopWaiting";
+  projectId: ProjectId;
+  lineId: LineId;
 }
 
 /** One tap on a line, which sets or clears one mark. */
@@ -109,14 +127,31 @@ export function decidePage(command: PageCommand, recorded: Recorded, snapshot: C
       return archiveProject(command, recorded, snapshot);
     case "changeLine":
       return changeLine(command, recorded, snapshot);
+    case "changeDate":
+      return changeDate(command, recorded, snapshot);
+    case "chase":
+    case "stopWaiting":
+      return waitingOnAction(command, recorded, snapshot);
     default:
       return markLine(command, recorded, snapshot);
   }
 }
 
-/** One line is one line: a paste of several is several adds. */
-function shapeWorks({ words, kind, listItem }: Shown): boolean {
-  return checkIdeaWords(words) === "ok" && !/[\r\n]/.test(words) && (listItem === undefined || kind === "plain");
+/** One line is one line: a paste of several is several adds. Only a `blank` line (or a bare link) has no words. */
+function shapeWorks(shown: Shown, snapshot: CircleSnapshot, blank: boolean): boolean {
+  return (blank || (checkIdeaWords(shown.words) === "ok" && !/[\r\n]/.test(shown.words))) && fieldsFit(shown, snapshot);
+}
+
+/**
+ * A line's fields fit its kind (MODEL §3). The server checks their shape and never reads the words: a date is a real
+ * day, with the text it was typed as in the words; a To do is a current Member's, on a Tick; a Waiting on's words
+ * start with its name. A past date is fine: Change date can make one.
+ */
+function fieldsFit({ kind, listItem, todo, date, dateText, waitOn, words }: Shown, snapshot: CircleSnapshot): boolean {
+  const dated = date === undefined ? dateText === undefined && kind !== "date" : (kind === "date" || kind === "tick") && localDateFrom(date) !== undefined && dateText !== undefined && dateText !== "" && words.includes(dateText);
+  const forSomeone = todo === undefined || (kind === "tick" && isCurrentMember(todo, snapshot));
+  const waiting = waitOn === undefined ? kind !== "waitingOn" : kind === "waitingOn" && !isBlank(waitOn) && words.startsWith(waitOn);
+  return dated && forSomeone && waiting && (listItem === undefined || kind === "plain");
 }
 
 /**
@@ -124,11 +159,11 @@ function shapeWorks({ words, kind, listItem }: Shown): boolean {
  * box: Scott, 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or
  * field; a bare link has no words either, and shows its page's title or site name.
  */
-function newLineWorks(command: PastedLine): boolean {
+function newLineWorks(command: PastedLine, snapshot: CircleSnapshot): boolean {
   const blank = command.words === "" && (command.url !== undefined || (command.kind === "plain" && command.listItem === undefined));
   const link = command.url === undefined || urlWorks(command.url);
   const fits = utf8Bytes(command.words) + utf8Bytes(command.url ?? "") <= lineBytes;
-  return (blank || shapeWorks(command)) && link && fits && positionFrom(command.position) !== undefined;
+  return shapeWorks(command, snapshot, blank) && link && fits && positionFrom(command.position) !== undefined;
 }
 
 /**
@@ -169,8 +204,8 @@ function renameProject(command: RenameProject, recorded: Recorded, snapshot: Cir
   if (project === undefined) return refused("notFound");
   if (project.archived !== undefined || project.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
   if (checkIdeaWords(command.title) !== "ok" || command.title === project.title) return refused("invalid");
-  if (!fitsInStorage(project, command.title)) return refused("tooManyChanges");
-  return accepted([touched(project, {}, {}, rewording(project, command.title, project.title, recorded.id))], { ...recorded, verb: "project.renamed", projectId: project.id, before: {}, after: {}, reworded: true });
+  if (!fitsInStorage(project, { words: command.title })) return refused("tooManyChanges");
+  return accepted([touched(project, {}, {}, rewording(project, { words: command.title }, recorded.id))], { ...recorded, verb: "project.renamed", projectId: project.id, before: {}, after: {}, reworded: true });
 }
 
 /** The page lines are added to, if none of their ids is taken and it isn't archived. */
@@ -180,28 +215,35 @@ function addingTo(projectId: ProjectId, lineIds: readonly LineId[], recorded: Re
   return project.archived === undefined ? project : "changedSince";
 }
 
-function newLine(added: PastedLine, project: Project, recorded: Recorded): Line {
+function newLine(added: PastedLine, project: Project, recorded: Recorded, today: LocalDate): Line {
   return {
     id: added.lineId,
     projectId: project.id,
     circleId: recorded.circleId,
     createdBy: recorded.by,
     createdAt: recorded.at,
-    ...kindOf(added),
-    words: added.words,
+    ...fieldsOf(added, today),
+    ...wordedOf(added),
     ...(added.url !== undefined && { link: { url: added.url } }),
     position: added.position,
     earlier: [],
   };
 }
 
-const kindOf = ({ kind, listItem }: PastedLine): Pick<Line, "kind" | "listItem"> => (listItem ? { kind, listItem } : { kind });
+/** A new line's fields: a Waiting on is since `today`. */
+function fieldsOf({ kind, listItem, todo, date }: Shown, today: LocalDate): LineFields & Pick<Line, "kind"> {
+  return present({ kind, listItem, todo, date, since: kind === "waitingOn" ? today : undefined });
+}
+
+/** Today in the Circle's time zone, by the server's clock (Scott, 16 Dec). */
+const todayOf = (recorded: Recorded, snapshot: CircleSnapshot) => todayIn(snapshot.circle.timeZone, Date.parse(recorded.at));
 
 function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const project = addingTo(command.projectId, [command.lineId], recorded, snapshot);
   if (typeof project === "string") return refused(project);
-  if (!newLineWorks(command)) return refused("invalid");
-  return accepted([{ kind: "createLine", line: newLine(command, project, recorded) }, touched(project)], { ...recorded, verb: "line.added", projectId: project.id, lineId: command.lineId, after: kindOf(command) });
+  if (!newLineWorks(command, snapshot)) return refused("invalid");
+  const today = todayOf(recorded, snapshot);
+  return accepted([{ kind: "createLine", line: newLine(command, project, recorded, today) }, touched(project)], { ...recorded, verb: "line.added", projectId: project.id, lineId: command.lineId, after: fieldsOf(command, today) });
 }
 
 /**
@@ -213,8 +255,9 @@ function addLines(command: AddLines, recorded: Recorded, snapshot: CircleSnapsho
   const project = addingTo(command.projectId, lineIds, recorded, snapshot);
   if (typeof project === "string") return refused(project);
   const fits = lineIds.length > 0 && lineIds.length <= pasteLimit && new Set(lineIds).size === lineIds.length;
-  if (!fits || !command.lines.every(newLineWorks)) return refused("invalid");
-  const created: Change[] = command.lines.map((line) => ({ kind: "createLine", line: newLine(line, project, recorded) }));
+  if (!fits || !command.lines.every((line) => newLineWorks(line, snapshot))) return refused("invalid");
+  const today = todayOf(recorded, snapshot);
+  const created: Change[] = command.lines.map((line) => ({ kind: "createLine", line: newLine(line, project, recorded, today) }));
   return accepted([...created, touched(project)], { ...recorded, verb: "lines.added", projectId: project.id, lineIds, after: {} });
 }
 
@@ -222,20 +265,105 @@ function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSna
   const found = lineSeenBy(recorded.by, command.lineId, snapshot);
   if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
   const { line, project } = found;
-  if (project.archived !== undefined || line.dropped !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
+  if (project.archived !== undefined || line.dropped !== undefined || line.ended !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
   // A link line may have no words of its own: its title or site name shows instead (review 7).
-  const bareLink = command.words === "" && line.link !== undefined && (command.listItem === undefined || command.kind === "plain");
-  if (!bareLink && !shapeWorks(command)) return refused("invalid");
-  const next: LineFields = { kind: command.kind, listItem: command.listItem, done: command.kind === "tick" ? line.done : undefined };
+  if (!shapeWorks(command, snapshot, command.words === "" && line.link !== undefined)) return refused("invalid");
+  const { kind, listItem, todo, date } = command;
+  // A Waiting on stays since the day it became one.
+  const since = kind === "waitingOn" ? (line.since ?? todayOf(recorded, snapshot)) : undefined;
+  const next: LineFields = { kind, listItem, done: kind === "tick" ? line.done : undefined, todo, date, since, chased: since && line.chased };
   // A done Tick made into another kind loses its tick: only if the label said so.
   if (line.done !== undefined && next.done === undefined && !command.untick) return refused("changedSince");
   const { before, after } = differences(line, next);
   if (command.words === line.words && fieldNames(before, after).length === 0) return refused("invalid");
-  if (!fitsInStorage(line, command.words)) return refused("tooManyChanges");
+  if (!fitsInStorage(line, command)) return refused("tooManyChanges");
   return accepted(
-    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, command.words, line.words, recorded.id) }, touched(project)],
+    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, command, recorded.id) }, touched(project)],
     { ...recorded, verb: "line.changed", projectId: project.id, lineId: line.id, before, after, reworded: true },
   );
+}
+
+/** Change date: the date as typed is replaced where it stands in the words, and nothing else of them changes. */
+function changeDate(command: ChangeDate, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const found = lineSeenBy(recorded.by, command.lineId, snapshot);
+  if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
+  const { line, project } = found;
+  const { date: was, dateText: wasTyped } = line;
+  if (project.archived !== undefined || line.dropped !== undefined || was === undefined || wasTyped === undefined || was !== command.from) return refused("changedSince");
+  // As a whole date: "12 Jan" is never the start of "12 Janets" (review of #25-#28, finding 6).
+  const at = datesIn(line.words).find((each) => each.text === wasTyped)?.at;
+  if (at === undefined) return refused("changedSince");
+  const next = { ...wordedOf(line), words: line.words.slice(0, at) + command.dateText + line.words.slice(at + wasTyped.length), dateText: command.dateText };
+  const fits = localDateFrom(command.date) !== undefined && command.date !== was && !isBlank(command.dateText) && !/[\r\n]/.test(command.dateText);
+  if (!fits || checkIdeaWords(next.words) !== "ok") return refused("invalid");
+  if (!fitsInStorage(line, next)) return refused("tooManyChanges");
+  const before: LineFields = { date: was };
+  const after: LineFields = { date: command.date };
+  return accepted(
+    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, next, recorded.id) }, touched(project)],
+    { ...recorded, verb: "line.dateChanged", projectId: project.id, lineId: line.id, before, after, reworded: true },
+  );
+}
+
+/**
+ * I chased them sets `chased` to today in the Circle's time zone (again today is `unchanged`); Still waiting? No sets
+ * `ended`, and its Undo is Bring back. Either is changedSince on a line that's no longer an open Waiting on.
+ */
+function waitingOnAction(command: WaitingOnAction, recorded: Recorded, snapshot: CircleSnapshot): Decision {
+  const found = lineSeenBy(recorded.by, command.lineId, snapshot);
+  if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
+  const { line, project } = found;
+  if (project.archived !== undefined || line.kind !== "waitingOn" || line.dropped !== undefined || line.ended !== undefined) return refused("changedSince");
+  const today = todayOf(recorded, snapshot);
+  if (command.type === "chase" && line.chased === today) return { outcome: "unchanged" };
+  const before: LineFields = command.type === "chase" ? present({ chased: line.chased }) : {};
+  const after: LineFields = command.type === "chase" ? { chased: today } : { ended: { by: recorded.by, at: recorded.at } };
+  return accepted(
+    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after }, touched(project)],
+    { ...recorded, verb: verbOf[command.type], projectId: project.id, lineId: line.id, before, after },
+  );
+}
+
+/**
+ * A change of a line's date from one day to another, by Change date or by editing the date in the words (#27, 17 Dec):
+ * either way the line shows "was" and has the same Undo. So does a Redo of one, which moves the date again (#89,
+ * Scott, 17 Dec). An Undo, or a date added or taken away, isn't one.
+ */
+function movesDate(action: PageActivity, activity: readonly PageActivity[]): boolean {
+  if (action.before?.date === undefined || action.after.date === undefined) return false;
+  if (action.verb === "line.dateChanged" || action.verb === "line.changed") return true;
+  // A Redo takes back an Undo: it moves the date if what that Undo took back did.
+  const undone = action.verb === "takenBack" ? activity.find((each) => each.id === action.undoes) : undefined;
+  const original = undone?.verb === "takenBack" ? activity.find((each) => each.id === undone.undoes) : undefined;
+  return original !== undefined && movesDate(original, activity);
+}
+
+/**
+ * "was 12 Jan" (Scott, 16 Dec): the date a change of date replaced, from its action's `before`, never from the words;
+ * shown until the end of the day after the change, in the Circle's time zone. Only while that change is the newest
+ * action on the line to touch its date: after an Undo, there's none. After a Redo, it shows again until the end of
+ * the day after the Redo, since that's when the date moved again (#89).
+ */
+export function dateWas(line: Line, activity: readonly PageActivity[], today: LocalDate, timeZone: string): LocalDate | undefined {
+  const changes = activity.filter((action) => linesOf(action).includes(line.id) && (action.before?.date !== undefined || action.after.date !== undefined));
+  const newest = lastActionOn([line.id], changes);
+  if (newest === undefined || !movesDate(newest, activity)) return undefined;
+  return withinNextDay(newest.at, today, timeZone) ? newest.before?.date : undefined;
+}
+
+/**
+ * The Undo shown on the line, only to whoever chased or changed the date, either way (Scott, 16 Dec; #27), or did a
+ * Redo of that change (#89): while it's the line's newest action, for as long as "was" shows. Anyone else's way back is in the line's menu.
+ */
+export function ownUndo(line: Line, activity: readonly PageActivity[], reader: PersonId, today: LocalDate, timeZone: string): ActivityId | undefined {
+  const newest = lastActionOn([line.id], activity);
+  const live = newest !== undefined && (newest.verb === "line.chased" || movesDate(newest, activity));
+  return newest && live && newest.by === reader && withinNextDay(newest.at, today, timeZone) ? newest.id : undefined;
+}
+
+/** The action that ended a Waiting on ("No longer waiting on Dan"), which its Bring back takes back. */
+export function endedBy(line: Line, activity: readonly PageActivity[]): PageActivity | undefined {
+  return lastActionOn([line.id], activity.filter((action) => action.after.ended !== undefined));
 }
 
 const marks = {
@@ -306,12 +434,12 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   const after: LineFields = earlier.before ?? { removedAt: recorded.at };
   // As for the commands: a dropped line's words and tick don't change, and only a Tick can be done.
   const marksDropped = (line: Line) => line.dropped !== undefined && (earlier.reworded || "done" in before || "done" in after);
-  if (lines.some((line) => marksDropped(line) || leavesDoneOnNonTick(line, before, after))) return refused("changedSince");
+  if (lines.some((line) => marksDropped(line) || leavesDoneOnNonTick(line, before, after) || forFormerMember(line, before, after, snapshot))) return refused("changedSince");
   // Only an action on one record replaces words.
   const [record = project] = records;
   const restored = earlier.reworded ? record.earlier.at(-1) : undefined;
-  if (restored && !fitsInStorage(record, restored.words)) return refused("tooManyChanges");
-  const reworded = restored && rewording(record, restored.words, "words" in record ? record.words : record.title, recorded.id);
+  if (restored && !fitsInStorage(record, restored)) return refused("tooManyChanges");
+  const reworded = restored && rewording(record, restored, recorded.id);
   const sorted = earlier.idea && { id: earlier.idea.id, before: earlier.idea.after, after: earlier.idea.before };
   const changes: Change[] =
     lines.length > 0
@@ -338,6 +466,15 @@ function asCreated(record: Project | Line, after: LineFields, snapshot: CircleSn
   return sameFields(record, {}, after) && record.done === undefined && record.dropped === undefined;
 }
 
+/**
+ * Whether the take-back would give the line a To do, or bring back a line that has one, for someone who's no longer a
+ * Member: as add and change refuse (review of 3a, finding 2). A line already theirs keeps it through other Undos.
+ */
+function forFormerMember(line: Line, before: LineFields, after: LineFields, snapshot: CircleSnapshot): boolean {
+  const todo = after.todo ?? ("removedAt" in before ? line.todo : undefined);
+  return todo !== undefined && !isCurrentMember(todo, snapshot);
+}
+
 /** Whether the line, once `before` is replaced by `after`, would be done without being a Tick. */
 function leavesDoneOnNonTick(line: Line, before: LineFields, after: LineFields): boolean {
   const kept = <K extends "kind" | "done">(key: K): LineFields[K] => (key in after ? after[key] : key in before ? undefined : line[key]);
@@ -348,7 +485,7 @@ function leavesDoneOnNonTick(line: Line, before: LineFields, after: LineFields):
 function differences(line: Line, next: LineFields): { before: LineFields; after: LineFields } {
   const before: LineFields = {};
   const after: LineFields = {};
-  for (const key of ["kind", "listItem", "done"] as const) {
+  for (const key of ["kind", "listItem", "done", "todo", "date", "since", "chased"] as const) {
     if (sameFields(line, {}, { [key]: next[key] })) continue;
     if (line[key] !== undefined) Object.assign(before, { [key]: line[key] });
     if (next[key] !== undefined) Object.assign(after, { [key]: next[key] });
@@ -361,22 +498,26 @@ function touched(project: Project, before: ProjectFields = {}, after: ProjectFie
 }
 
 /** New words for `record`, keeping the ones they replace, on D2's condition that `earlier` is as it is now. */
-function rewording(record: Project | Line, words: string, replaced: string, activityId: PageActivity["id"]): Reworded {
+function rewording(record: Project | Line, next: Worded, activityId: PageActivity["id"]): Reworded {
   const lastChange = record.earlier.at(-1)?.activityId;
-  return { words, replaced: { words: replaced, activityId }, earlierLength: record.earlier.length, ...(lastChange && { lastChange }) };
+  return { ...wordedOf(next), replaced: { ...wordedOf(record), activityId }, earlierLength: record.earlier.length, ...(lastChange && { lastChange }) };
 }
+
+/** Just the words (a Project's title) and the text kept with them. */
+const wordedOf = (record: Project | Worded): Worded => ("words" in record ? present({ words: record.words, dateText: record.dateText, waitOn: record.waitOn }) : { words: record.title });
 
 /**
  * Storage holds 400 KB an item (DynamoDB's limit), and a record's `earlier` only grows, so words that wouldn't
  * fit are refused before the write: an honest answer, where a failed write would only say "try again".
- * Each entry counts its words in UTF-8 bytes plus 64 for its activity id and field names, and the record's
- * words now and its new words count as entries. The rest of the 400 KB is far more than a record's other fields.
+ * Each entry counts its words (and a line's date as typed and Waiting on name) in UTF-8 bytes plus 64 for its
+ * activity id and field names, and the record's words now and its new words count as entries. The rest of the
+ * 400 KB is far more than a record's other fields.
  */
 const storedWordsBudget = 300_000;
 
-function fitsInStorage(record: Project | Line, words: string): boolean {
-  const kept = [...record.earlier.map((entry) => entry.words), "words" in record ? record.words : record.title, words];
-  return kept.reduce((total, entry) => total + utf8Bytes(entry) + 64, 0) <= storedWordsBudget;
+function fitsInStorage(record: Project | Line, next: Worded): boolean {
+  const kept: Worded[] = [...record.earlier, wordedOf(record), next];
+  return kept.reduce((total, { words, dateText = "", waitOn = "" }) => total + utf8Bytes(words) + utf8Bytes(dateText) + utf8Bytes(waitOn) + 64, 0) <= storedWordsBudget;
 }
 
 function accepted(changes: Change[], activity: PageActivity): Accepted {
@@ -399,6 +540,9 @@ const verbOf = {
   untickLine: "line.unticked",
   dropLine: "line.dropped",
   bringBackLine: "line.broughtBack",
+  changeDate: "line.dateChanged",
+  chase: "line.chased",
+  stopWaiting: "line.waitEnded",
 } as const;
 
 /** Whether `done` is this page command already done: the same verb, on the same record, sorting the same Idea. */

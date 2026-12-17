@@ -4,7 +4,7 @@
 import { Amplify } from "aws-amplify";
 import { generateClient, type GraphQLResult } from "aws-amplify/api";
 import { confirmSignIn, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
-import type { ActAnswer, Backend, DrawerApi, Failed, IdeaShown, JoinAnswer, JoinCheck, SignIn } from "./backend";
+import type { ActAnswer, Backend, CircleNamed, DrawerApi, Failed, IdeaShown, JoinAnswer, JoinCheck, SignIn } from "./backend";
 import { idFrom, type ActivityId, type Circle, type JoinRefusal, type PageView, type ProjectsView, type Reason } from "./domain";
 
 /** The Backend for the contents of amplify_outputs.json. */
@@ -119,19 +119,20 @@ const invitedToQuery = /* GraphQL */ `query InvitedTo { invitedTo { id name } }`
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
   ideas(circleId: $circleId) { outcome ideas { id text state archivedIn } }
 }`;
-const earlier = "earlier { words activityId }";
+const earlier = "earlier { words dateText waitOn activityId }";
 const mark = "{ by at }";
 const projectFields = `id createdBy createdAt title ${earlier} lastActivity lastActivityAt archived ${mark}`;
-const lineFields = `kind listItem done ${mark} dropped ${mark} removedAt archived ${mark}`;
+const names = "reader names { personId name leftAt } timeZone";
+const lineFields = `kind listItem done ${mark} dropped ${mark} removedAt archived ${mark} todo date since chased ended ${mark}`;
 const projectsQuery = /* GraphQL */ `query Projects($circleId: ID!) {
-  projects(circleId: $circleId) { outcome reason projects { ${projectFields} } reader names { personId name } }
+  projects(circleId: $circleId) { outcome reason projects { ${projectFields} forYou } ${names} }
 }`;
 const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID!) {
   project(circleId: $circleId, projectId: $projectId) {
     outcome reason project { ${projectFields} }
-    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} link { url title } }
+    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} link { url title } todo date dateText waitOn since chased ended ${mark} }
     activity { id by at verb projectId lineId lineIds before { ${lineFields} } after { ${lineFields} } reworded idea { id before { state archivedIn } after { state archivedIn } } undoes }
-    reader names { personId name }
+    ${names}
   }
 }`;
 const checkInviteQuery = /* GraphQL */ `query CheckInvite($token: String!) { checkInvite(token: $token) { outcome circle { id name } } }`;
@@ -183,11 +184,11 @@ function appSyncApi(): DrawerApi {
 
   return {
     circles: async () => {
-      const data = await call<{ circles: Circle[] }>(circlesQuery);
+      const data = await call<{ circles: CircleNamed[] }>(circlesQuery);
       return data ? { outcome: "found", circles: data.circles } : failed;
     },
     invitedTo: async () => {
-      const data = await call<{ invitedTo: Circle[] }>(invitedToQuery);
+      const data = await call<{ invitedTo: CircleNamed[] }>(invitedToQuery);
       return data ? { outcome: "found", circles: data.invitedTo } : failed;
     },
     ideas: async (circleId) => {
@@ -211,7 +212,7 @@ function appSyncApi(): DrawerApi {
       return data ? asSent<PageView>(data.project, circleId) : failed;
     },
     checkInvite: async (token): Promise<JoinCheck> => {
-      const data = await call<{ checkInvite: { outcome: string; circle: Circle | null } }>(checkInviteQuery, { token });
+      const data = await call<{ checkInvite: { outcome: string; circle: CircleNamed | null } }>(checkInviteQuery, { token });
       if (data === undefined) return failed;
       const { outcome, circle } = data.checkInvite;
       if (outcome === "doesntWork") return { outcome };

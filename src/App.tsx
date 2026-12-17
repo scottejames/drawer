@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Backend } from "./backend";
-import type { Circle } from "./domain";
+import type { Backend, CircleNamed } from "./backend";
 import { CircleTabs, type Tab } from "./CircleTabs";
 import { inviteTokenIn } from "./invites/invite-link";
 import { InvitedTo } from "./invites/InvitedTo";
@@ -11,7 +10,7 @@ import { useRefresh } from "./projects/refresh";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 /** Signed in: your Circles, or with none, the Circles your email is invited to. */
-type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] } | { invitedTo: Circle[] };
+type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: CircleNamed[] } | { invitedTo: CircleNamed[] };
 
 /**
  * Signing in, then the Circle's tabs (`CircleTabs`). An invite link opens the join step once signed in; so does
@@ -20,7 +19,7 @@ type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle
 export function App({ backend }: { backend: Backend }) {
   const [where, setWhere] = useState<Where>("checking");
   const [inviteToken, setInviteToken] = useState(() => inviteTokenIn(location.hash));
-  const [joiningCircle, setJoiningCircle] = useState<Circle>();
+  const [joiningCircle, setJoiningCircle] = useState<CircleNamed>();
   const [inviting, setInviting] = useState(false);
   const [tab, setTab] = useState<Tab>("projects");
   /** Each tab's changes the server hasn't answered yet. */

@@ -71,7 +71,7 @@ The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is 
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
 
 **For you**:
-A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you** and not set aside with **Hide till tomorrow**; Date lines never count. It replaces the old "Your jobs" section.
+A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you** and not set aside with **Hide till tomorrow**; Date lines never count. In code: `forYou`. It replaces the old "Your jobs" section.
 _Avoid_: Your jobs (UX review 1's section), 2 jobs for you
 
 **Taking a step**:
@@ -91,7 +91,7 @@ Tried the next step, but it isn't done (slice 3b, on the next step card). It off
 _Avoid_: Not yet (retired 16 Dec: unclear whether "not done" or "not ready"), Failed, missed
 
 **Hide till tomorrow**:
-Putting one of your own Ticks (For you) out of your count until tomorrow, in the Circle's time zone. Offered only on your own Ticks, in the line's menu and on the next step card. It sends nothing: no reminder, no message. Nobody else sees it, and it changes nothing on the page. In code: an `ASIDE#` record.
+Putting one of your own Ticks (For you) out of your count until tomorrow, in the Circle's time zone. Offered only on your own Ticks, in the line's menu and on the next step card. It sends nothing: no reminder, no message. Nobody else sees it, and it changes nothing on the page. In code: an `ASIDE#` record (`Aside`), the commands `hideTillTomorrow` and `undoHide`.
 _Avoid_: Remind me tomorrow (it reminds nobody), Back tomorrow (retired 16 Dec), Not today, snooze
 
 **Briefing** *(internal)*:
@@ -114,7 +114,7 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Change date**:
-Changing a Date's or a dated Tick's date, from a tap on the line. The date text in the words changes too, in the same style. The line shows "was 12 Jan" until the end of the next day, from the activity record, never by reading the old words. It writes no note (P21: the line shows it).
+Changing a Date's or a dated Tick's date, from a tap on the line. The date text in the words changes too, in the same style. The line shows "was 12 Jan" until the end of the next day, from the activity record, never by reading the old words. It writes no note (P21: the line shows it). In code: `changeDate`, `dateTextFor`, `dateWas`.
 _Avoid_: Move date (retired 16 Dec), reschedule
 
 **Delete**:
@@ -152,15 +152,15 @@ A line with a box to tick when done. Typed by starting the line with "-- " or a 
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
-A line for something someone else has to do, shown as one quiet row: "Waiting on Dan · since Tue", with when last chased once someone has. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line ("the plumber" counts as a name); the name is stored as a field, and any date stays in the words. A tap on the row offers **I chased them** and **Still waiting?**. When it's over it stays as a struck-through trace, "No longer waiting on Dan", with **Bring back**. Two lines waiting on the same person both show.
+A line for something someone else has to do, shown as one quiet row: "Waiting on Dan · since Tue", with when last chased once someone has. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line ("the plumber" counts as a name); the name is stored as a field, and any date stays in the words. A tap on the row offers **I chased them** and **Still waiting?**. When it's over it stays as a struck-through trace, "No longer waiting on Dan", with **Bring back**. Two lines waiting on the same person both show. In code: a line of kind `waitingOn`, with `waitOn` and `since`.
 _Avoid_: Chase, They replied, Not any more (all retired 16 Dec), blocked, pending, waiting for (on screen)
 
 **I chased them**:
-On a Waiting on row, after a tap: records that you chased them today. The row shows when last chased, and inline Undo for you. It writes no note (P21).
+On a Waiting on row, after a tap: records that you chased them today. The row shows when last chased, and inline Undo for you. It writes no note (P21). In code: `chase`, the field `chased`.
 _Avoid_: Chase (reads as an order to the app)
 
 **Still waiting?**:
-The question on a Waiting on row, after a tap, with one button, **No**. No ends it, leaving "No longer waiting on Dan".
+The question on a Waiting on row, after a tap, with one button, **No**. No ends it, leaving "No longer waiting on Dan". In code: `stopWaiting`, the mark `ended`; Bring back is its Undo.
 _Avoid_: They replied, Not any more
 
 **Heading**:

@@ -16,6 +16,7 @@ import {
   visibleProjects,
   type Accepted,
   type Activity,
+  type Aside,
   type ActivityId,
   type Circle,
   type CircleId,
@@ -37,8 +38,10 @@ import {
   type Project,
   type ProjectId,
   type ProjectsView,
+  type PutBack,
   type Reason,
   type ServerTime,
+  type SetAside,
 } from "../../../src/domain";
 import { commandFrom } from "./command";
 import { fetchTitle } from "./link-title";
@@ -58,8 +61,14 @@ export interface Repository {
   circleOnly(circleId: CircleId): Promise<Circle | undefined>;
   ideas(circleId: CircleId, ids: readonly IdeaId[] | "all"): Promise<Idea[]>;
   activity(circleId: CircleId, ids: readonly ActivityId[]): Promise<Activity[]>;
-  /** The Projects, hidden ones included; "all" is every Project in the Circle. */
-  projects(circleId: CircleId, ids: readonly ProjectId[] | "all"): Promise<Project[]>;
+  /** The Projects, hidden ones included. */
+  projects(circleId: CircleId, ids: readonly ProjectId[]): Promise<Project[]>;
+  /** Every Project in the Circle, hidden ones included, and all their lines, removed ones included: the one read the list makes. */
+  projectList(circleId: CircleId): Promise<{ projects: Project[]; lines: Line[] }>;
+  /** This person's own set-asides (Hide till tomorrow) in the Circle, run out or not. */
+  asides(circleId: CircleId, person: PersonId): Promise<Aside[]>;
+  /** A set-aside written or removed, only while its person is still a Member. No activity: it's never recorded. */
+  writeAside(decision: SetAside | PutBack): Promise<Written>;
   /** Lines on this Project's page only, removed ones included. */
   lines(circleId: CircleId, projectId: ProjectId, ids: readonly LineId[] | "all"): Promise<Line[]>;
   /** Every action on this Project and its lines. */
@@ -135,7 +144,7 @@ async function answerOrThrow(request: unknown, repository: Repository, now: Serv
     case "ideas":
       return ideas(repository, person, args?.["circleId"]);
     case "projects":
-      return projects(repository, person, args?.["circleId"]);
+      return projects(repository, person, args?.["circleId"], now);
     case "project":
       return project(repository, person, args?.["circleId"], args?.["projectId"]);
     case "circles":
@@ -164,11 +173,13 @@ async function ideas(repository: Repository, person: PersonId | undefined, sentC
   return visibleIdeas(person, { ...found, ideas: await repository.ideas(circleId, "all") });
 }
 
-async function projects(repository: Repository, person: PersonId | undefined, sentCircleId: unknown): Promise<ProjectsView> {
+/** The list, with each Project's "for you" count: its lines come back with the Projects anyway (MODEL §8). */
+async function projects(repository: Repository, person: PersonId | undefined, sentCircleId: unknown, now: ServerTime): Promise<ProjectsView> {
   const circleId = idFrom<CircleId>(sentCircleId);
   const found = circleId && (await membershipOf(repository, person, circleId));
   if (person === undefined || circleId === undefined || !found) return notFound;
-  return visibleProjects(person, { ...found, ideas: [], activity: [], lines: [], projects: await repository.projects(circleId, "all") });
+  const [{ projects: all, lines }, asides] = await Promise.all([repository.projectList(circleId), repository.asides(circleId, person)]);
+  return visibleProjects(person, { ...found, ideas: [], activity: [], lines, projects: all, asides }, now);
 }
 
 /**
@@ -251,6 +262,11 @@ async function act(repository: Repository, userPool: UserPool, person: PersonId 
     if (decision.outcome === "refused") return decision;
     // Already as asked (a tick on a done Tick): nothing to write, and the app offers no Undo.
     if (decision.outcome === "unchanged") return decision;
+    // Hide till tomorrow or its Undo. A conflict means the caller has just left: decided again, that's notFound.
+    if (decision.outcome === "setAside" || decision.outcome === "putBack") {
+      if ((await repository.writeAside(decision)) === "conflict") continue;
+      return { outcome: "accepted" };
+    }
     // A retry has nothing to write: the first attempt already did.
     if (decision.changes.length > 0 && (await repository.write(decision)) === "conflict") continue;
     // After the write, so a refused invite lets nobody in; on a retry too, in case Cognito failed the first time.
@@ -327,12 +343,12 @@ function namedBy(command: Command, target: Activity | undefined): Named {
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 
 /** Only the caller's own email's invites are read, and only each Circle's own item is sent. */
-async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Circle[]> {
+async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Pick<Circle, "id" | "name">[]> {
   const email = await userPool.verifiedEmail(username);
   if (email === undefined) return [];
   const [invites, memberOf] = await Promise.all([repository.invitesFor(email), person ? repository.circlesOf(person) : []]);
   const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circleOnly(circleId)));
-  return found.flatMap((circle) => (circle ? [circle] : []));
+  return found.flatMap((circle) => (circle ? [{ id: circle.id, name: circle.name }] : []));
 }
 
 const notJoinable = { outcome: "doesntWork" } as const;

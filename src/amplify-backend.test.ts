@@ -273,6 +273,8 @@ describe("drawer-api through AppSync", () => {
       expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId });
       // An archived Project goes in the Archived row, which names who archived it.
       expect(graphql.mock.calls[0]?.[0].query).toContain("archived { by at }");
+      // Slice 3a: "2 for you", and what a line typed is read against.
+      expect(graphql.mock.calls[0]?.[0].query).toContain("forYou } reader names { personId name leftAt } timeZone");
 
       graphql.mockResolvedValueOnce({ data: { projects: { outcome: "refused", reason: "notFound", projects: null, reader: null, names: null } } });
       expect(await api.projects(circleId)).toEqual({ outcome: "refused", reason: "notFound" });
@@ -290,7 +292,7 @@ describe("drawer-api through AppSync", () => {
         names,
       });
       expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, projectId: project.id });
-      for (const field of ["listItem", "dropped", "reworded", "undoes", "lineIds", "position", "earlier { words activityId }", "link { url title }"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
+      for (const field of ["listItem", "dropped", "reworded", "undoes", "lineIds", "position", "earlier { words dateText waitOn activityId }", "link { url title }", "todo date dateText waitOn since chased ended { by at }", "todo date since chased ended { by at }", "names { personId name leftAt } timeZone"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
       // On the Project, and in an archive's before and after, so its Undo can be offered.
       expect(graphql.mock.calls[0]?.[0].query.match(/archived \{ by at \}/g)).toHaveLength(3);
 

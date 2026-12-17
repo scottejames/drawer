@@ -3,6 +3,7 @@
 import type { Backend, JoinBy } from "./backend";
 import {
   applyAccepted,
+  applyAside,
   circlesInvitedTo,
   decide,
   decideJoin,
@@ -33,7 +34,7 @@ import { freshId } from "./fresh-id";
 import { inviteHashOf } from "./invites/invite-link";
 
 export const fakeCode = "12345678";
-export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home" };
+export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home", timeZone: "Europe/London" };
 export const fakeSam = "01900000-0000-7000-8000-000000000002" as PersonId;
 /** Jo is in Home only when a test starts her there (`withJo`). */
 export const fakeJo = "01900000-0000-7000-8000-000000000004" as PersonId;
@@ -43,7 +44,7 @@ export interface FakeBackend extends Backend {
   /** The next `calls` API calls fail as a dropped connection would; the commands among them aren't written. */
   failNext(calls: number): void;
   /** What the server holds now. */
-  stored(): Pick<CircleSnapshot, "ideas" | "activity" | "members" | "projects" | "lines"> & { invites: readonly Invite[] };
+  stored(): Pick<CircleSnapshot, "ideas" | "activity" | "members" | "projects" | "lines" | "asides"> & { invites: readonly Invite[] };
 }
 
 /** What the "server" holds: kept in `storage` when given, so two pages of one browser are two phones on one server. */
@@ -166,7 +167,7 @@ export function fakeBackend(
         if (dropped()) return { outcome: "failed" };
         const reader = person();
         if (reader === undefined || circleId !== fakeHome.id) return { outcome: "refused", reason: "notFound" };
-        return structuredClone(visibleProjects(reader, now().home));
+        return structuredClone(visibleProjects(reader, now().home, serverTime(Date.now())));
       },
       project: async (circleId, projectId) => {
         if (dropped()) return { outcome: "failed" };
@@ -184,6 +185,11 @@ export function fakeBackend(
         if (actor === undefined) return { outcome: "refused", reason: "notFound" };
         const server = now();
         const decision = decide(command, actor, server.home, serverTime(Date.now()));
+        // Hide till tomorrow, or its Undo: kept with everyone's, as the table keeps them, and answered as drawer-api does.
+        if (decision.outcome === "setAside" || decision.outcome === "putBack") {
+          keep({ ...server, home: applyAside(server.home, decision) });
+          return { outcome: "accepted" };
+        }
         if (decision.outcome !== "accepted") return decision;
         const made = decision.changes.flatMap((change) => (change.kind === "createInvite" ? [change.invite] : []));
         keep({

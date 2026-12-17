@@ -65,7 +65,8 @@ export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsa
  * save-watcher (ENGINEERING §4, §5). Others' changes arrive only when a list or page is read again (P20).
  */
 function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
-  const empty: CircleSnapshot = { circle: { id: circleId, name: "" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
+  // Home's time zone: v1 has one Circle, Home (spec §9), and the reads don't bring the Circle. The server's "today" has the last word.
+  const empty: CircleSnapshot = { circle: { id: circleId, name: "", timeZone: "Europe/London" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
   let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {} };
   const listeners = new Set<() => void>();
   const change = (update: (now: Held) => Held) => {

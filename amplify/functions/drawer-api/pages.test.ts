@@ -74,7 +74,8 @@ describe("the project query", () => {
       lines: [lineOn(samsProject, 1), lineOn(samsProject, 2)],
       activity: [adding(jo, 1), fromIdea],
       reader: sam.personId,
-      names: [sam, jo, izzy].map(({ personId, name }) => ({ personId, name })),
+      names: [sam, jo, izzy].map(({ circleId: _circle, ...member }) => member),
+      timeZone: "Europe/London",
     });
   });
 

@@ -48,7 +48,7 @@ const touch = (project: Project = samsProject, fields: { before?: object; after?
 /** Applies an accepted decision to a snapshot, as the handler's transaction would, with D2's condition on `earlier`. */
 function landed(snapshot: CircleSnapshot, decision: Decision): CircleSnapshot {
   if (decision.outcome === "unchanged") return snapshot;
-  if (decision.outcome !== "accepted") throw new Error(`expected accepted, got ${decision.reason}`);
+  if (decision.outcome !== "accepted") throw new Error(`expected accepted, got ${JSON.stringify(decision)}`);
   const { changes, activity } = decision;
   const write = <R extends { earlier: Line["earlier"] }>(record: R, change: { before: object; after: object; reworded?: Reworded }, words: "words" | "title"): R => {
     const next = { ...record } as Record<string, unknown>;

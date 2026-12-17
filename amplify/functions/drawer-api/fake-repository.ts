@@ -12,10 +12,10 @@
 //   TransactionConflict), never both written;
 // - a paste's transaction, up to 53 items (50 lines, the Project, the action and the Member check), is written
 //   whole or not at all, as one transaction of any size here is, and well inside the function's 10 s (slice 2b).
-import { nameKey, sameFields, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
+import { applyAside, nameKey, sameFields, type Aside, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
-type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "projects" | "lines" | "activityOn" | "invite" | "invitesFor" | "joinedWith" | "name";
+type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "projects" | "lines" | "activityOn" | "asides" | "invite" | "invitesFor" | "joinedWith" | "name";
 
 export interface FakeRepository extends Repository {
   /** What is stored now in this Circle. */
@@ -41,7 +41,7 @@ export interface FakeRepository extends Repository {
   people(): Record<string, PersonId>;
 }
 
-type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
+type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[]; asides?: Aside[] };
 
 export function fakeRepository(
   startPeople: Record<string, PersonId>,
@@ -100,8 +100,23 @@ export function fakeRepository(
       ),
     activity: async (circleId, ids) =>
       contentRead("activity", ids, (store.get(circleId)?.activity ?? []).filter((a) => ids.includes(a.id))),
-    projects: async (circleId, ids) =>
-      contentRead("projects", ids, (store.get(circleId)?.projects ?? []).filter((project) => ids === "all" || ids.includes(project.id))),
+    projects: async (circleId, ids) => contentRead("projects", ids, (store.get(circleId)?.projects ?? []).filter((project) => ids.includes(project.id))),
+    projectList: async (circleId) => {
+      const stored = store.get(circleId);
+      return { projects: contentRead("projects", "all", stored?.projects ?? []), lines: structuredClone(stored?.lines ?? []) };
+    },
+    asides: async (circleId, person) => contentRead("asides", "all", (store.get(circleId)?.asides ?? []).filter((aside) => aside.personId === person)),
+    // As table.ts conditions it: only while its person is still a Member.
+    writeAside: async (decision) => {
+      fake.writes += 1;
+      const racing = fake.beforeNextWrite;
+      fake.beforeNextWrite = undefined;
+      racing?.();
+      const stored = storedIn(decision.aside.circleId);
+      if (!stored.members.some((member) => member.personId === decision.aside.personId && member.leftAt === undefined)) return "conflict";
+      stored.asides = [...(applyAside(stored, decision).asides ?? [])];
+      return "written";
+    },
     lines: async (circleId, projectId, ids) =>
       contentRead(
         "lines",
@@ -233,7 +248,10 @@ function write(circle: Stored, change: Change, activity: Activity, invites: Map<
     }
   };
   const reword = (record: Project | Line, field: "words" | "title", reworded: Reworded | undefined) => {
-    if (reworded) Object.assign(record, { [field]: reworded.words, earlier: [...record.earlier, structuredClone(reworded.replaced)] });
+    if (reworded === undefined) return;
+    Object.assign(record, { [field]: reworded.words, earlier: [...record.earlier, structuredClone(reworded.replaced)] });
+    // As table.ts: a line's date as typed and Waiting on name are set with its words, or removed.
+    if (field === "words") update(record, { dateText: "", waitOn: "" }, { dateText: reworded.dateText, waitOn: reworded.waitOn });
   };
   switch (change.kind) {
     case "createIdea":

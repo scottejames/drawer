@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { visibleProjects, type PersonId, type ProjectId } from "../domain";
+import { serverTime, visibleProjects, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { ProjectPage } from "./ProjectPage";
@@ -38,11 +38,11 @@ export function ProjectsTab({
 
   const who = (person: PersonId) => (person === projects.reader ? "you" : projects.nameOf(person));
 
-  const shown = projects.reader && visibleProjects(projects.reader, projects.snapshot);
+  const [now] = useState(() => new Date());
+  const shown = projects.reader && visibleProjects(projects.reader, projects.snapshot, serverTime(now.getTime()));
   const all = shown?.outcome === "found" ? shown.projects : [];
   const current = all.filter((project) => project.archived === undefined);
   const archived = all.filter((project) => project.archived !== undefined);
-  const [now] = useState(() => new Date());
   return (
     <>
       {open && <ProjectPage key={open.projectId} projects={projects} undoable={undoable} projectId={open.projectId} adding={open.adding} onBack={onClose} />}

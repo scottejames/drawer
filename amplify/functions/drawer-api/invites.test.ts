@@ -279,7 +279,7 @@ describe("with no link: invites found by the signed-in email (after the owner's 
     const repository = fakeRepository(people, [samsHome(), runnersHome()], [invited(), toRunners()]);
 
     expect(await answer(joinBy("sub-jo", runners.id), repository, now, fakeUserPool())).toEqual({ outcome: "accepted" });
-    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([home]);
+    expect(await answer(invitedTo("sub-jo"), repository, now, fakeUserPool())).toEqual([{ id: home.id, name: home.name }]);
     expect(repository.stored(home.id).members).toEqual([sam]);
   });
 

@@ -66,7 +66,7 @@ Scott, 16 Dec ([`rounds/slice-3-proposal.md`](../rounds/slice-3-proposal.md)). P
 - **Only Members' names count**, whole names only ("@Jo" isn't Joe). Anyone else is just words.
 - **The removed rules stay removed:** the verb list and the section rule (16 Dec).
 
-**In the line editor,** only a cue in the words (a date, Waiting on, @Name or "Name to", "Heading:") can change a saved kind. The section rule and the verb list never change it, so fixing a typo can't turn a Tick into Plain. If a change would untick a done line, the label says so before Save.
+**In the line editor,** the words open with the line's marker ("-- ", "- ", "waiting on ", ":") and are read again with this table, so only a cue in the words changes a saved kind; the line above never does, so fixing a typo can't turn a Tick into Plain. A line's own date is kept once it has passed, while the same day is still in the words (slice 3a). If a change would untick a done line, the label says so before Save.
 
 **Not inferred:**
 - ~~asking someone to agree a date, which is a tap on a future Date line~~ *Replaced 16 Dec (slice 3): asking is typed, a date ending in "?" (row 4 above), shown before saving.* A past date never asks, changing a date into the past clears an open ask, and taking someone off a page clears their asks and to-dos there;

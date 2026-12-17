@@ -23,7 +23,7 @@ describe("a heading: any line ending in ':'", () => {
     ["Kit's 10:30 train:", "Kit's 10:30 train"],
     ["Good sites https://pitchup.com:", "Good sites https://pitchup.com"],
   ])("%j is a heading, the ':' not kept, with no word limit", (typed, words) => {
-    expect(infer(typed, undefined)).toEqual({ kind: "heading", words, label: "Heading" });
+    expect(infer(typed, undefined)).toEqual({ kind: "heading", words, label: "Heading", offers: ["keepPlain"] });
   });
 
   test("a second heading, typed under a first, is a heading (Scott's case on the test site)", () => {
@@ -37,47 +37,52 @@ describe("a heading: any line ending in ':'", () => {
   });
 
   test("a tap on the Heading label keeps it Plain, ':' and all (Scott, 16 Dec, Q14)", () => {
-    expect(infer("These are key features:", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features:", label: "Plain", keptPlain: true });
+    expect(infer("These are key features:", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features:", label: "Plain", offers: [], keptPlain: true });
     // Once the ':' is gone there's no heading to keep Plain, so nothing to offer back.
-    expect(infer("These are key features", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features", label: "Plain" });
+    expect(infer("These are key features", undefined, "keepPlain")).toEqual({ kind: "plain", words: "These are key features", label: "Plain", offers: ["tick"] });
   });
 
   test("- Things to pack: a marker at the start wins over the ':' at the end (Scott, 16 Dec, Q16)", () => {
-    expect(infer("- Things to pack:", undefined)).toEqual({ kind: "plain", listItem: true, words: "Things to pack:", label: "List item" });
+    expect(infer("- Things to pack:", undefined)).toEqual({ kind: "plain", listItem: true, words: "Things to pack:", label: "List item", offers: ["tick"] });
   });
 
-  test.each(["Tyres: Kwik Fit", ":", "Ring @Bob:", "@Jo:"])("%j isn't a heading", (typed) => {
+  test.each(["Tyres: Kwik Fit", ":"])("%j isn't a heading", (typed) => {
     expect(infer(typed, undefined).kind).not.toBe("heading");
+  });
+
+  // Scott, 17 Dec 2026 (#34): a line ending ":" is always a Heading, "@Name" in it and all.
+  test.each([["Ring @Bob:", "Ring @Bob"], ["@Jo:", "@Jo"]])("%j is a heading", (typed, words) => {
+    expect(infer(typed, undefined)).toMatchObject({ kind: "heading", words });
   });
 });
 
 describe("a list item: '- ' at the start", () => {
   test.each(["- Milk", "  -   Milk  "])("%j is a list item, the marker kept as the flag", (typed) => {
-    expect(infer(typed, undefined)).toEqual({ kind: "plain", listItem: true, words: "Milk", label: "List item" });
+    expect(infer(typed, undefined)).toEqual({ kind: "plain", listItem: true, words: "Milk", label: "List item", offers: ["tick"] });
   });
 
   test.each(["* Milk", "• Milk", "-5 degrees tonight", "Milk - and eggs"])("%j isn't one: only '- ' is a marker", (typed) => {
-    expect(infer(typed, undefined)).toEqual({ kind: "plain", words: typed.trim(), label: "Plain" });
+    expect(infer(typed, undefined)).toEqual({ kind: "plain", words: typed.trim(), label: "Plain", offers: ["tick"] });
   });
 });
 
 describe("a Tick: '-- ' or a long dash at the start", () => {
   test.each(["-- Ring the garage", "—Ring the garage", "— Ring the garage", "  --   Ring the garage"])("%j is a Tick", (typed) => {
-    expect(infer(typed, undefined)).toEqual({ kind: "tick", words: "Ring the garage", label: "Tick" });
+    expect(infer(typed, undefined)).toEqual({ kind: "tick", words: "Ring the garage", label: "Tick", offers: ["plain"] });
   });
 
   test("no verb guess: 'Ring the garage' alone is Plain", () => {
-    expect(infer("Ring the garage", undefined)).toEqual({ kind: "plain", words: "Ring the garage", label: "Plain" });
+    expect(infer("Ring the garage", undefined)).toEqual({ kind: "plain", words: "Ring the garage", label: "Plain", offers: ["tick"] });
   });
 });
 
 describe("no marker: like the line directly above", () => {
   test("after a Tick, a Tick: a checklist typed with '--' once", () => {
-    expect(infer("Check the spare", tick)).toEqual({ kind: "tick", words: "Check the spare", label: "Tick (like the line above)" });
+    expect(infer("Check the spare", tick)).toEqual({ kind: "tick", words: "Check the spare", label: "Tick (like the line above)", offers: ["plain"] });
   });
 
   test("after a list item, a list item", () => {
-    expect(infer("Eggs", listItem)).toEqual({ kind: "plain", listItem: true, words: "Eggs", label: "List item (like the line above)" });
+    expect(infer("Eggs", listItem)).toEqual({ kind: "plain", listItem: true, words: "Eggs", label: "List item (like the line above)", offers: ["tick"] });
   });
 
   test.each([
@@ -86,7 +91,7 @@ describe("no marker: like the line directly above", () => {
     ["a blank line, which resets", blank],
     ["nothing, at the top", undefined],
   ])("after %s, Plain", (_case, line) => {
-    expect(infer("Check the spare", line)).toEqual({ kind: "plain", words: "Check the spare", label: "Plain" });
+    expect(infer("Check the spare", line)).toEqual({ kind: "plain", words: "Check the spare", label: "Plain", offers: ["tick"] });
   });
 
   test("a marker always wins, over the line above and over a ':'", () => {
@@ -99,14 +104,14 @@ describe("no marker: like the line directly above", () => {
 
 describe("a tap on the label: this line only", () => {
   test("Plain or Tick, whatever the marker or the line above", () => {
-    expect(infer("Check the spare", tick, "plain")).toEqual({ kind: "plain", words: "Check the spare", label: "Plain" });
-    expect(infer("- Milk", undefined, "tick")).toEqual({ kind: "tick", words: "Milk", label: "Tick" });
-    expect(infer("-- Milk", undefined, "plain")).toEqual({ kind: "plain", words: "Milk", label: "Plain" });
+    expect(infer("Check the spare", tick, "plain")).toEqual({ kind: "plain", words: "Check the spare", label: "Plain", offers: ["tick"] });
+    expect(infer("- Milk", undefined, "tick")).toEqual({ kind: "tick", words: "Milk", label: "Tick", offers: ["plain"] });
+    expect(infer("-- Milk", undefined, "plain")).toEqual({ kind: "plain", words: "Milk", label: "Plain", offers: ["tick"] });
   });
 });
 
 test.each(["  ", "-", "- ", "--", "-- ", "—", "— "])("%j, a marker with nothing after it, is a blank line", (typed) => {
-  expect(infer(typed, tick)).toEqual({ kind: "plain", words: "", label: "Blank line" });
+  expect(infer(typed, tick)).toEqual({ kind: "plain", words: "", label: "Blank line", offers: [] });
 });
 
 test("a list of bare links carries on: a line after a list item with no words is a list item", () => {

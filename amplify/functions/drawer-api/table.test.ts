@@ -1,7 +1,7 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, decideJoin, pasteLimit, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type PageActivity, type Position } from "../../../src/domain";
+import { decide, decideJoin, pasteLimit, serverTime, type Accepted, type Aside, type PutBack, type SetAside, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type LocalDate, type PageActivity, type Position } from "../../../src/domain";
 import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
@@ -207,6 +207,22 @@ describe("reading the table", () => {
     expect(await repository.circleOnly(home.id)).toEqual(home);
     expect(send.mock.calls.map(([command]) => (command as GetCommand).input.Key)).toEqual([{ PK: pk, SK: "CIRCLE" }]);
     expect(await repository.circleOnly(uuidv7At(nowMs, 77))).toBeUndefined();
+  });
+
+  test.each([
+    ["an empty time zone", { timeZone: "" }],
+    ["a time zone this runtime doesn't know", { timeZone: "Home/Eastwick" }],
+  ])("refuses a Circle with %s rather than guess whose today it is", async (_what, fields) => {
+    const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: "CIRCLE", ...home, ...fields } }));
+    await expect(tableRepository(client, table).circleOnly(home.id)).rejects.toThrow(/Stored CIRCLE has no readable timeZone/);
+  });
+
+  test("Home as stored before slice 3, with no time zone, is in London's: every read goes through these two (review of 3a, finding 1)", async () => {
+    const { timeZone: _none, ...before } = home;
+    const { client } = clientAnswering((command) => (command instanceof QueryCommand ? { Items: [] } : { Item: { PK: pk, SK: "CIRCLE", ...before } }));
+    const repository = tableRepository(client, table);
+    expect(await repository.circleOnly(home.id)).toEqual({ ...before, timeZone: "Europe/London" });
+    expect(await repository.circle(home.id)).toEqual({ circle: { ...before, timeZone: "Europe/London" }, members: [] });
   });
 
   test("a Circle with no CIRCLE item is not there", async () => {
@@ -469,18 +485,18 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
       "a later change needs `earlier` as the editor saw it: its length and its newest entry",
       tick(1, { words: "Fit chains", earlier: [{ words: "Tick 1", activityId: commandId(7) }] }),
       { lastChange: commandId(7), words: "Fit snow chains", kind: "tick" as const },
-      "SET #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced) REMOVE #dateText, #waitOn",
       "attribute_exists(PK) AND size(#earlier) = :earlierLength AND #earlier[0].#activityId = :lastChange",
-      { "#words": "words", "#earlier": "earlier", "#activityId": "activityId" },
+      { "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn", "#activityId": "activityId" },
       { ":words": "Fit snow chains", ":replaced": [{ words: "Fit chains", activityId: commandId(1) }], ":earlierLength": 1, ":lastChange": commandId(7) },
     ],
     [
       "the first change needs `earlier` still empty, and a kind change conditions the kind too",
       tick(1),
       { words: "Tyres", kind: "heading" as const },
-      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced) REMOVE #dateText, #waitOn",
       "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
-      { "#f0": "kind", "#words": "words", "#earlier": "earlier" },
+      { "#f0": "kind", "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn" },
       { ":after0": "heading", ":before0": "tick", ":words": "Tyres", ":replaced": [{ words: "Tick 1", activityId: commandId(1) }], ":earlierLength": 0 },
     ],
   ])("a change of words adds the old ones to `earlier` (ADR 0006 D2): %s", (_what, line, sent, update, condition, names, values) => {
@@ -493,6 +509,55 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
       ExpressionAttributeNames: names,
       ExpressionAttributeValues: values,
     });
+  });
+
+  test.each([
+    [
+      "Change date sets the date, and the words with the date as typed, and removes a Waiting on name it hasn't",
+      lineOn(project, 1, { kind: "date", words: "Dentist 2 Jan", date: "2027-01-02" as LocalDate, dateText: "2 Jan" }),
+      { type: "changeDate", from: "2027-01-02" as LocalDate, date: "2027-01-09" as LocalDate, dateText: "9 Jan" } as const,
+      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced), #dateText = :dateText REMOVE #waitOn",
+      "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
+      { "#f0": "date", "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn" },
+      { ":after0": "2027-01-09", ":before0": "2027-01-02", ":words": "Dentist 9 Jan", ":dateText": "9 Jan", ":replaced": [{ words: "Dentist 2 Jan", dateText: "2 Jan", activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+    [
+      "a Waiting on's new name is set with its words, and a date as typed it hasn't is removed",
+      lineOn(project, 1, { kind: "waitingOn", words: "Dan", waitOn: "Dan", since: "2026-12-10" as LocalDate }),
+      { type: "changeLine", words: "Bob", kind: "waitingOn", waitOn: "Bob" } as const,
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced), #waitOn = :waitOn REMOVE #dateText",
+      "attribute_exists(PK) AND size(#earlier) = :earlierLength",
+      { "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn" },
+      { ":words": "Bob", ":waitOn": "Bob", ":replaced": [{ words: "Dan", waitOn: "Dan", activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+  ])("%s, so Undo keeps them", (_what, line, sent, update, condition, names, values) => {
+    const command = { id: commandId(1), ...on, lineId: lineId(1), ...sent } as Command;
+    expect(items(decide(command, sam.personId, page([line]), now))[0]?.Update).toEqual({ TableName: table, Key: { PK: pk, SK: lineSK(1) }, UpdateExpression: update, ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values });
+  });
+
+  test("a line's slice 3 fields, and an action's, read back as written", async () => {
+    const line = lineOn(project, 1, {
+      kind: "waitingOn", words: "Dan", waitOn: "Dan", since: "2026-12-10" as LocalDate, chased: "2026-12-12" as LocalDate, ended: marked,
+      earlier: [{ words: "Dan 12 Jan", dateText: "12 Jan", waitOn: "Dan", activityId: commandId(7) }],
+    });
+    const dated = lineOn(project, 2, { kind: "tick", words: "@Jo van 9 Jan", todo: jo.personId, date: "2027-01-09" as LocalDate, dateText: "9 Jan" });
+    const action: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.changed", projectId: project.id, lineId: line.id, before: { todo: jo.personId, date: "2027-01-09" as LocalDate }, after: { kind: "waitingOn", since: "2026-12-10" as LocalDate, chased: "2026-12-12" as LocalDate, ended: marked }, reworded: true };
+    const stored: Record<string, object> = { [lineSK(1)]: line, [lineSK(2)]: dated, [`ACT#${action.id}`]: action };
+    const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
+    const repository = tableRepository(client, table);
+    expect(await repository.lines(home.id, project.id, [lineId(1), lineId(2)])).toEqual([line, dated]);
+    expect(await repository.activity(home.id, [action.id])).toEqual([action]);
+  });
+
+  test.each([
+    ["a date that isn't a day", { date: "2027-02-30" }],
+    ["a To do that isn't a person", { todo: "Jo" }],
+    ["a Waiting on name that isn't words", { waitOn: 7 }],
+    ["an end with no time", { ended: { by: jo.personId } }],
+    ["earlier words whose date as typed isn't words", { earlier: [{ words: "Tyres", dateText: 12, activityId: commandId(7) }] }],
+  ])("refuses a stored line with %s", async (_what, fields) => {
+    const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: lineSK(1), ...tick(1), ...fields } }));
+    await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
   });
 
   test("a rename sets the title on the Project in the same update that moves its newest action", () => {
@@ -581,8 +646,9 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     // Only the creates are kept here (an update isn't applied), so each record reads back as it was created.
     const created = decisions.flatMap((decision) => decision.changes);
 
-    expect(await repository.projects(home.id, "all")).toEqual(created.flatMap((change) => (change.kind === "createProject" ? [change.project] : [])));
-    expect(await repository.lines(home.id, projectId(5), "all")).toEqual(created.flatMap((change) => (change.kind === "createLine" ? [change.line] : [])));
+    const madeLines = created.flatMap((change) => (change.kind === "createLine" ? [change.line] : []));
+    expect(await repository.projectList(home.id)).toEqual({ projects: created.flatMap((change) => (change.kind === "createProject" ? [change.project] : [])), lines: madeLines });
+    expect(await repository.lines(home.id, projectId(5), "all")).toEqual(madeLines);
     expect(await repository.activityOn(home.id, projectId(5))).toEqual(decisions.map((decision) => decision.activity));
   });
 
@@ -607,7 +673,7 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
   });
 
   test.each([
-    ["a line of a kind slice 2 doesn't have", { kind: "date" }],
+    ["a line of a kind there isn't", { kind: "event" }],
     ["a line whose position isn't a key", { position: "A" }],
     ["a line whose link has no address", { link: { title: "Pitchup" } }],
     ["a line whose tick has no time", { done: { by: jo.personId } }],
@@ -690,5 +756,37 @@ describe("a bare link's title in the table (Scott, 16 Dec)", () => {
       throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "None" }, { Code: "ConditionalCheckFailed" }] });
     });
     await expect(tableRepository(client, table).nameLink(sam.personId, line, { title: "Eastwick Farm" })).resolves.toBeUndefined();
+  });
+});
+
+describe("Hide till tomorrow in the table: ASIDE#{personId}#{lineId}, never an action (MODEL §5.4)", () => {
+  const project = projectBy(sam, 1);
+  const aside: Aside = { circleId: home.id, personId: sam.personId, projectId: project.id, lineId: lineId(1), until: "2026-12-16" as LocalDate };
+  const key = { PK: pk, SK: `ASIDE#${sam.personId}#${lineId(1)}` };
+  const stillMember = { ConditionCheck: { TableName: table, Key: { PK: pk, SK: `MEMBER#${sam.personId}` }, ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" } };
+  const sent = async (decision: SetAside | PutBack) => {
+    const { client, send } = clientAnswering(() => ({}));
+    expect(await tableRepository(client, table).writeAside(decision)).toBe("written");
+    return (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
+  };
+
+  test("is written whole, with a TTL two days after it runs out for tidying, only while its person is a Member", async () => {
+    expect(await sent({ outcome: "setAside", aside })).toEqual([{ Put: { TableName: table, Item: { ...key, ...aside, expiresAt: Date.UTC(2026, 11, 18) / 1000 } } }, stillMember]);
+  });
+
+  test("its Undo removes it, only while its person is a Member", async () => {
+    const { until: _until, ...named } = aside;
+    expect(await sent({ outcome: "putBack", aside: named })).toEqual([{ Delete: { TableName: table, Key: key } }, stillMember]);
+  });
+
+  test("a person's set-asides are read by their own prefix, and read back as written", async () => {
+    const { client, send } = clientAnswering(() => ({ Items: [{ ...key, ...aside, expiresAt: 1 }] }));
+    expect(await tableRepository(client, table).asides(home.id, sam.personId)).toEqual([aside]);
+    expect((send.mock.calls[0]?.[0] as QueryCommand | undefined)?.input.ExpressionAttributeValues).toEqual({ ":pk": pk, ":prefix": `ASIDE#${sam.personId}#` });
+  });
+
+  test("one whose until isn't a day fails the read rather than hiding a Tick for ever", async () => {
+    const { client } = clientAnswering(() => ({ Items: [{ ...key, ...aside, until: "tomorrow" }] }));
+    await expect(tableRepository(client, table).asides(home.id, sam.personId)).rejects.toThrow(/Stored ASIDE#.* until/);
   });
 });

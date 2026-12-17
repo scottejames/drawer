@@ -2,6 +2,23 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 3a: dates, Waiting on and "for you" on the server (16 Dec 2026)
+The domain commands and drawer-api for builder C's phone work. Tested with the in-memory fakes; nothing has touched AWS. **The GraphQL schema changed: the sandbox needs a redeploy.** No migration: Home's stored item has no time zone, and is read as Europe/London.
+- **Change date** rewrites only the date in the words, in the style it was typed ("Sat 2 Jan" becomes "Sat 9 Jan"), with Undo; "was 2 Jan" shows until the end of the next day, from the action, never the words. If Jo changed it first, Sam's change says so.
+- **I chased them** records today (London time), with Undo; **Still waiting? No** leaves "No longer waiting on Dan", struck through, with Bring back.
+- **Hide till tomorrow** on your own Ticks takes them out of your "for you" count until midnight, London time, and nobody else sees it. Tapped late with no signal, it's for the day it was tapped.
+- **"2 for you"** on each Project in the list. The reads now name the Circle's time zone and who has left, for reading lines as they're typed.
+- Lines' dates, To dos and Waiting on names are stored and read back, and Undo keeps them with the words.
+- Fixes to the line rules: Undo can't put back a To do for someone who has left; fixing a typo in a Date more than half a year past keeps its year; a past date ending "?" doesn't say it will ask. Domain decisions 64 to 66.
+
+## Slice 3a: the domain's line rules (16 Dec 2026)
+The domain core only: nothing on the phone changes yet. A Circle stored without a time zone is read as Europe/London.
+- **ADR 0005's one table, in code:** "-- " a Tick (with its date and For Jo), "- " a list item, a date ending "?" a Date ("Asking to agree comes later"), "waiting on Dan" a Waiting on, a date a Date, "@Jo" or "Jo to" a Tick For Jo, ":" a Heading, else like the line above. A paste reads them the same way.
+- **Dates in plain code:** "12 Jan", "Tue 12th January 2027", "9/1/2027"; no year means the nearest; a past date or a wrong weekday stays as words and the label says why; the weekday always shows, the year only more than six months away. "Today" is the Circle's (Europe/London for Home), across the year end and the clocks changing.
+- **Names:** only current Members, whole names ("@Jo" isn't Joe); "For you" when it's yours.
+- **Lines carry their fields:** a Date's day and date as typed, a Tick's date and For Jo, a Waiting on's name and since (the server's day). The server checks their shape and never reads the words; Undo of a change puts them back with the words.
+- **LATER.md's inference gaps** are tests now, each fixed or accepted. Domain decisions 62 and 63.
+
 ## Docs: slice 3 decided (16 Dec 2026)
 Scott's slice 3 decisions, after the paper review ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md)). Nothing is built yet; 3a starts after this.
 - **ADR 0005:** every cue in one table, in the order checked, with its label and what a tap on the label does. "-- " is a Tick whatever it says; a date makes a Date; "waiting on Dan" a Waiting on; "@Jo" a Tick For Jo; a date ending "?" a request to agree (3b). The old rejection of "?" is reversed.

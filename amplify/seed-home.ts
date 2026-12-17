@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { DynamoDBDocumentClient, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { cleanName, newId, serverTime, type CircleId, type PersonId, type ServerTime } from "../src/domain";
+import { cleanName, homeTimeZone, newId, serverTime, type CircleId, type PersonId, type ServerTime } from "../src/domain";
 import { keys } from "./functions/drawer-api/table";
 
 interface Seed {
@@ -27,7 +27,7 @@ export function seedHome(table: string, { circleId, personId, sub, name, now }: 
   return {
     TransactItems: [
       put({ PK: "SEED", SK: "HOME", circleId }),
-      put({ ...keys.circle(circleId), id: circleId, name: "Home" }),
+      put({ ...keys.circle(circleId), id: circleId, name: "Home", timeZone: homeTimeZone }),
       put({ ...keys.member(circleId, personId), circleId, personId, name: cleanName(name) }),
       put({ ...keys.name(circleId, name), personId }),
       put({ ...keys.person(personId), id: personId, createdAt: now }),

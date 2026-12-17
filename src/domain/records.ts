@@ -1,3 +1,4 @@
+import type { LocalDate } from "./dates";
 import type { Link } from "./links";
 import type { ActivityId, CircleId, IdeaId, InviteHash, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import type { Position } from "./position";
@@ -5,6 +6,8 @@ import type { Position } from "./position";
 export interface Circle {
   id: CircleId;
   name: string;
+  /** "Today" for everyone in the Circle, whatever their phone says (Scott, 16 Dec): Europe/London for Home. */
+  timeZone: string;
 }
 
 /** A person's membership of one Circle. */
@@ -40,9 +43,20 @@ export interface IdeaFields {
   archivedIn?: ActivityId;
 }
 
-/** Words a change replaced, kept so Undo can put them back while the activity record holds no words (ADR 0006 D2). */
-export interface EarlierWords {
+/**
+ * A line's words and the text it keeps apart from them (a title is only words). Text, so never in the activity
+ * record: a change keeps what it replaced in `earlier` (ADR 0006 D2).
+ */
+export interface Worded {
   words: string;
+  /** A Date's, or a Tick's with a date: the date as typed, which occurs in the words. */
+  dateText?: string;
+  /** Waiting on only: the name as typed ("Dan", "the plumber"), which the words start with. */
+  waitOn?: string;
+}
+
+/** Words a change replaced, kept so Undo can put them back while the activity record holds no words (ADR 0006 D2). */
+export interface EarlierWords extends Worded {
   /** The change that replaced them. */
   activityId: ActivityId;
 }
@@ -73,8 +87,8 @@ export interface Project {
 /** The fields an action can change on a Project, apart from its title. */
 export type ProjectFields = Pick<Project, "removedAt" | "archived">;
 
-export const lineKinds = ["plain", "heading", "tick"] as const;
-/** Slice 2's kinds. Waiting on and Date arrive in slice 3. */
+export const lineKinds = ["plain", "heading", "tick", "date", "waitingOn"] as const;
+/** Plain, Heading, Tick, Date and Waiting on (ADR 0005). */
 export type LineKind = (typeof lineKinds)[number];
 
 /** Who did something to a line, and when. */
@@ -90,6 +104,16 @@ export interface LineFields {
   listItem?: true;
   /** Tick only. A done Tick can also be dropped. */
   done?: Mark;
+  /** Tick only: the Member it's for ("For Jo"), from "@Jo" or "Jo to" in the words. */
+  todo?: PersonId;
+  /** A Date's day, or a Tick's with a date, in the Circle's time zone. Always with `dateText`. */
+  date?: LocalDate;
+  /** Waiting on only: the day it became one, in the Circle's time zone, by the server's clock. */
+  since?: LocalDate;
+  /** Waiting on only: the day someone last tapped I chased them, as `since` is kept. Who is in the activity. */
+  chased?: LocalDate;
+  /** Waiting on only: Still waiting? No. It stays as "No longer waiting on Dan", struck through, with Bring back. */
+  ended?: Mark;
   /** A person's Drop: the line stays as a struck-through trace, with Bring back (ADR 0006 D4). */
   dropped?: Mark;
   /** Set by taking back its add (ADR 0006 D4): every read leaves it out. */
@@ -100,14 +124,14 @@ export interface LineFields {
 export type PageFields = LineFields & ProjectFields;
 
 /** One row on a Project's page. Its kind was inferred once, as it was typed, and is never worked out again (ADR 0005). */
-export interface Line extends LineFields {
+export interface Line extends LineFields, Worded {
   id: LineId;
   projectId: ProjectId;
   circleId: CircleId;
   createdBy: PersonId;
   createdAt: ServerTime;
   kind: LineKind;
-  /** As saved: trimmed, without a list marker or a heading's ":". */
+  /** As saved: trimmed, without a list marker, a heading's ":" or "waiting on". */
   words: string;
   position: Position;
   /** Words a change replaced, oldest first. Only ever added to. */
@@ -129,6 +153,9 @@ export const pageVerbs = [
   "line.unticked",
   "line.dropped",
   "line.broughtBack",
+  "line.dateChanged",
+  "line.chased",
+  "line.waitEnded",
 ] as const;
 export type Verb = (typeof verbs)[number] | (typeof pageVerbs)[number];
 
@@ -217,6 +244,11 @@ function same(a: unknown, b: unknown): boolean {
 
 function isMark(value: unknown): value is Mark {
   return typeof value === "object" && value !== null;
+}
+
+/** The record with its absent fields left out, not named as undefined: storage keeps no undefined. */
+export function present<T extends object>(record: T): T {
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as T;
 }
 
 /** The keys of all these fields together. */

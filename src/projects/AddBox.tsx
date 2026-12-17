@@ -24,7 +24,6 @@ const count = (lines: readonly unknown[]) => `${lines.length} ${lines.length ===
 
 /** Enter on an empty box this soon after an add is a key pressed again, not a gap. */
 const enterAgain = 300;
-const switchTo = { plain: "tick", tick: "plain", heading: "keepPlain" } as const;
 
 /** "+ Add a line": one box, with a live label saying what will be saved (ADR 0005), and Where when the page has headings. */
 export function AddBox({
@@ -215,7 +214,7 @@ export function AddBox({
  * heading kept Plain offers the Heading back, by clearing the tap (review 6). A blank line has no other choice.
  */
 export function KindLabel({ shown, onTap }: { shown: Inferred; onTap: (escape: Escape | undefined) => void }) {
-  const other = shown.words === "" || shown.keptPlain ? undefined : switchTo[shown.kind];
+  const other = shown.words === "" || shown.keptPlain ? undefined : shown.offers[0];
   const offer = shown.keptPlain ? "a Heading" : other === undefined ? undefined : other === "tick" ? "a Tick" : "Plain";
   return (
     // The typing stays in the box, so Enter adds rather than taps the label again (ui test 2, N3).

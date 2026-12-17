@@ -1,7 +1,7 @@
 import { timeOf, type ActivityId, type CircleId, type IdeaId, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
 import { makeInvite, type MakeInvite } from "./joining";
 import { decidePage, isPageRetry, takeBackOnPage, type PageCommand } from "./pages";
-import { fieldNames, sameFields, type Activity, type CircleSnapshot, type EarlierWords, type Idea, type IdeaActivity, type IdeaFields, type Invite, type Line, type LineFields, type Project, type ProjectFields } from "./records";
+import { fieldNames, sameFields, type Activity, type CircleSnapshot, type EarlierWords, type Idea, type IdeaActivity, type IdeaFields, type Invite, type Line, type LineFields, type Project, type ProjectFields, type Worded } from "./records";
 import { ideaSeenBy, isCurrentMember } from "./visibility";
 import { checkIdeaWords } from "./words";
 
@@ -54,11 +54,11 @@ export type Change =
   | { kind: "updateLine"; projectId: ProjectId; lineId: LineId; before: LineFields; after: LineFields; reworded?: Reworded };
 
 /**
- * New words (a title, for a Project), with the words they replace added to the end of `earlier`. Written only
- * if `earlier` still has `earlierLength` entries, the newest from `lastChange` (absent if none): ADR 0006 D2.
+ * New words (a title, for a Project), with the words they replace added to the end of `earlier`. A line's date as
+ * typed and Waiting on name go with its words: set if given, removed if not. Written only if `earlier` still has
+ * `earlierLength` entries, the newest from `lastChange` (absent if none): ADR 0006 D2.
  */
-export interface Reworded {
-  words: string;
+export interface Reworded extends Worded {
   replaced: EarlierWords;
   earlierLength: number;
   lastChange?: ActivityId;

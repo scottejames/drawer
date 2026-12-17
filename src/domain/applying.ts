@@ -41,6 +41,10 @@ function updated<R extends object>(record: R, { before, after }: { before: objec
   return { ...next, ...after } as R;
 }
 
+/** New words, and for a line its date as typed and Waiting on name with them, each set or removed. */
 function reworded<R extends Project | Line>(record: R, field: "title" | "words", change: Reworded | undefined): R {
-  return change === undefined ? record : { ...record, [field]: change.words, earlier: [...record.earlier, change.replaced] };
+  if (change === undefined) return record;
+  const { words, replaced, earlierLength: _length, lastChange: _last, ...kept } = change;
+  const next = { ...record, [field]: words, earlier: [...record.earlier, replaced] };
+  return field === "title" ? next : { ...updated(next, { before: { dateText: "", waitOn: "" }, after: {} }), ...kept };
 }

@@ -113,11 +113,14 @@ const tick = (n: number, fields: Partial<Line> = {}) => lineOn(samsProject, n, {
 const done = { by: jo.personId, at: serverTime(nowMs - 20 * minutes) };
 const page = (lines: Line[]) => homeWith({ projects: [samsProject], lines });
 
-/** Every view names its reader, and every Member by name, Izzy (who has left) included: her lines stay hers. */
+/** Every view names its reader, every Member by name, Izzy (who has left) included, as her lines stay hers, and the Circle's time zone. */
 const namesFor = (reader: Member) => ({
   reader: reader.personId,
-  names: [sam, jo, izzy].map((member) => ({ personId: member.personId, name: member.name })),
+  names: [sam, jo, izzy].map(({ circleId: _circle, ...member }) => member),
+  timeZone: "Europe/London",
 });
+/** As the list shows a Project: with its "for you" count, none here. */
+const listed = <P extends object>(project: P) => ({ ...project, forYou: 0 });
 
 describe("what a Member sees", () => {
   const older = projectBy(jo, 2, "Christmas", 800);
@@ -126,7 +129,7 @@ describe("what a Member sees", () => {
   test("every Project in the Circle except hidden ones, the one with the newest action first", () => {
     const snapshot = homeWith({ projects: [older, samsProject, hidden] });
 
-    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older], ...namesFor(jo) });
+    expect(visibleProjects(jo.personId, snapshot)).toEqual({ outcome: "found", projects: [samsProject, older].map(listed), ...namesFor(jo) });
   });
 
   test("the list's order is by when the server took each newest action, not by ids made on phones", () => {
@@ -135,7 +138,7 @@ describe("what a Member sees", () => {
     const samsEarlier = { ...projectBy(sam, 3, "Tyres", 950), lastActivityAt: serverTime(nowMs - 9 * minutes) };
     const sameMoment = { ...projectBy(sam, 4, "Gate", 700), lastActivityAt: now };
 
-    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier], ...namesFor(sam) });
+    expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier].map(listed), ...namesFor(sam) });
   });
 
   test("a page's lines in order, dropped ones included and removed ones left out", () => {

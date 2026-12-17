@@ -11,12 +11,16 @@ import {
   ideaStates,
   inviteHashFrom,
   lineKinds,
+  localDateFrom,
   pageVerbs,
   positionFrom,
+  homeTimeZone,
+  timeZoneFrom,
   verbs,
   type Accepted,
   type Activity,
   type ActivityId,
+  type Aside,
   type Change,
   type Circle,
   type CircleId,
@@ -38,8 +42,10 @@ import {
   type PersonId,
   type Project,
   type ProjectId,
+  type PutBack,
   type Reworded,
   type ServerTime,
+  type SetAside,
   nameKey,
   secondsOf,
 } from "../../../src/domain";
@@ -65,6 +71,8 @@ export const keys = {
   invite: (tokenHash: InviteHash) => ({ PK: `INVITE#${tokenHash}`, SK: "INVITE" }),
   /** Finds an email's invites without the link: made and removed with the invite, and TTL removes it too. */
   inviteByEmail: (email: string, tokenHash: InviteHash) => ({ PK: `EMAIL#${email}`, SK: `INVITE#${tokenHash}` }),
+  /** Hide till tomorrow: one per person and line, so a person's own are one query. */
+  aside: (circleId: CircleId, person: PersonId, lineId: LineId) => ({ PK: `C#${circleId}`, SK: `ASIDE#${person}#${lineId}` }),
 };
 
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {
@@ -118,12 +126,15 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
         : await getEach(ids.map((id) => keys.idea(circleId, id)))
       ).map(ideaFrom),
     activity: async (circleId, ids) => (await getEach(ids.map((id) => keys.activity(circleId, id)))).map(activityFrom),
-    // "PROJECT#" finds every line too; only headers are kept. A measured slow list is the first index (ADR 0003 §7).
-    projects: async (circleId, ids) =>
-      (ids === "all"
-        ? (await query(`C#${circleId}`, "PROJECT#")).filter((item) => !`${item["SK"]}`.includes("#LINE#"))
-        : await getEach(ids.map((id) => keys.project(circleId, id)))
-      ).map(projectFrom),
+    projects: async (circleId, ids) => (await getEach(ids.map((id) => keys.project(circleId, id)))).map(projectFrom),
+    // "PROJECT#" finds every line too, which "for you" counts. A measured slow list is the first index (MODEL §8).
+    projectList: async (circleId) => {
+      const items = await query(`C#${circleId}`, "PROJECT#");
+      const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
+      return { projects: items.filter((item) => !isLine(item)).map(projectFrom), lines: items.filter(isLine).map(lineFrom) };
+    },
+    asides: async (circleId, person) => (await query(`C#${circleId}`, `ASIDE#${person}#`)).map(asideFrom),
+    writeAside: (decision) => transact(asideWritten(table, decision)),
     lines: async (circleId, projectId, ids) =>
       (ids === "all"
         ? await query(`C#${circleId}`, `PROJECT#${projectId}#LINE#`)
@@ -208,6 +219,17 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
 }
 
 /**
+ * Hide till tomorrow, or its Undo, only while its person is still a Member. The read compares `until` with today; the
+ * TTL, two days after, only tidies (it can lag by days).
+ */
+export function asideWritten(table: string, { outcome, aside }: SetAside | PutBack): TransactWriteCommandInput {
+  const key = keys.aside(aside.circleId, aside.personId, aside.lineId);
+  const write = outcome === "setAside" ? { Put: { TableName: table, Item: { ...key, ...aside, expiresAt: Date.parse(aside.until) / 1000 + 2 * 24 * 60 * 60 } } } : { Delete: { TableName: table, Key: key } };
+  const stillMember = { ConditionCheck: { TableName: table, Key: keys.member(aside.circleId, aside.personId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" } };
+  return { TransactItems: [write, stillMember] };
+}
+
+/**
  * Joining, in one transaction (ADR 0003 §4.3): the invite is used up only if it's still there and unexpired
  * now, so it can't be used in the moment it expires; the name, the Member and the membership only if new,
  * so two people can't take one name and nobody joins twice; and the Person and its sign-in lookup only if
@@ -276,6 +298,17 @@ function updateOf(was: IdeaFields | LineFields, now: IdeaFields | LineFields, { 
     Object.assign(values, { ":words": to.words, ":replaced": [to.replaced], ":earlierLength": to.earlierLength });
     sets.push(`#${wordsField} = :words`, "#earlier = list_append(#earlier, :replaced)");
     conditions.push("size(#earlier) = :earlierLength");
+    // A line's date as typed and Waiting on name go with its words: set if given, removed if not.
+    if (wordsField === "words") {
+      for (const name of ["dateText", "waitOn"] as const) {
+        names[`#${name}`] = name;
+        if (to[name] === undefined) removed.push(`#${name}`);
+        else {
+          values[`:${name}`] = to[name];
+          sets.push(`#${name} = :${name}`);
+        }
+      }
+    }
     if (to.lastChange !== undefined) {
       Object.assign(names, { "#activityId": "activityId" });
       Object.assign(values, { ":lastChange": to.lastChange });
@@ -333,8 +366,9 @@ const fields = (value: unknown): IdeaFields | undefined => {
   return archive === undefined ? { state } : { state, archivedIn: archive };
 };
 
+/** Home was stored before Circles had a time zone, so one without is Home's: no migration (review of 3a, finding 1). */
 function circleFrom(item: Item): Circle {
-  return { id: field(item, "id", idFrom<CircleId>), name: field(item, "name", text) };
+  return { id: field(item, "id", idFrom<CircleId>), name: field(item, "name", text), timeZone: optional(item, "timeZone", timeZoneFrom) ?? homeTimeZone };
 }
 
 function memberFrom(item: Item): Member {
@@ -427,7 +461,7 @@ function lineFrom(item: Item): Line {
     words: field(item, "words", text),
     position: field(item, "position", positionFrom),
     earlier: field(item, "earlier", earlierWords),
-    ...present({ link: optional(item, "link", linkFrom) }),
+    ...present({ link: optional(item, "link", linkFrom), dateText: optional(item, "dateText", text), waitOn: optional(item, "waitOn", text) }),
     ...lineFields(item),
   };
 }
@@ -484,6 +518,11 @@ const lineFields = (value: unknown): LineFields | undefined => {
     kind: optional(stored, "kind", oneOf(lineKinds)),
     listItem: optional(stored, "listItem", isTrue),
     done: optional(stored, "done", mark),
+    todo: optional(stored, "todo", idFrom<PersonId>),
+    date: optional(stored, "date", localDateFrom),
+    since: optional(stored, "since", localDateFrom),
+    chased: optional(stored, "chased", localDateFrom),
+    ended: optional(stored, "ended", mark),
     dropped: optional(stored, "dropped", mark),
     removedAt: optional(stored, "removedAt", time),
   });
@@ -495,7 +534,12 @@ const pageFields = (value: unknown): PageFields | undefined => {
 };
 const earlierWords = (value: unknown): EarlierWords[] | undefined => {
   if (!Array.isArray(value)) return undefined;
-  const read = (value as Item[]).map((entry) => ({ words: text(entry?.["words"]), activityId: idFrom<ActivityId>(entry?.["activityId"]) }));
+  const read = (value as Item[]).map((entry) => {
+    const kept = entry ?? {};
+    const besides = { dateText: text(kept["dateText"]), waitOn: text(kept["waitOn"]) };
+    const fits = Object.entries(besides).every(([name, each]) => kept[name] === undefined || each !== undefined);
+    return fits ? { words: text(kept["words"]), ...present(besides), activityId: idFrom<ActivityId>(kept["activityId"]) } : { words: undefined };
+  });
   return read.every((entry): entry is EarlierWords => entry.words !== undefined && entry.activityId !== undefined) ? read : undefined;
 };
 const sortedIdea = (value: unknown): PageActivity["idea"] | undefined => {
@@ -509,6 +553,16 @@ const sortedIdea = (value: unknown): PageActivity["idea"] | undefined => {
 /** Leaves out the absent ones: storage never holds an undefined. */
 function present<T extends Record<string, unknown>>(record: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
+}
+
+function asideFrom(item: Item): Aside {
+  return {
+    circleId: field(item, "circleId", idFrom<CircleId>),
+    personId: field(item, "personId", idFrom<PersonId>),
+    projectId: field(item, "projectId", idFrom<ProjectId>),
+    lineId: field(item, "lineId", idFrom<LineId>),
+    until: field(item, "until", localDateFrom),
+  };
 }
 
 function inviteFrom(item: Item): Invite {

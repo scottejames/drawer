@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { commandId, home, ideaId, lineId, positions, projectId, tokenHash } from "../../../src/domain/fixtures";
+import { commandId, home, ideaId, lineId, personId, positions, projectId, tokenHash } from "../../../src/domain/fixtures";
 import { pasteLimit } from "../../../src/domain";
 import { commandFrom } from "./command";
 
@@ -16,6 +16,10 @@ const addLines = { ...page, type: "addLines", lines: [{ lineId: lineId(1), words
 const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
 const marks = (["tickLine", "untickLine", "dropLine", "bringBackLine"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
+const dateLine = { ...page, type: "addLine", lineId: lineId(1), words: "@Jo dentist 12 Jan", kind: "tick", todo: personId(2), date: "2027-01-12", dateText: "12 Jan", position: positions[0] };
+const waitingLine = { lineId: lineId(2), words: "Dan about the quote", kind: "waitingOn", waitOn: "Dan", position: positions[1] };
+const changeDate = { ...page, type: "changeDate", lineId: lineId(1), from: "2027-01-12", date: "2027-01-19", dateText: "19 Jan" };
+const onLine = (["chase", "stopWaiting", "hideTillTomorrow", "undoHide"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const archiving = (["archiveProject", "bringBackProject"] as const).map((type) => ({ ...page, type }));
 
 describe("reading a command at the boundary", () => {
@@ -23,7 +27,7 @@ describe("reading a command at the boundary", () => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
-  test.each([renameProject, addLine, addLines, changeLine, ...marks, makeProject, ...archiving])("reads $type on a page, and nothing else that was sent", (sent) => {
+  test.each([renameProject, addLine, addLines, changeLine, ...marks, makeProject, ...archiving, dateLine, { ...addLines, lines: [waitingLine] }, { ...changeLine, kind: "waitingOn", words: "Dan", waitOn: "Dan" }, changeDate, ...onLine])("reads $type on a page, and nothing else that was sent", (sent) => {
     expect(commandFrom({ ...sent, createdBy: "someone else", done: { by: "someone else" }, earlier: [] })).toEqual(sent);
   });
 
@@ -69,7 +73,7 @@ describe("reading a command at the boundary", () => {
     ["a line with no Project", { ...addLine, projectId: undefined }],
     ["a line id that isn't a UUIDv7", { ...addLine, lineId: "LINE#1" }],
     ["a line whose words aren't a string", { ...addLine, words: ["Spares"] }],
-    ["a kind slice 2 doesn't have", { ...addLine, kind: "date" }],
+    ["a kind there isn't", { ...addLine, kind: "event" }],
     ["a list item that says false rather than leaving it out", { ...addLine, listItem: false }],
     ["a position that isn't a key", { ...addLine, position: "A1" }],
     ["a link that isn't a string", { ...addLine, url: { href: "https://pitchup.com" } }],
@@ -90,6 +94,19 @@ describe("reading a command at the boundary", () => {
     ["Make a Project with no Idea", { ...makeProject, ideaId: undefined }],
     ["Add to a Project, which is no longer a command (Scott, 16 Dec)", { ...page, type: "addIdeaToProject", ideaId: ideaId(1), lineId: lineId(2), words: "Tyres", kind: "heading", position: positions[1] }],
     ["an archive with no Project", { ...archiving[0], projectId: undefined }],
+    ["a To do that isn't a person's id", { ...dateLine, todo: "Jo" }],
+    ["a To do sent as null", { ...dateLine, todo: null }],
+    ["a date that isn't a day", { ...dateLine, date: "2027-02-30" }],
+    ["a date as typed that isn't a string", { ...dateLine, dateText: 12 }],
+    ["a Waiting on name that isn't a string", { ...addLines, lines: [{ ...waitingLine, waitOn: ["Dan"] }] }],
+    ["a change whose date is null", { ...changeLine, date: null }],
+    ["a Change date with no date", { ...changeDate, date: undefined }],
+    ["a Change date whose date isn't a day", { ...changeDate, date: "19/1/2027" }],
+    ["a Change date with no date as typed", { ...changeDate, dateText: undefined }],
+    ["a Change date with no date it changes from", { ...changeDate, from: undefined }],
+    ["a Change date whose date it changes from isn't a day", { ...changeDate, from: "12 Jan" }],
+    ...onLine.map((sent): [string, unknown] => [`${sent.type} with no line`, { ...sent, lineId: undefined }]),
+    ...onLine.map((sent): [string, unknown] => [`${sent.type} with no Project`, { ...sent, projectId: undefined }]),
     ["a Bring back of a Project with no Project", { ...archiving[1], projectId: undefined }],
     ["JSON that doesn't parse", "{ type: captureIdea"],
     ["JSON that isn't an object", "42"],
