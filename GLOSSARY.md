@@ -148,7 +148,7 @@ A Plain line shown with a bullet. Typed by starting the line with "- "; every li
 _Avoid_: bullet (in product language), point
 
 **Tick**:
-A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—" (line-model reset, Scott, 17 Dec, #95). Inside a Tick a date becomes its date and "@Jo" its For Jo ("-- Book a van 9 Jan @Theo": text "Book a van", Sat 9 Jan, for Theo). Ticking records who and when ("done by Jo, Tue"). In the menu a Tick's date and who it's for can be added, changed or removed: they're its own fields.
+A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—" (line-model reset, Scott, 17 Dec, #95). Inside a Tick a date becomes its date and "@Jo" its For Jo ("-- Book a van 9 Jan @Theo": text "Book a van Theo", Sat 9 Jan, for Theo; only the "@" comes out). Ticking records who and when ("done by Jo, Tue"). In the menu a Tick's date and who it's for can be added, changed or removed: they're its own fields.
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
