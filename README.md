@@ -7,7 +7,7 @@ A shared family "drawer": capture needs in one sentence, always see the next sma
 - Design principles: [docs/PRINCIPLES.md](docs/PRINCIPLES.md)
 - Simulated-user scenarios: [docs/SCENARIOS.md](docs/SCENARIOS.md)
 - Open questions: [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md)
-- Parked ideas: [docs/LATER.md](docs/LATER.md)
+- Open bugs, decisions and parked ideas: [GitHub issues](https://github.com/scottejames/drawer/issues)
 - Decisions: [docs/adr/](docs/adr/)
 - Design rounds: [docs/rounds/](docs/rounds/)
 - What changed, round by round: [CHANGELOG.md](CHANGELOG.md)
