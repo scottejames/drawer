@@ -1,24 +1,32 @@
 import { describe, expect, test } from "vitest";
-import { dayLabel, localDateFrom, readDate, timeZoneFrom, todayIn, wordsWithoutDate, type LocalDate } from "./dates";
+import { dayLabel, localDateFrom, readDate, timeZoneFrom, todayIn, type LocalDate } from "./dates";
 
 const day = (text: string) => text as LocalDate;
 /** Wed 16 Dec 2026, the day slice 3 was decided. */
 const today = day("2026-12-16");
 
 describe("reading a date from the words (P14: plain code, UK order)", () => {
+  // The date comes out of the words and nothing else is tidied (line-model reset, Scott, 17 Dec, #95): the two sides
+  // join with one space, or none before punctuation.
   test.each([
-    ["Dentist 12 Jan", "2027-01-12", "12 Jan"],
-    ["Dentist 12th January", "2027-01-12", "12th January"],
-    ["Dentist Tue 12 Jan", "2027-01-12", "Tue 12 Jan"],
-    ["Dentist Tuesday, 12 Jan", "2027-01-12", "Tuesday, 12 Jan"],
-    ["Van 9 Sept 2027", "2027-09-09", "9 Sept 2027"],
-    ["Van 9/1/2027", "2027-01-09", "9/1/2027"],
-    ["Van Sat 09/01/2027", "2027-01-09", "Sat 09/01/2027"],
-    ["dentist 12 JAN", "2027-01-12", "12 JAN"],
+    ["Dentist 12 Jan", "2027-01-12", "Dentist"],
+    ["Dentist 12th January", "2027-01-12", "Dentist"],
+    ["Dentist Tue 12 Jan", "2027-01-12", "Dentist"],
+    ["Dentist Tuesday, 12 Jan", "2027-01-12", "Dentist"],
+    ["Van 9 Sept 2027", "2027-09-09", "Van"],
+    ["Van 9/1/2027", "2027-01-09", "Van"],
+    ["Van Sat 09/01/2027", "2027-01-09", "Van"],
+    ["dentist 12 JAN", "2027-01-12", "dentist"],
+    ["Pay by 12 Jan", "2027-01-12", "Pay by"],
+    ["Sat 9 Jan Book a van", "2027-01-09", "Book a van"],
+    ["Dentist Sat 15 Jan 2028, Oakfield", "2028-01-15", "Dentist, Oakfield"],
+    ["Party on Sat 9 Jan.", "2027-01-09", "Party on."],
+    ["Ring  GARAGE  12 Jan", "2027-01-12", "Ring  GARAGE"],
+    ["Sat 9 Jan", "2027-01-09", ""],
     // Today isn't past.
-    ["Pick up the tree 16 Dec", "2026-12-16", "16 Dec"],
-  ])("%j is %s, the date as typed kept as %j", (words, date, dateText) => {
-    expect(readDate(words, today)).toEqual({ date, dateText });
+    ["Pick up the tree 16 Dec", "2026-12-16", "Pick up the tree"],
+  ])("%j is %s, and the words left are %j", (words, date, left) => {
+    expect(readDate(words, today)).toEqual({ date, words: left });
   });
 
   test.each([
@@ -28,10 +36,9 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
     ["d/m with a short year", "Pay 9/1/27"],
     ["a month first (US order)", "Dentist Jan 12"],
     ["a relative word", "Dentist tomorrow"],
-    ["two dates, which count as none", "Camp 9 Jan to 11 Jan"],
     ["a day that doesn't exist", "Pay 31/2/2027"],
     ["a 29 Feb typed in a year with none", "Pay 29 Feb 2027"],
-    // Review 2, finding 3: years are 1000 to 9999, as Change date writes them.
+    // Review 2, finding 3: years are 1000 to 9999, the years a `LocalDate` holds.
     ["a year under 1000", "Dentist 15 Jan 0999"],
     ["a year under 1000, d/m", "Dentist 15/1/0999"],
     ["a month that doesn't exist", "Pay 9/13/2027"],
@@ -40,7 +47,7 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
   });
 
   test("a time stays in the words: '3pm' is no part of the date", () => {
-    expect(readDate("Dentist 12 Jan 3pm", today)).toEqual({ date: "2027-01-12", dateText: "12 Jan" });
+    expect(readDate("Dentist 12 Jan 3pm", today)).toEqual({ date: "2027-01-12", words: "Dentist 3pm" });
   });
 
   // Scott, 17 Dec 2026 (#35): with no year, always the next one coming, today counting as today. Only a date typed
@@ -73,7 +80,7 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
       ["2027-02-28", "Pay 28 Feb", "2027-02-28"],
       ["2028-02-29", "Pay 28 Feb", "2029-02-28"],
     ])("on %s, %j is %s", (on, words, date) => {
-      expect(readDate(words, day(on))).toEqual({ date, dateText: expect.any(String) });
+      expect(readDate(words, day(on))).toEqual({ date, words: expect.any(String) });
     });
 
     test("in Europe/London, the next one turns at midnight there: 31 Dec is today until 00:00 on 1 Jan, then next year's", () => {
@@ -102,6 +109,9 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
       ["2026-12-16", "Mon 29 Feb", "29 Feb 2028 is a Tuesday"],
       // A wrong weekday is said before a past date.
       ["2026-12-16", "Fri 12 Dec 2026", "12 Dec is a Saturday"],
+      // Two dates count as none (#95: the preview says why).
+      ["2026-12-16", "Camp 9 Jan to 11 Jan", "more than one date"],
+      ["2026-12-16", "Camp 9 Jan, 10 Jan or 11/1/2027", "more than one date"],
     ])("on %s, %j: %s", (on, words, why) => {
       expect(readDate(words, day(on))).toEqual({ why });
     });
@@ -112,11 +122,6 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
       ["2026-12-31", "Thu 31 Dec", "2026-12-31"],
     ])("on %s, %j has the right weekday for the next one coming: %s", (on, words, date) => {
       expect(readDate(words, day(on))).toMatchObject({ date });
-    });
-
-    test("a line's own date, typed again without its year, is kept once past; any other day is the next one coming", () => {
-      expect(readDate("Dentist 12 Jan", day("2027-01-13"), day("2027-01-12"))).toEqual({ date: "2027-01-12", dateText: "12 Jan" });
-      expect(readDate("Dentist 12 Jan", day("2027-01-13"), day("2027-01-11"))).toEqual({ date: "2028-01-12", dateText: "12 Jan" });
     });
   });
 });
@@ -162,65 +167,6 @@ describe("today: the date in the Circle's time zone, whatever the phone says", (
 
   test("another zone has its own today", () => {
     expect(todayIn("Pacific/Auckland", Date.parse("2026-12-31T12:00:00Z"))).toBe("2027-01-01");
-  });
-});
-
-// Scott, 17 Dec 2026 (#33): the row shows the day in bold before the words, so the date as typed isn't said twice.
-// The words stay stored as typed; this is only what the row shows.
-describe("a dated line's row: its words without the date as typed", () => {
-  test.each([
-    ["Book a van Sat 9 Jan", "Sat 9 Jan", "Book a van"],
-    ["Sat 9 Jan Book a van", "Sat 9 Jan", "Book a van"],
-    ["Dentist 12 Jan 3pm", "12 Jan", "Dentist 3pm"],
-    ["Dentist Sat 15 Jan 2028, Oakfield", "Sat 15 Jan 2028", "Dentist, Oakfield"],
-    ["Van 9/1/2027", "9/1/2027", "Van"],
-    // A stray comma or dash left at either end goes.
-    ["Book a van, Sat 9 Jan", "Sat 9 Jan", "Book a van"],
-    ["Sat 9 Jan - book a van", "Sat 9 Jan", "book a van"],
-    ["Sat 9 Jan, book a van", "Sat 9 Jan", "book a van"],
-    // "on" before the date goes, wherever it is.
-    ["Party on Sat 9 Jan", "Sat 9 Jan", "Party"],
-    ["Dentist on 12 Jan at 3pm", "12 Jan", "Dentist at 3pm"],
-    ["Party ON Sat 9 Jan", "Sat 9 Jan", "Party"],
-    ["Is 18 Dec OK?", "18 Dec", "Is OK?"],
-    // Only the date: nothing, so the row shows just the day.
-    ["Sat 9 Jan", "Sat 9 Jan", ""],
-    ["on Sat 9 Jan.", "Sat 9 Jan", ""],
-    // Everything else as typed, double spaces and case included.
-    ["Ring  GARAGE  12 Jan", "12 Jan", "Ring  GARAGE"],
-    // "Monday" isn't "on": only a whole word goes.
-    ["Upon 12 Jan", "12 Jan", "Upon"],
-  ])("%j shows %j as %j", (words, dateText, shown) => {
-    expect(wordsWithoutDate(words, dateText)).toBe(shown);
-  });
-
-  test.each([
-    // The date as typed isn't a whole date in the words (words changed some other way): shown as they are.
-    ["Cake for 12 Janets party", "12 Jan"],
-    ["Ring the garage", "12 Jan"],
-    ["", "12 Jan"],
-  ])("%j, with %j not in it as a date, is shown as typed", (words, dateText) => {
-    expect(wordsWithoutDate(words, dateText)).toBe(words);
-  });
-
-  // The lead, for Scott, 17 Dec: "by", "for", "until" and "before" carry meaning the bold day can't, so with one of
-  // them just before the date, the row keeps the date as typed.
-  test.each([
-    ["Book a van for Sat 9 Jan", "Sat 9 Jan"],
-    ["Pay the deposit by 12 Jan.", "12 Jan"],
-    ["Cake for 12 Jan party", "12 Jan"],
-    ["Scouts away until Sun 10 Jan", "Sun 10 Jan"],
-    ["Return the forms BEFORE 12 Jan", "12 Jan"],
-    // Review 2, finding 2: nothing left dangling.
-    ["Leave after Sat 9 Jan", "Sat 9 Jan"],
-    ["Away from 9 Jan", "9 Jan"],
-    ["Pay till 9 Jan", "9 Jan"],
-    ["Rent due 9 Jan", "9 Jan"],
-    ["Rent due by 9 Jan", "9 Jan"],
-    ["Due by: 9 Jan", "9 Jan"],
-    ["Pay for, 9 Jan", "9 Jan"],
-  ])("%j, with a word of meaning before %j, is shown whole", (words, dateText) => {
-    expect(wordsWithoutDate(words, dateText)).toBe(words);
   });
 });
 
