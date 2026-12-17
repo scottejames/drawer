@@ -65,13 +65,13 @@ _Avoid_: Restore, Undelete, Undo (in the Archived row)
 **Step**:
 The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's light and optional (Scott, 16 Dec, slice 3b):
 - pinned from the line's menu, **Make this the next step**; nothing shows until someone pins one, and nothing is ever pinned automatically;
-- shown as a card with the line's words, **Done** (just ticks, no questions), **Couldn't do it** and, if it's yours, **Hide till tomorrow**; no section is shown on the card;
+- shown as a card with the line's words, **Done** (just ticks, no questions) and **Couldn't do it**; no section is shown on the card;
 - the line stays where it is on the page (P20);
 - if the pinned line is dropped while someone has the card open, their card says "That step was dropped", with nothing to tap, and there's no card next time.
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
 
 **For you**:
-A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you** and not set aside with **Hide till tomorrow**; Date lines never count. In code: `forYou`. It replaces the old "Your jobs" section.
+A marker on a Project in the Projects list when something there is yours to do: "2 for you". It counts every open Tick that is **For you**; Date lines never count. In code: `forYou`. It replaces the old "Your jobs" section.
 _Avoid_: Your jobs (UX review 1's section), 2 jobs for you
 
 **Taking a step**:
@@ -90,10 +90,6 @@ _Avoid_: Reopening a job, "Not done after all" (older words)
 Tried the next step, but it isn't done (slice 3b, on the next step card). It offers an optional one-line "What happened?"; whatever is written goes into the Project's Notes. Done, beside it, just ticks and asks nothing (Scott, 16 Dec).
 _Avoid_: Not yet (retired 16 Dec: unclear whether "not done" or "not ready"), Failed, missed
 
-**Hide till tomorrow**:
-Putting one of your own Ticks (For you) out of your count until tomorrow, in the Circle's time zone. Offered only on your own Ticks, in the line's menu and on the next step card. It sends nothing: no reminder, no message. Nobody else sees it, and it changes nothing on the page. In code: an `ASIDE#` record (`Aside`), the commands `hideTillTomorrow` and `undoHide`.
-_Avoid_: Remind me tomorrow (it reminds nobody), Back tomorrow (retired 16 Dec), Not today, snooze
-
 **Briefing** *(internal)*:
 *Retired (ADR 0004).* What you need to do a Tick is now written on the page around it.
 
@@ -106,7 +102,7 @@ A filter showing only the Ticks that fit the moment you're in, such as "📞 Cal
 _Avoid_: What fits now (the old section)
 
 **Date**:
-A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with a date and no marker ("Dentist 12 Jan"), labelled and shown with its weekday ("Date · Tue 12 Jan"; the year only for a date more than six months away). Tapping the label offers a Tick with that date, or Plain. A date with no year is the nearest one; a past date stays as words. A time ("3pm") stays in the words. "Today" is the Circle's own (Europe/London for Home). A Project's only dates come from its Dates and Ticks with a date. *Later:* everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is changed or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
+A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with a date and no marker ("Dentist 12 Jan"), labelled and shown with its weekday ("Date · Tue 12 Jan"; the year only for a date more than six months away). Tapping the label offers a Tick with that date, or Plain. On its row the day is in bold before the words, and the date as typed isn't shown again ("**Sat 9 Jan** Book a van"; a line that's only a date shows just the day); the words stay stored as typed, whole in the line's menu; after "by", "for", "until", "till", "before", "after", "from" or "due" ("Pay by 12 Jan") the row shows them whole (Scott, 17 Dec, #33). A date with no year is always the next one coming, today counting as today; a date is past only when its year is typed ("12 Dec 2026"), and a past date stays as words (Scott, 17 Dec, #35). So "-- Paid Dan 12 Jan" typed in February reads as next January, and the label says so before Add. A time ("3pm") stays in the words. "Today" is the Circle's own (Europe/London for Home). A Project's only dates come from its Dates and Ticks with a date. *Later:* everyone who can see the page gets a heads-up the day before. A cancelled Date is dropped with that reason; a missed one is changed or dropped. In code it's a line of kind `date` (never JavaScript's `Date`).
 _Avoid_: Event (the old word), due date, reminder
 
 **Busy block**:
@@ -114,7 +110,7 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Change date**:
-Changing a Date's or a dated Tick's date, from a tap on the line. The date text in the words changes too, in the same style. The line shows "was 12 Jan" until the end of the next day, from the activity record, never by reading the old words. It writes no note (P21: the line shows it). In code: `changeDate`, `dateTextFor`, `dateWas`.
+Changing a Date's or a dated Tick's date, in the line's menu (a tap on the line): pick the new day in its **Date** field, which writes it into the words in the same style, in place of the date they have (adding the year when the day isn't the next one coming, #35: "Party 1 Dec 2026"), or type it in the words; then **Save**, the menu's one button for everything changed there (#25, #26, 17 Dec). Whichever way, the line shows "was 12 Jan" until the end of the next day, from the activity record, never by reading the old words, and the same Undo (#27). After Undo then Redo, "was" and that Undo come back, until the end of the day after the Redo (#89). It writes no note (P21: the line shows it). In code: `changeDate` when only the date changed (refused, as "Jo has changed this since", if someone changed the date meanwhile or the date as typed is no longer in the words), else `changeLine`; `withDatePicked`, `menuSave`, `dateTextFor`, `dateWas`.
 _Avoid_: Move date (retired 16 Dec), reschedule
 
 **Delete**:
@@ -136,7 +132,7 @@ One row on a Project's page. Each line has one **kind**, its words, and fields s
 _Avoid_: item, row (in product language), block
 
 **kind**:
-What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, a date ending "?" a request to agree, "waiting on Dan" a Waiting on, a date a Date, "@Jo" a Tick For Jo, ":" at the end a Heading; with none, like the line above), shown in the live label under "+ Add a line", then stored. The order and every label are one table in ADR 0005 (slice 3). Tapping the label is the escape, for that line only: usually **Plain** or **Tick**; on a Date it offers a Tick with that date or Plain, and on a request to agree a plain Date, a Tick or Plain (Scott, 16 Dec). The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
+What a line is: **Plain**, **Tick**, **Waiting on**, **Date** or **Heading**. Worked out from what's typed ("-- " a Tick, "- " a list item, ":" at the end a Heading whatever else it holds, a date ending "?" a request to agree, "waiting on Dan" a Waiting on, a date a Date, "@Jo" a Tick For Jo; with none, like the line above), shown in the live label under "+ Add a line", then stored. The order and every label are one table in ADR 0005 (slice 3). Tapping the label is the escape, for that line only: usually **Plain** or **Tick**; on a Date it offers a Tick with that date or Plain, and on a request to agree a plain Date, a Tick or Plain (Scott, 16 Dec). The line editor shows the line's marker in its words and reads changed words again, shown before Save. The kind never changes by itself (Scott, 16 Dec).
 _Avoid_: type, format
 
 **Plain**:
@@ -148,7 +144,7 @@ A Plain line shown with a bullet. Typed by starting the line with "- ", which al
 _Avoid_: bullet (in product language), point
 
 **Tick**:
-A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—"; a line typed straight after a Tick, with no marker, is a Tick too (Scott, 16 Dec). Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("-- Book a van for Sat 9 Jan", label "Tick · Sat 9 Jan") has a small date beside it, and **Change date** changes it. A past date in a "-- " line stays as words: "Tick (12 Dec is past, kept as words)".
+A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—"; a line typed straight after a Tick, with no marker, is a Tick too (Scott, 16 Dec). Ticking records who and when ("done by Jo, Tue"). A **Tick with a date** ("-- Book a van for Sat 9 Jan", label "Tick · Sat 9 Jan") has a small date beside it, and **Change date** changes it. A past date (one typed with its year) in a "-- " line stays as words: "Tick (12 Dec is past, kept as words)".
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
@@ -164,7 +160,7 @@ The question on a Waiting on row, after a tap, with one button, **No**. No ends 
 _Avoid_: They replied, Not any more
 
 **Heading**:
-A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). A new line added "Under" a heading goes at the end of that section.
+A line that starts a section of the page. Typed as any line ending in ":" ("Garages:"), with no word limit; the ":" isn't kept (Scott, 16 Dec). It's always a Heading, even with a date in it ("Sat 9 Jan:"); only "-- " and "- " at the start come first, and "@Jo" in it doesn't stop it ("Ring @Jo:" is a Heading) (Scott, 17 Dec, #34). A new line added "Under" a heading goes at the end of that section.
 _Avoid_: section title, header
 
 **paste**:

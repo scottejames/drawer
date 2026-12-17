@@ -61,7 +61,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - Every custom operation is `allow.authenticated()`; the handler checks Circle membership, then applies the domain visibility filter. The two exceptions are `joinCircle` and `invitedTo`, which are authorised by a working invite for the signed-in, verified email instead (ADR 0003 §4.3, "Joining a Circle"); `invitedTo` returns only each Circle's own item (its id and name), never its Members.
 - Writes are one `act` command, validated at the boundary, written in one transaction with conditions on the fields it changes. Arrays change one element at a time.
   - The one exception is `linkTitle` ([MODEL](MODEL.md) §6.1). It writes a server-owned field, a bare link's title, with no activity. It's still one transaction with ConditionChecks: the caller is a Member, the page is live, and the line is unchanged.
-- Amplify operations **resolve** with `{ data: null, errors }` on server errors. Every save goes through one save-watcher that surfaces failures. Test mocks use that shape.
+- Amplify operations **resolve** with `{ data: null, errors }` on server errors. Every save goes through one save-watcher that surfaces failures: "Not saved yet. Check your connection." with Try again, kept in sight under the tabs, and sent again by itself, under the same id, when the phone comes back online or back to the app (household check, 16 Dec). Test mocks use that shape.
 - Client-generated UUIDv7 ids on create ([MODEL](MODEL.md) §2), for optimistic updates and idempotent retries; the command id is the activity id.
 - Plain string fields over GraphQL enums for values that may change.
 - Secrets only as Amplify secrets, injected into Lambdas. Nothing secret in `import.meta.env`.
