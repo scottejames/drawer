@@ -12,10 +12,10 @@
 //   TransactionConflict), never both written;
 // - a paste's transaction, up to 53 items (50 lines, the Project, the action and the Member check), is written
 //   whole or not at all, as one transaction of any size here is, and well inside the function's 10 s (slice 2b).
-import { applyAside, nameKey, sameFields, type Aside, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
+import { nameKey, sameFields, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
 import type { Repository, Written } from "./api";
 
-type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "projects" | "lines" | "activityOn" | "asides" | "invite" | "invitesFor" | "joinedWith" | "name";
+type Read = "member" | "circle" | "circleOnly" | "ideas" | "activity" | "projects" | "lines" | "activityOn" | "invite" | "invitesFor" | "joinedWith" | "name";
 
 export interface FakeRepository extends Repository {
   /** What is stored now in this Circle. */
@@ -41,7 +41,7 @@ export interface FakeRepository extends Repository {
   people(): Record<string, PersonId>;
 }
 
-type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[]; asides?: Aside[] };
+type Stored = CircleSnapshot & { ideas: Idea[]; activity: Activity[]; members: CircleSnapshot["members"][number][]; projects: Project[]; lines: Line[] };
 
 export function fakeRepository(
   startPeople: Record<string, PersonId>,
@@ -104,18 +104,6 @@ export function fakeRepository(
     projectList: async (circleId) => {
       const stored = store.get(circleId);
       return { projects: contentRead("projects", "all", stored?.projects ?? []), lines: structuredClone(stored?.lines ?? []) };
-    },
-    asides: async (circleId, person) => contentRead("asides", "all", (store.get(circleId)?.asides ?? []).filter((aside) => aside.personId === person)),
-    // As table.ts conditions it: only while its person is still a Member.
-    writeAside: async (decision) => {
-      fake.writes += 1;
-      const racing = fake.beforeNextWrite;
-      fake.beforeNextWrite = undefined;
-      racing?.();
-      const stored = storedIn(decision.aside.circleId);
-      if (!stored.members.some((member) => member.personId === decision.aside.personId && member.leftAt === undefined)) return "conflict";
-      stored.asides = [...(applyAside(stored, decision).asides ?? [])];
-      return "written";
     },
     lines: async (circleId, projectId, ids) =>
       contentRead(

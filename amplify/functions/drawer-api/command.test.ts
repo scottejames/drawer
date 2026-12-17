@@ -19,7 +19,7 @@ const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
 const dateLine = { ...page, type: "addLine", lineId: lineId(1), words: "@Jo dentist 12 Jan", kind: "tick", todo: personId(2), date: "2027-01-12", dateText: "12 Jan", position: positions[0] };
 const waitingLine = { lineId: lineId(2), words: "Dan about the quote", kind: "waitingOn", waitOn: "Dan", position: positions[1] };
 const changeDate = { ...page, type: "changeDate", lineId: lineId(1), from: "2027-01-12", date: "2027-01-19", dateText: "19 Jan" };
-const onLine = (["chase", "stopWaiting", "hideTillTomorrow", "undoHide"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
+const onLine = (["chase", "stopWaiting"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const archiving = (["archiveProject", "bringBackProject"] as const).map((type) => ({ ...page, type }));
 
 describe("reading a command at the boundary", () => {
@@ -92,6 +92,8 @@ describe("reading a command at the boundary", () => {
     ["a tick with no line", { ...marks[0], lineId: undefined }],
     ["a tick with no Project", { ...marks[0], projectId: undefined }],
     ["Make a Project with no Idea", { ...makeProject, ideaId: undefined }],
+    ["Hide till tomorrow, which is no longer a command (Scott, 17 Dec, #37)", { ...page, type: "hideTillTomorrow", lineId: lineId(1) }],
+    ["its Undo, likewise", { ...page, type: "undoHide", lineId: lineId(1) }],
     ["Add to a Project, which is no longer a command (Scott, 16 Dec)", { ...page, type: "addIdeaToProject", ideaId: ideaId(1), lineId: lineId(2), words: "Tyres", kind: "heading", position: positions[1] }],
     ["an archive with no Project", { ...archiving[0], projectId: undefined }],
     ["a To do that isn't a person's id", { ...dateLine, todo: "Jo" }],

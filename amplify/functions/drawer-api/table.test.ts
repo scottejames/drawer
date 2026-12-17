@@ -1,7 +1,7 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, decideJoin, pasteLimit, serverTime, type Accepted, type Aside, type PutBack, type SetAside, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type LocalDate, type PageActivity, type Position } from "../../../src/domain";
+import { decide, decideJoin, pasteLimit, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type LocalDate, type PageActivity, type Position } from "../../../src/domain";
 import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
@@ -683,6 +683,19 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
   });
 
+  test("one stored line that can't be read leaves the rest of the Projects list, and is logged (review, 16 Dec)", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stored = [
+      { PK: pk, SK: projectSK, ...project },
+      { PK: pk, SK: lineSK(1), ...tick(1), kind: "event" },
+      { PK: pk, SK: lineSK(2), ...tick(2) },
+    ];
+    const { client } = clientAnswering(() => ({ Items: stored }));
+    expect(await tableRepository(client, table).projectList(home.id)).toEqual({ projects: [project], lines: [tick(2)] });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/Skipped .*LINE#/u), expect.anything());
+    log.mockRestore();
+  });
+
   test.each([
     ["isn't a list", lineId(1)],
     ["holds something that isn't a line id", [lineId(1), "LINE#2"]],
@@ -756,37 +769,5 @@ describe("a bare link's title in the table (Scott, 16 Dec)", () => {
       throw new TransactionCanceledException({ message: "Transaction cancelled", $metadata: {}, CancellationReasons: [{ Code: "None" }, { Code: "ConditionalCheckFailed" }] });
     });
     await expect(tableRepository(client, table).nameLink(sam.personId, line, { title: "Eastwick Farm" })).resolves.toBeUndefined();
-  });
-});
-
-describe("Hide till tomorrow in the table: ASIDE#{personId}#{lineId}, never an action (MODEL §5.4)", () => {
-  const project = projectBy(sam, 1);
-  const aside: Aside = { circleId: home.id, personId: sam.personId, projectId: project.id, lineId: lineId(1), until: "2026-12-16" as LocalDate };
-  const key = { PK: pk, SK: `ASIDE#${sam.personId}#${lineId(1)}` };
-  const stillMember = { ConditionCheck: { TableName: table, Key: { PK: pk, SK: `MEMBER#${sam.personId}` }, ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" } };
-  const sent = async (decision: SetAside | PutBack) => {
-    const { client, send } = clientAnswering(() => ({}));
-    expect(await tableRepository(client, table).writeAside(decision)).toBe("written");
-    return (send.mock.calls[0]?.[0] as TransactWriteCommand | undefined)?.input.TransactItems;
-  };
-
-  test("is written whole, with a TTL two days after it runs out for tidying, only while its person is a Member", async () => {
-    expect(await sent({ outcome: "setAside", aside })).toEqual([{ Put: { TableName: table, Item: { ...key, ...aside, expiresAt: Date.UTC(2026, 11, 18) / 1000 } } }, stillMember]);
-  });
-
-  test("its Undo removes it, only while its person is a Member", async () => {
-    const { until: _until, ...named } = aside;
-    expect(await sent({ outcome: "putBack", aside: named })).toEqual([{ Delete: { TableName: table, Key: key } }, stillMember]);
-  });
-
-  test("a person's set-asides are read by their own prefix, and read back as written", async () => {
-    const { client, send } = clientAnswering(() => ({ Items: [{ ...key, ...aside, expiresAt: 1 }] }));
-    expect(await tableRepository(client, table).asides(home.id, sam.personId)).toEqual([aside]);
-    expect((send.mock.calls[0]?.[0] as QueryCommand | undefined)?.input.ExpressionAttributeValues).toEqual({ ":pk": pk, ":prefix": `ASIDE#${sam.personId}#` });
-  });
-
-  test("one whose until isn't a day fails the read rather than hiding a Tick for ever", async () => {
-    const { client } = clientAnswering(() => ({ Items: [{ ...key, ...aside, until: "tomorrow" }] }));
-    await expect(tableRepository(client, table).asides(home.id, sam.personId)).rejects.toThrow(/Stored ASIDE#.* until/);
   });
 });

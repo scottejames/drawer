@@ -33,7 +33,7 @@ export const schema = a.schema({
     lastActivityAt: a.string().required(),
     /** Who archived it, and when: it's then in the Archived row, read-only until brought back. */
     archived: a.ref("Mark"),
-    /** On the Projects list only: how many of the reader's open Ticks are here, less those hidden till tomorrow. */
+    /** On the Projects list only: how many of the reader's open Ticks are here. */
     forYou: a.integer(),
   }),
   Line: a.customType({

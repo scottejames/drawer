@@ -20,7 +20,6 @@ import {
   type Accepted,
   type Activity,
   type ActivityId,
-  type Aside,
   type Change,
   type Circle,
   type CircleId,
@@ -42,10 +41,8 @@ import {
   type PersonId,
   type Project,
   type ProjectId,
-  type PutBack,
   type Reworded,
   type ServerTime,
-  type SetAside,
   nameKey,
   secondsOf,
 } from "../../../src/domain";
@@ -71,8 +68,6 @@ export const keys = {
   invite: (tokenHash: InviteHash) => ({ PK: `INVITE#${tokenHash}`, SK: "INVITE" }),
   /** Finds an email's invites without the link: made and removed with the invite, and TTL removes it too. */
   inviteByEmail: (email: string, tokenHash: InviteHash) => ({ PK: `EMAIL#${email}`, SK: `INVITE#${tokenHash}` }),
-  /** Hide till tomorrow: one per person and line, so a person's own are one query. */
-  aside: (circleId: CircleId, person: PersonId, lineId: LineId) => ({ PK: `C#${circleId}`, SK: `ASIDE#${person}#${lineId}` }),
 };
 
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {
@@ -131,10 +126,18 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
     projectList: async (circleId) => {
       const items = await query(`C#${circleId}`, "PROJECT#");
       const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
-      return { projects: items.filter((item) => !isLine(item)).map(projectFrom), lines: items.filter(isLine).map(lineFrom) };
+      // A line that can't be read is left out of the list and logged, so one bad item can't hide every Project; its
+      // page read still refuses it (review, 16 Dec).
+      const readable = (item: Item): Line[] => {
+        try {
+          return [lineFrom(item)];
+        } catch (error) {
+          console.error(`Skipped ${String(item["SK"])} in the Projects list`, error);
+          return [];
+        }
+      };
+      return { projects: items.filter((item) => !isLine(item)).map(projectFrom), lines: items.filter(isLine).flatMap(readable) };
     },
-    asides: async (circleId, person) => (await query(`C#${circleId}`, `ASIDE#${person}#`)).map(asideFrom),
-    writeAside: (decision) => transact(asideWritten(table, decision)),
     lines: async (circleId, projectId, ids) =>
       (ids === "all"
         ? await query(`C#${circleId}`, `PROJECT#${projectId}#LINE#`)
@@ -216,17 +219,6 @@ export function transactionFor(table: string, { changes, activity }: Accepted): 
   return {
     TransactItems: [...changes.flatMap(write), put({ ...keys.activity(activity.circleId, activity.id), ...activity }), stillMember],
   };
-}
-
-/**
- * Hide till tomorrow, or its Undo, only while its person is still a Member. The read compares `until` with today; the
- * TTL, two days after, only tidies (it can lag by days).
- */
-export function asideWritten(table: string, { outcome, aside }: SetAside | PutBack): TransactWriteCommandInput {
-  const key = keys.aside(aside.circleId, aside.personId, aside.lineId);
-  const write = outcome === "setAside" ? { Put: { TableName: table, Item: { ...key, ...aside, expiresAt: Date.parse(aside.until) / 1000 + 2 * 24 * 60 * 60 } } } : { Delete: { TableName: table, Key: key } };
-  const stillMember = { ConditionCheck: { TableName: table, Key: keys.member(aside.circleId, aside.personId), ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(leftAt)" } };
-  return { TransactItems: [write, stillMember] };
 }
 
 /**
@@ -553,16 +545,6 @@ const sortedIdea = (value: unknown): PageActivity["idea"] | undefined => {
 /** Leaves out the absent ones: storage never holds an undefined. */
 function present<T extends Record<string, unknown>>(record: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
-}
-
-function asideFrom(item: Item): Aside {
-  return {
-    circleId: field(item, "circleId", idFrom<CircleId>),
-    personId: field(item, "personId", idFrom<PersonId>),
-    projectId: field(item, "projectId", idFrom<ProjectId>),
-    lineId: field(item, "lineId", idFrom<LineId>),
-    until: field(item, "until", localDateFrom),
-  };
 }
 
 function inviteFrom(item: Item): Invite {

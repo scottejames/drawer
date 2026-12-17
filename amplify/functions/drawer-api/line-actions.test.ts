@@ -1,4 +1,4 @@
-// Slice 3a on the server, against the in-memory store: dates, Waiting on, For Jo and Hide till tomorrow, with the
+// Slice 3a on the server, against the in-memory store: dates, Waiting on and For Jo, with the
 // races and the clock moments the proposal names (rounds/slice-3-proposal.md, "Real moments").
 import { describe, expect, test, vi } from "vitest";
 import { decide, serverTime, type Accepted, type Command, type Decision, type LocalDate, type Line, type Position, type ServerTime } from "../../../src/domain";
@@ -29,8 +29,8 @@ const ask = (repository: FakeRepository, sub: string, fieldName: string, args: R
   answer({ typeName: "Query", fieldName, arguments: args, identity: { sub } }, repository, at, userPool);
 const act = (repository: FakeRepository, sub: string, command: Command, at: ServerTime = now) => ask(repository, sub, "act", { command }, at);
 const lineNow = (repository: FakeRepository, line: Line) => repository.stored(home.id).lines.find((each) => each.id === line.id);
-const forYou = async (repository: FakeRepository, at: ServerTime = now, sub = "sub-sam") => {
-  const view = (await ask(repository, sub, "projects", { circleId: home.id }, at)) as { projects: { title: string; forYou: number }[] };
+const forYou = async (repository: FakeRepository, sub = "sub-sam") => {
+  const view = (await ask(repository, sub, "projects", { circleId: home.id })) as { projects: { title: string; forYou: number }[] };
   return Object.fromEntries(view.projects.map((project) => [project.title, project.forYou]));
 };
 
@@ -38,7 +38,6 @@ const forYou = async (repository: FakeRepository, at: ServerTime = now, sub = "s
 const changeDate = (id = commandId(1), date = "2027-01-09", dateText = "Sat 9 Jan"): Command => ({ type: "changeDate", id, ...on(dentist), from: day("2027-01-02"), date: day(date), dateText });
 const chase = (id = commandId(2)): Command => ({ type: "chase", id, ...on(waiting) });
 const stopWaiting = (id = commandId(3)): Command => ({ type: "stopWaiting", id, ...on(waiting) });
-const hide = (id = commandId(4), type: "hideTillTomorrow" | "undoHide" = "hideTillTomorrow"): Command => ({ type, id, ...on(forSam) });
 const takeBack = (activityId: Command["id"], id = commandId(20)): Command => ({ type: "takeBack", id, circleId: home.id, activityId });
 
 function landsFirst(repository: FakeRepository, person: typeof sam, command: Command) {
@@ -64,7 +63,7 @@ describe("the reads bring what a phone needs to read a line as it's typed", () =
     const forJo = lineOn(josProject, 4, { kind: "tick", words: "@Jo dig", todo: jo.personId });
     const repository = fakeRepository(people, [homeWith({ projects: [samsProject, { ...josProject, lastActivityAt: now }], lines: [forSam, forJo, { ...forJo, id: lineId(5), done: { by: jo.personId, at: now } }] })]);
     expect(await ask(repository, "sub-sam", "projects", { circleId: home.id })).toMatchObject({ projects: [{ title: "Garden", forYou: 0 }, { title: "Christmas", forYou: 1 }], timeZone: "Europe/London" });
-    expect(await forYou(repository, now, "sub-jo")).toEqual({ Garden: 1, Christmas: 0 });
+    expect(await forYou(repository, "sub-jo")).toEqual({ Garden: 1, Christmas: 0 });
   });
 });
 
@@ -84,40 +83,6 @@ describe("each new command is written, and its Undo too", () => {
     expect(lineNow(repository, waiting)).toMatchObject({ chased: "2026-12-15", ended: { by: jo.personId, at: now } });
     expect(await act(repository, "sub-sam", takeBack(commandId(3)))).toEqual(accepted);
     expect(lineNow(repository, waiting)).not.toHaveProperty("ended");
-  });
-
-  test("Hide till tomorrow takes it out of Sam's count, not the page or anyone's actions; Undo puts it back", async () => {
-    const repository = fakeRepository(people, [page()]);
-    const before = repository.stored(home.id);
-    expect(await act(repository, "sub-sam", hide())).toEqual(accepted);
-    expect(await forYou(repository)).toEqual({ Christmas: 0, Garden: 0 });
-    expect(repository.stored(home.id)).toMatchObject({ lines: before.lines, activity: before.activity, projects: before.projects });
-    expect(await act(repository, "sub-sam", hide(commandId(5), "undoHide"))).toEqual(accepted);
-    expect(await forYou(repository)).toEqual({ Christmas: 1, Garden: 0 });
-  });
-
-  test("Hide till tomorrow at 23:50, the list opened at 00:10 (London): back in the count", async () => {
-    const tapped = Date.UTC(2026, 11, 15, 23, 50);
-    const repository = fakeRepository(people, [page()]);
-    expect(await act(repository, "sub-sam", hide(commandId(4, tapped)), serverTime(tapped))).toEqual(accepted);
-    expect(await forYou(repository, serverTime(Date.UTC(2026, 11, 15, 23, 59)))).toEqual({ Christmas: 0, Garden: 0 });
-    expect(await forYou(repository, serverTime(Date.UTC(2026, 11, 16, 0, 10)))).toEqual({ Christmas: 1, Garden: 0 });
-  });
-
-  test("Hide till tomorrow tapped offline at 23:55 and sent at 00:20 is already over: unchanged, nothing written", async () => {
-    const repository = fakeRepository(people, [page()]);
-    expect(await act(repository, "sub-sam", hide(commandId(4, Date.UTC(2026, 11, 15, 23, 55))), serverTime(Date.UTC(2026, 11, 16, 0, 20)))).toEqual({ outcome: "unchanged" });
-    expect(repository.writes).toBe(0);
-    expect(repository.stored(home.id).asides ?? []).toEqual([]);
-  });
-
-  test("Jo's set-aside is never in Sam's read, and Jo can't hide Sam's Tick", async () => {
-    const forJo = lineOn(samsProject, 4, { kind: "tick", words: "@Jo dig", todo: jo.personId });
-    const repository = fakeRepository(people, [page([forSam, forJo])]);
-    expect(await act(repository, "sub-jo", { type: "hideTillTomorrow", id: commandId(4), ...on(forJo) })).toEqual(accepted);
-    expect(await act(repository, "sub-jo", hide(commandId(5)))).toEqual(notFound);
-    expect(await forYou(repository)).toEqual({ Christmas: 1, Garden: 0 });
-    expect(await forYou(repository, now, "sub-jo")).toEqual({ Christmas: 0, Garden: 0 });
   });
 });
 
@@ -147,20 +112,6 @@ describe("two people at once", () => {
     expect(lineNow(repository, waiting)).toMatchObject({ chased: "2026-12-16" });
   });
 
-  test("Sam leaves Home just as his Hide till tomorrow is written: it isn't, and decided again it's notFound", async () => {
-    const repository = fakeRepository(people, [page()]);
-    repository.beforeNextWrite = () => repository.meanwhile(home.id, (stored) => {
-      stored.members = stored.members.map((member) => (member.personId === sam.personId ? { ...member, leftAt: now } : member));
-    });
-    expect(await act(repository, "sub-sam", hide())).toEqual(notFound);
-    expect(repository.stored(home.id).asides ?? []).toEqual([]);
-  });
-
-  test("Izzy, who has left, hides nothing: notFound before anything is written", async () => {
-    const repository = fakeRepository(people, [page([{ ...forSam, todo: izzy.personId }])]);
-    expect(await act(repository, "sub-izzy", hide())).toEqual(notFound);
-    expect(repository.writes).toBe(0);
-  });
 });
 
 describe("refusals have the usual shapes", () => {
@@ -186,13 +137,10 @@ describe("when storage fails, the answer is the one plain error, for each new co
     ["changeDate", changeDate()],
     ["chase", chase()],
     ["stopWaiting", stopWaiting()],
-    ["hideTillTomorrow", hide()],
-    ["undoHide", hide(commandId(5), "undoHide")],
   ])("%s", async (_type, command) => {
     const repository = fakeRepository(people, [page()]);
     const failing = () => Promise.reject(new Error("DynamoDB is down"));
     repository.write = failing;
-    repository.writeAside = failing;
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(act(repository, "sub-sam", command)).rejects.toThrow(/^Something went wrong\. Try again\.$/);
     log.mockRestore();

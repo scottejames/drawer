@@ -8,7 +8,6 @@ import {
   positionFrom,
   type ActivityId,
   type CircleId,
-  type HideTillTomorrow,
   type Command,
   type IdeaId,
   type LineId,
@@ -51,7 +50,7 @@ export function commandFrom(sent: unknown): Command | undefined {
 }
 
 /** A command on a Project's page. Every one names its Project, because a line is stored under it. */
-function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent: Sent): PageCommand | HideTillTomorrow | undefined {
+function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent: Sent): PageCommand | undefined {
   const projectId = idFrom<ProjectId>(sent["projectId"]);
   if (projectId === undefined) return undefined;
   const page = { ...envelope, projectId };
@@ -93,8 +92,6 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
     case "bringBackLine":
     case "chase":
     case "stopWaiting":
-    case "hideTillTomorrow":
-    case "undoHide":
       return lineId ? { type: sent["type"], ...page, lineId } : undefined;
     case "makeProject":
       return ideaId ? { type: "makeProject", ...page, ideaId } : undefined;
