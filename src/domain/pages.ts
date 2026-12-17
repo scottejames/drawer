@@ -1,6 +1,6 @@
 // Commands on a Project's page (ADR 0004): one command changes one line or the Project itself, never the
 // whole page, and each can be taken back under ADR 0006 D2's one condition.
-import { datesIn, localDateFrom, todayIn, withinNextDay, type LocalDate } from "./dates";
+import { localDateFrom, todayIn, withinNextDay, type LocalDate } from "./dates";
 import { urlWorks } from "./links";
 import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
 import type { ActivityId, CircleId, IdeaId, LineId, PersonId, ProjectId } from "./ids";
@@ -9,27 +9,28 @@ import { fieldNames, linesOf, present, sameFields, type Activity, type CircleSna
 import { ideaSeenBy, isCurrentMember, lastActionOn, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
 import { checkIdeaWords, isBlank, utf8Bytes } from "./words";
 
-export type PageCommand = RenameProject | AddLine | AddLines | ChangeLine | ChangeDate | MarkLine | WaitingOnAction | MakeProject | ArchiveProject;
+export type PageCommand = RenameProject | AddLine | AddLines | ChangeLine | MarkLine | WaitingOnAction | MakeProject | ArchiveProject;
 
 interface Sent {
   id: ActivityId;
   circleId: CircleId;
 }
 
-/** Words, kind and fields as the label showed them: the server never infers again (ADR 0006 D10). */
-type Shown = Pick<Line, "words" | "kind" | "listItem" | "todo" | "date" | "dateText" | "waitOn">;
+/** A line's kind, text and fields as the preview showed them (`readLine`): the server never reads words (ADR 0006 D10). */
+interface Shown extends Pick<Line, "words" | "kind" | "listItem" | "todo" | "date" | "waitOn"> {
+  /** The first web address typed, taken out of the words, which are its name (Scott, 16 Dec). */
+  url?: string;
+}
 
 export interface AddLine extends Sent, Shown {
   type: "addLine";
   projectId: ProjectId;
   lineId: LineId;
   position: Position;
-  /** The first web address typed, taken out of the words, which are its name (Scott, 16 Dec). */
-  url?: string;
 }
 
-/** One line of a paste, read as typing it would be (`inferPasted`), with its own id and place. */
-export type PastedLine = Pick<AddLine, "lineId" | "position" | "url" | keyof Shown>;
+/** One line of a paste, read alone (`readLine`), with its own id and place. */
+export type PastedLine = Pick<AddLine, "lineId" | "position" | keyof Shown>;
 
 /**
  * A paste of several lines, saved all or nothing in one write and taken back in one step (Scott, 16 Dec), so no
@@ -48,17 +49,16 @@ export interface AddLines extends Sent {
 export const pasteLimit = 50;
 
 /**
- * The editor's Save. `lastChange` is the newest `earlier` entry's activity when the editor opened (absent if
- * none), so a change someone made meanwhile is never overwritten.
+ * The menu's one Save (#95): the line's text and every field its kind has, as they're to be, never its kind. A
+ * field left out is none. `lastChange` is the newest `earlier` entry's activity when the menu opened (absent if none),
+ * so a change someone made meanwhile is never overwritten.
  */
-export interface ChangeLine extends Sent, Shown {
+export interface ChangeLine extends Sent, Omit<Shown, "kind" | "listItem"> {
   type: "changeLine";
   /** The line's page: a line is stored, and found, under its Project. */
   projectId: ProjectId;
   lineId: LineId;
   lastChange?: ActivityId;
-  /** The label said "no longer ticked": needed to make a done Tick into another kind. */
-  untick?: true;
 }
 
 export interface RenameProject extends Sent {
@@ -66,20 +66,6 @@ export interface RenameProject extends Sent {
   projectId: ProjectId;
   title: string;
   lastChange?: ActivityId;
-}
-
-/**
- * Change date, from a tap on a Date or a Tick with a date: the new day, and the new date as typed (`dateTextFor`), which
- * takes the old one's place in the words. `from` is the line's date when the menu opened: if it's not still the date,
- * someone changed it meanwhile ("Jo has changed this since"). Other changes to the words don't matter.
- */
-export interface ChangeDate extends Sent {
-  type: "changeDate";
-  projectId: ProjectId;
-  lineId: LineId;
-  from: LocalDate;
-  date: LocalDate;
-  dateText: string;
 }
 
 /** A tap on a Waiting on: I chased them (`chase`), or Still waiting? No (`stopWaiting`). */
@@ -127,8 +113,6 @@ export function decidePage(command: PageCommand, recorded: Recorded, snapshot: C
       return archiveProject(command, recorded, snapshot);
     case "changeLine":
       return changeLine(command, recorded, snapshot);
-    case "changeDate":
-      return changeDate(command, recorded, snapshot);
     case "chase":
     case "stopWaiting":
       return waitingOnAction(command, recorded, snapshot);
@@ -137,37 +121,25 @@ export function decidePage(command: PageCommand, recorded: Recorded, snapshot: C
   }
 }
 
-/** One line is one line: a paste of several is several adds. Only a `blank` line (or a bare link) has no words. */
-function shapeWorks(shown: Shown, snapshot: CircleSnapshot, blank: boolean): boolean {
-  return (blank || (checkIdeaWords(shown.words) === "ok" && !/[\r\n]/.test(shown.words))) && fieldsFit(shown, snapshot);
-}
-
 /**
- * A line's fields fit its kind (MODEL §3). The server checks their shape and never reads the words: a date is a real
- * day, with the text it was typed as in the words; a To do is a current Member's, on a Tick; a Waiting on's words
- * start with its name. A past date is fine: Change date can make one.
+ * A line's text and fields fit its kind (MODEL §3). The server checks their shape and never reads the words: one line
+ * of text, which may be empty only when the line shows something else (a date, a name or a link: there's no blank line
+ * any more, #95); a date, a real day, on a Date (always) or a Tick; a To do, a current Member's, on a Tick; a name on a
+ * Waiting on (always); a list mark on Plain; a link that works. A past date is fine.
  */
-function fieldsFit({ kind, listItem, todo, date, dateText, waitOn, words }: Shown, snapshot: CircleSnapshot): boolean {
-  const dated = date === undefined ? dateText === undefined && kind !== "date" : (kind === "date" || kind === "tick") && localDateFrom(date) !== undefined && dateText !== undefined && dateText !== "" && words.includes(dateText);
+function lineWorks({ kind, listItem, todo, date, waitOn, words, url }: Shown, snapshot: CircleSnapshot): boolean {
+  const shows = date !== undefined || waitOn !== undefined || url !== undefined;
+  const text = (words === "" ? shows : checkIdeaWords(words) === "ok") && !/[\r\n]/.test(words);
+  const dated = date === undefined ? kind !== "date" : (kind === "date" || kind === "tick") && localDateFrom(date) !== undefined;
   const forSomeone = todo === undefined || (kind === "tick" && isCurrentMember(todo, snapshot));
-  const waiting = waitOn === undefined ? kind !== "waitingOn" : kind === "waitingOn" && !isBlank(waitOn) && words.startsWith(waitOn);
-  return dated && forSomeone && waiting && (listItem === undefined || kind === "plain");
+  const waiting = waitOn === undefined ? kind !== "waitingOn" : kind === "waitingOn" && !isBlank(waitOn) && !/[\r\n]/.test(waitOn);
+  const link = url === undefined || urlWorks(url);
+  const fits = utf8Bytes(words) + utf8Bytes(url ?? "") + utf8Bytes(waitOn ?? "") <= lineBytes;
+  return text && dated && forSomeone && waiting && link && fits && (listItem === undefined || kind === "plain");
 }
 
 /**
- * A new line's words, its link if any, and a key that later adds can make keys beside. A blank line (Enter on an empty
- * box: Scott, 16 Dec) is stored the plainest way, as a Plain line whose words are "", so it needs no new kind or
- * field; a bare link has no words either, and shows its page's title or site name.
- */
-function newLineWorks(command: PastedLine, snapshot: CircleSnapshot): boolean {
-  const blank = command.words === "" && (command.url !== undefined || (command.kind === "plain" && command.listItem === undefined));
-  const link = command.url === undefined || urlWorks(command.url);
-  const fits = utf8Bytes(command.words) + utf8Bytes(command.url ?? "") <= lineBytes;
-  return shapeWorks(command, snapshot, blank) && link && fits && positionFrom(command.position) !== undefined;
-}
-
-/**
- * The most bytes a new line's words and address may take. 1,000 characters as a person counts them can be far more
+ * The most bytes a line's text, Waiting on name and address may take. 1,000 characters as a person counts them can be far more
  * bytes (a letter can carry any number of accents), and a paste is one transaction, which DynamoDB caps at 4 MB:
  * 50 lines of 16,000 bytes stay well inside it, and inside its 400 KB an item. Ordinary words never come near it.
  */
@@ -215,6 +187,8 @@ function addingTo(projectId: ProjectId, lineIds: readonly LineId[], recorded: Re
   return project.archived === undefined ? project : "changedSince";
 }
 
+const newLineWorks = (line: PastedLine, snapshot: CircleSnapshot) => lineWorks(line, snapshot) && positionFrom(line.position) !== undefined;
+
 function newLine(added: PastedLine, project: Project, recorded: Recorded, today: LocalDate): Line {
   return {
     id: added.lineId,
@@ -223,8 +197,7 @@ function newLine(added: PastedLine, project: Project, recorded: Recorded, today:
     createdBy: recorded.by,
     createdAt: recorded.at,
     ...fieldsOf(added, today),
-    ...wordedOf(added),
-    ...(added.url !== undefined && { link: { url: added.url } }),
+    ...present({ words: added.words, waitOn: added.waitOn, link: added.url === undefined ? undefined : { url: added.url } }),
     position: added.position,
     earlier: [],
   };
@@ -248,7 +221,7 @@ function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot)
 
 /**
  * Every line, or none: one action names them all, in order. It keeps no kinds, as each line has its own and the
- * Undo needs none: a line whose kind changed has changed words too (decision 29), so it's no longer as created.
+ * Undo needs none: a kind never changes (#95), and a line changed since has more in `earlier`, so it's no longer as created.
  */
 function addLines(command: AddLines, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const lineIds = command.lines.map((line) => line.lineId);
@@ -261,47 +234,28 @@ function addLines(command: AddLines, recorded: Recorded, snapshot: CircleSnapsho
   return accepted([...created, touched(project)], { ...recorded, verb: "lines.added", projectId: project.id, lineIds, after: {} });
 }
 
+/**
+ * The menu's Save: new text, and the fields the line's kind has (#95). The kind, the list mark, a tick, and a Waiting
+ * on's since and last chase stay as they are. A link's address can change but not be added or taken away; a new one
+ * is fetched for its title again. It always replaces the words, so `earlier` names every change and `lastChange`
+ * catches any made since the menu opened.
+ */
 function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const found = lineSeenBy(recorded.by, command.lineId, snapshot);
   if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
   const { line, project } = found;
   if (project.archived !== undefined || line.dropped !== undefined || line.ended !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
-  // A link line may have no words of its own: its title or site name shows instead (review 7).
-  if (!shapeWorks(command, snapshot, command.words === "" && line.link !== undefined)) return refused("invalid");
-  const { kind, listItem, todo, date } = command;
-  // A Waiting on stays since the day it became one.
-  const since = kind === "waitingOn" ? (line.since ?? todayOf(recorded, snapshot)) : undefined;
-  const next: LineFields = { kind, listItem, done: kind === "tick" ? line.done : undefined, todo, date, since, chased: since && line.chased };
-  // A done Tick made into another kind loses its tick: only if the label said so.
-  if (line.done !== undefined && next.done === undefined && !command.untick) return refused("changedSince");
-  const { before, after } = differences(line, next);
-  if (command.words === line.words && fieldNames(before, after).length === 0) return refused("invalid");
-  if (!fitsInStorage(line, command)) return refused("tooManyChanges");
-  return accepted(
-    [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, command, recorded.id) }, touched(project)],
-    { ...recorded, verb: "line.changed", projectId: project.id, lineId: line.id, before, after, reworded: true },
-  );
-}
-
-/** Change date: the date as typed is replaced where it stands in the words, and nothing else of them changes. */
-function changeDate(command: ChangeDate, recorded: Recorded, snapshot: CircleSnapshot): Decision {
-  const found = lineSeenBy(recorded.by, command.lineId, snapshot);
-  if (found === undefined || found.project.id !== command.projectId) return refused("notFound");
-  const { line, project } = found;
-  const { date: was, dateText: wasTyped } = line;
-  if (project.archived !== undefined || line.dropped !== undefined || was === undefined || wasTyped === undefined || was !== command.from) return refused("changedSince");
-  // As a whole date: "12 Jan" is never the start of "12 Janets" (review of #25-#28, finding 6).
-  const at = datesIn(line.words).find((each) => each.text === wasTyped)?.at;
-  if (at === undefined) return refused("changedSince");
-  const next = { ...wordedOf(line), words: line.words.slice(0, at) + command.dateText + line.words.slice(at + wasTyped.length), dateText: command.dateText };
-  const fits = localDateFrom(command.date) !== undefined && command.date !== was && !isBlank(command.dateText) && !/[\r\n]/.test(command.dateText);
-  if (!fits || checkIdeaWords(next.words) !== "ok") return refused("invalid");
+  const { words, todo, date, waitOn, url } = command;
+  const shown: Shown = { kind: line.kind, ...(line.listItem && { listItem: line.listItem }), words, todo, date, waitOn, url };
+  if (!lineWorks(shown, snapshot) || (url === undefined) !== (line.link === undefined)) return refused("invalid");
+  const next = present({ words, waitOn, link: url === undefined || url === line.link?.url ? line.link : { url } });
+  const { before, after } = differences(line, { todo, date });
+  const sameWords = next.words === line.words && next.waitOn === line.waitOn && next.link?.url === line.link?.url;
+  if (sameWords && fieldNames(before, after).length === 0) return refused("invalid");
   if (!fitsInStorage(line, next)) return refused("tooManyChanges");
-  const before: LineFields = { date: was };
-  const after: LineFields = { date: command.date };
   return accepted(
     [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, next, recorded.id) }, touched(project)],
-    { ...recorded, verb: "line.dateChanged", projectId: project.id, lineId: line.id, before, after, reworded: true },
+    { ...recorded, verb: "line.changed", projectId: project.id, lineId: line.id, before, after, reworded: true },
   );
 }
 
@@ -325,13 +279,12 @@ function waitingOnAction(command: WaitingOnAction, recorded: Recorded, snapshot:
 }
 
 /**
- * A change of a line's date from one day to another, by Change date or by editing the date in the words (#27, 17 Dec):
- * either way the line shows "was" and has the same Undo. So does a Redo of one, which moves the date again (#89,
- * Scott, 17 Dec). An Undo, or a date added or taken away, isn't one.
+ * A change of a line's date from one day to another, in the menu: the line shows "was" and has its Undo. So does a
+ * Redo of one, which moves the date again (#89, Scott, 17 Dec). An Undo, or a date added or taken away, isn't one.
  */
 function movesDate(action: PageActivity, activity: readonly PageActivity[]): boolean {
   if (action.before?.date === undefined || action.after.date === undefined) return false;
-  if (action.verb === "line.dateChanged" || action.verb === "line.changed") return true;
+  if (action.verb === "line.changed") return true;
   // A Redo takes back an Undo: it moves the date if what that Undo took back did.
   const undone = action.verb === "takenBack" ? activity.find((each) => each.id === action.undoes) : undefined;
   const original = undone?.verb === "takenBack" ? activity.find((each) => each.id === undone.undoes) : undefined;
@@ -432,9 +385,9 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
 
   const before: LineFields = earlier.before === undefined ? {} : earlier.after;
   const after: LineFields = earlier.before ?? { removedAt: recorded.at };
-  // As for the commands: a dropped line's words and tick don't change, and only a Tick can be done.
+  // As for the commands: a dropped line's words and tick don't change.
   const marksDropped = (line: Line) => line.dropped !== undefined && (earlier.reworded || "done" in before || "done" in after);
-  if (lines.some((line) => marksDropped(line) || leavesDoneOnNonTick(line, before, after) || forFormerMember(line, before, after, snapshot))) return refused("changedSince");
+  if (lines.some((line) => marksDropped(line) || forFormerMember(line, before, after, snapshot))) return refused("changedSince");
   // Only an action on one record replaces words.
   const [record = project] = records;
   const restored = earlier.reworded ? record.earlier.at(-1) : undefined;
@@ -475,17 +428,11 @@ function forFormerMember(line: Line, before: LineFields, after: LineFields, snap
   return todo !== undefined && !isCurrentMember(todo, snapshot);
 }
 
-/** Whether the line, once `before` is replaced by `after`, would be done without being a Tick. */
-function leavesDoneOnNonTick(line: Line, before: LineFields, after: LineFields): boolean {
-  const kept = <K extends "kind" | "done">(key: K): LineFields[K] => (key in after ? after[key] : key in before ? undefined : line[key]);
-  return kept("done") !== undefined && kept("kind") !== "tick";
-}
-
 /** The fields `next` changes on the line: their values now as `before`, the new ones as `after`. No key for an absent value. */
-function differences(line: Line, next: LineFields): { before: LineFields; after: LineFields } {
+function differences(line: Line, next: Pick<LineFields, "todo" | "date">): { before: LineFields; after: LineFields } {
   const before: LineFields = {};
   const after: LineFields = {};
-  for (const key of ["kind", "listItem", "done", "todo", "date", "since", "chased"] as const) {
+  for (const key of ["todo", "date"] as const) {
     if (sameFields(line, {}, { [key]: next[key] })) continue;
     if (line[key] !== undefined) Object.assign(before, { [key]: line[key] });
     if (next[key] !== undefined) Object.assign(after, { [key]: next[key] });
@@ -504,20 +451,21 @@ function rewording(record: Project | Line, next: Worded, activityId: PageActivit
 }
 
 /** Just the words (a Project's title) and the text kept with them. */
-const wordedOf = (record: Project | Worded): Worded => ("words" in record ? present({ words: record.words, dateText: record.dateText, waitOn: record.waitOn }) : { words: record.title });
+const wordedOf = (record: Project | Worded): Worded => ("words" in record ? present({ words: record.words, waitOn: record.waitOn, link: record.link }) : { words: record.title });
 
 /**
  * Storage holds 400 KB an item (DynamoDB's limit), and a record's `earlier` only grows, so words that wouldn't
  * fit are refused before the write: an honest answer, where a failed write would only say "try again".
- * Each entry counts its words (and a line's date as typed and Waiting on name) in UTF-8 bytes plus 64 for its
- * activity id and field names, and the record's words now and its new words count as entries. The rest of the
- * 400 KB is far more than a record's other fields.
+ * Each entry counts its words (and a line's Waiting on name, and its link's address and title) in UTF-8 bytes plus
+ * 64 for its activity id and field names, and the record's words now and its new words count as entries. The rest
+ * of the 400 KB is far more than a record's other fields.
  */
 const storedWordsBudget = 300_000;
 
 function fitsInStorage(record: Project | Line, next: Worded): boolean {
   const kept: Worded[] = [...record.earlier, wordedOf(record), next];
-  return kept.reduce((total, { words, dateText = "", waitOn = "" }) => total + utf8Bytes(words) + utf8Bytes(dateText) + utf8Bytes(waitOn) + 64, 0) <= storedWordsBudget;
+  const bytes = ({ words, waitOn = "", link }: Worded) => utf8Bytes(words) + utf8Bytes(waitOn) + utf8Bytes(link?.url ?? "") + utf8Bytes(link?.title ?? "") + 64;
+  return kept.reduce((total, entry) => total + bytes(entry), 0) <= storedWordsBudget;
 }
 
 function accepted(changes: Change[], activity: PageActivity): Accepted {
@@ -540,7 +488,6 @@ const verbOf = {
   untickLine: "line.unticked",
   dropLine: "line.dropped",
   bringBackLine: "line.broughtBack",
-  changeDate: "line.dateChanged",
   chase: "line.chased",
   stopWaiting: "line.waitEnded",
 } as const;

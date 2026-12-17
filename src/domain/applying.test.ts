@@ -44,7 +44,7 @@ describe("a snapshot after an accepted command, as storage would hold it", () =>
       [make, sam],
       [add, sam],
       [{ type: "tickLine", id: commandId(3), ...mark }, sam],
-      [{ type: "changeLine", id: commandId(4), ...mark, words: "Ring Smiths Garage", kind: "tick" }, sam],
+      [{ type: "changeLine", id: commandId(4), ...mark, words: "Ring Smiths Garage" }, sam],
       [{ type: "untickLine", id: commandId(5), ...mark }, jo],
     );
 

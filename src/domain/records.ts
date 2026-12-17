@@ -44,15 +44,15 @@ export interface IdeaFields {
 }
 
 /**
- * A line's words and the text it keeps apart from them (a title is only words). Text, so never in the activity
- * record: a change keeps what it replaced in `earlier` (ADR 0006 D2).
+ * A line's text and the text it keeps apart from it (a title is only words). Text, so never in the activity record:
+ * a change keeps what it replaced in `earlier` (ADR 0006 D2).
  */
 export interface Worded {
   words: string;
-  /** A Date's, or a Tick's with a date: the date as typed, which occurs in the words. */
-  dateText?: string;
-  /** Waiting on only: the name as typed ("Dan", "the plumber"), which the words start with. */
+  /** Waiting on only: the name ("Dan", "the plumber"), apart from the text. */
   waitOn?: string;
+  /** A web address on the line, apart from its kind; its words are the name (Scott, 16 Dec). */
+  link?: Link;
 }
 
 /** Words a change replaced, kept so Undo can put them back while the activity record holds no words (ADR 0006 D2). */
@@ -104,9 +104,9 @@ export interface LineFields {
   listItem?: true;
   /** Tick only. A done Tick can also be dropped. */
   done?: Mark;
-  /** Tick only: the Member it's for ("For Jo"), from "@Jo" or "Jo to" in the words. */
+  /** Tick only: the Member it's for ("For Jo"), from "@Jo" as typed, or picked in the menu. */
   todo?: PersonId;
-  /** A Date's day, or a Tick's with a date, in the Circle's time zone. Always with `dateText`. */
+  /** A Date's day, or a Tick's with a date, in the Circle's time zone. */
   date?: LocalDate;
   /** Waiting on only: the day it became one, in the Circle's time zone, by the server's clock. */
   since?: LocalDate;
@@ -123,7 +123,10 @@ export interface LineFields {
 /** The fields an action on a page can change: a line's, or a Project's. */
 export type PageFields = LineFields & ProjectFields;
 
-/** One row on a Project's page. Its kind was inferred once, as it was typed, and is never worked out again (ADR 0005). */
+/**
+ * One row on a Project's page: its kind, its text and its fields, read once from what was typed and never from its
+ * text again (ADR 0005, as amended 17 Dec, #95). The kind never changes.
+ */
 export interface Line extends LineFields, Worded {
   id: LineId;
   projectId: ProjectId;
@@ -131,13 +134,11 @@ export interface Line extends LineFields, Worded {
   createdBy: PersonId;
   createdAt: ServerTime;
   kind: LineKind;
-  /** As saved: trimmed, without a list marker, a heading's ":" or "waiting on". */
+  /** Its text: what was typed, trimmed, less its markers, a date, a Waiting on's name, the "@" before a name, and a link. */
   words: string;
   position: Position;
   /** Words a change replaced, oldest first. Only ever added to. */
   earlier: readonly EarlierWords[];
-  /** A web address typed on the line, apart from its kind; its words are the name (Scott, 16 Dec). */
-  link?: Link;
 }
 
 export const verbs = ["idea.captured", "idea.archived", "takenBack", "member.invited", "member.joined"] as const;
@@ -153,7 +154,6 @@ export const pageVerbs = [
   "line.unticked",
   "line.dropped",
   "line.broughtBack",
-  "line.dateChanged",
   "line.chased",
   "line.waitEnded",
 ] as const;

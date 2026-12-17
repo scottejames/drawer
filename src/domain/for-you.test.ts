@@ -25,7 +25,7 @@ describe("'2 for you' on the Projects list", () => {
       forSam(5, { removedAt: now }),
       lineOn(samsProject, 6, { kind: "tick", words: "@Jo 6", todo: jo.personId }),
       lineOn(samsProject, 7, { kind: "tick", words: "Nobody's" }),
-      lineOn(samsProject, 8, { kind: "date", words: "Dentist 12 Jan @Sam", date: day("2027-01-12"), dateText: "12 Jan" }),
+      lineOn(samsProject, 8, { kind: "date", words: "Dentist @Sam", date: day("2027-01-12") }),
       lineOn(josProject, 9, { kind: "tick", words: "@Sam 9", todo: sam.personId }),
     ];
     expect(counts(page(lines))).toEqual({ Christmas: 2, Garden: 1 });

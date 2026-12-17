@@ -107,7 +107,6 @@ const change = (line: LineId, words: string, more: Partial<Extract<Command, { ty
   projectId: samsProject.id,
   lineId: line,
   words,
-  kind: "tick",
   ...more,
 });
 const mark = (type: "tickLine" | "untickLine" | "dropLine" | "bringBackLine", line: LineId, cid = id): Command => ({ type, id: cid, circleId: home.id, projectId: samsProject.id, lineId: line });
@@ -174,6 +173,8 @@ describe("adding a line", () => {
   test.each([
     ["a list item that isn't Plain", add("Milk", { kind: "tick", listItem: true })],
     ["words that are only spaces", add("  ")],
+    // There's no blank line any more (#95): a line with no words needs a date, a name or a link to show.
+    ["a Plain line with no words", add("")],
     ["a blank Tick", add("", { kind: "tick" })],
     ["a blank list item", add("", { listItem: true })],
     ["a blank heading", add("", { kind: "heading" })],
@@ -183,10 +184,6 @@ describe("adding a line", () => {
     [`over ${lineBytes.toLocaleString("en-GB")} bytes`, add(`e${"\u0301".repeat(15)}`.repeat(1000))],
   ])("%s is invalid", (_what, command) => {
     expect(decide(command, sam.personId, page([]), now)).toEqual(invalid);
-  });
-
-  test("a blank line is a Plain line with no words: Enter on an empty box (Scott, 16 Dec)", () => {
-    expect(decide(add(""), sam.personId, page([]), now)).toMatchObject({ outcome: "accepted", changes: [{ kind: "createLine", line: { kind: "plain", words: "" } }, touch()] });
   });
 
   test("a line with a link stores its address apart from its words, the name; a bare link has no words (Scott, 16 Dec)", () => {
@@ -302,7 +299,7 @@ describe("adding a paste: several lines in one command, saved all or nothing (Sc
 
   test.each([
     ["ticked", (snapshot: CircleSnapshot) => decide(mark("tickLine", lineId(63), commandId(11)), jo.personId, snapshot, now)],
-    ["changed", (snapshot: CircleSnapshot) => decide(change(lineId(62), "passports", { kind: "tick", listItem: undefined, id: commandId(11) }), jo.personId, snapshot, now)],
+    ["changed", (snapshot: CircleSnapshot) => decide(change(lineId(62), "Passports", { id: commandId(11) }), jo.personId, snapshot, now)],
     ["dropped", (snapshot: CircleSnapshot) => decide(mark("dropLine", lineId(63), commandId(11)), jo.personId, snapshot, now)],
   ])("Undo is changedSince once Jo has changed one of its lines (%s): no line of it is hidden", (_what, josChange) => {
     const { snapshot, activity } = pasted();
@@ -332,21 +329,10 @@ describe("changing a line's words", () => {
     });
   });
 
-  test("a bare link's kind changes and its words stay \"\", so its title still names it (review 7); a line with no link can't have none", () => {
-    const bare = lineOn(samsProject, 1, { words: "", link: { url: "https://pitchup.com" } });
-    expect(decide(change(bare.id, ""), sam.personId, page([bare]), now)).toMatchObject({ outcome: "accepted", changes: [{ after: { kind: "tick" } }, touch()] });
-    expect(decide(change(lineId(1), ""), sam.personId, page([tick(1)]), now)).toEqual({ outcome: "refused", reason: "invalid" });
-  });
-
-  test("a cue in the new words changes the kind, and a list item made a Tick loses its bullet", () => {
-    const item = lineOn(samsProject, 1, { listItem: true, words: "Spares" });
-
-    expect(decide(change(item.id, "Spares", { kind: "heading" }), sam.personId, page([item]), now)).toMatchObject({
-      changes: [{ before: { kind: "plain", listItem: true }, after: { kind: "heading" } }, touch()],
-    });
-    expect(decide(change(item.id, "Spares"), sam.personId, page([item]), now)).toMatchObject({
-      changes: [{ before: { kind: "plain", listItem: true }, after: { kind: "tick" } }, touch()],
-    });
+  test("a bare link's words stay \"\", so its title still names it (review 7); a line with nothing else to show can't have none", () => {
+    const bare = lineOn(samsProject, 1, { words: "", link: { url: "https://pitchup.com", title: "Pitchup" } });
+    expect(decide(change(bare.id, "", { url: "https://pitchup.com/sites" }), sam.personId, page([bare]), now)).toMatchObject({ outcome: "accepted" });
+    expect(decide(change(lineId(1), ""), sam.personId, page([tick(1)]), now)).toEqual(invalid);
   });
 
   test("Jo ticks a line while Sam changes its words: both are kept, whichever lands first", () => {
@@ -365,13 +351,11 @@ describe("changing a line's words", () => {
     }
   });
 
-  test("making a done Tick into something else unticks it only if the label said so", () => {
+  // The kind never changes after Add (#95): a change sends no kind, and a done Tick stays done.
+  test("a done Tick, its words changed, is still a done Tick", () => {
     const ticked = tick(1, { done });
-
-    expect(decide(change(ticked.id, "Tick 1", { kind: "plain" }), sam.personId, page([ticked]), now)).toEqual(changedSince);
-    expect(decide(change(ticked.id, "Tick 1", { kind: "plain", untick: true }), sam.personId, page([ticked]), now)).toMatchObject({
-      changes: [{ before: { kind: "tick", done }, after: { kind: "plain" } }, touch()],
-    });
+    const changed = landed(page([ticked]), decide(change(ticked.id, "Fit chains"), sam.personId, page([ticked]), now));
+    expect(pageOf(changed)?.lines).toMatchObject([{ kind: "tick", words: "Fit chains", done }]);
   });
 
   test("Sam drops a line Jo has open: Jo's Save is changedSince, so the app keeps her words", () => {
@@ -390,7 +374,6 @@ describe("changing a line's words", () => {
   test.each([
     ["nothing changed", change(lineId(1), "Tick 1")],
     ["blank words", change(lineId(1), "")],
-    ["a list item that isn't Plain", change(lineId(1), "Tick 1", { listItem: true })],
   ])("%s is invalid", (_what, command) => {
     expect(decide(command, sam.personId, page([tick(1)]), now)).toEqual(invalid);
   });
@@ -471,22 +454,6 @@ describe("taking back an action on a page (Undo)", () => {
     expect(decide(takeBack(activity.id), sam.personId, retick, when)).toEqual(changedSince);
   });
 
-  test("of a change that made a line a Tick, after Jo ticked it, is changedSince: Plain can't keep a tick", () => {
-    const plain = lineOn(samsProject, 1, { words: "Tyres" });
-    const changed = landed(page([plain]), decide(change(plain.id, "Buy tyres", { id: commandId(10) }), sam.personId, page([plain]), now));
-    const ticked = landed(changed, decide(mark("tickLine", plain.id, commandId(11)), jo.personId, changed, now));
-
-    expect(decide(takeBack(commandId(10)), sam.personId, ticked, now)).toEqual(changedSince);
-  });
-
-  test("of an untick, after Sam made the line Plain, is changedSince: Plain can't be ticked", () => {
-    const before = page([tick(1, { done })]);
-    const unticked = landed(before, decide(mark("untickLine", lineId(1), commandId(10)), jo.personId, before, now));
-    const plain = landed(unticked, decide(change(lineId(1), "Tick 1", { kind: "plain", id: commandId(11) }), sam.personId, unticked, now));
-
-    expect(decide(takeBack(commandId(10)), jo.personId, plain, now)).toEqual(changedSince);
-  });
-
   test("of a change, once the line is dropped, is changedSince, as changing a dropped line is", () => {
     const changed = landed(page([tick(1)]), decide(change(lineId(1), "Fit chains", { id: commandId(10) }), sam.personId, page([tick(1)]), now));
     const dropped = landed(changed, decide(mark("dropLine", lineId(1), commandId(11)), jo.personId, changed, now));
@@ -540,13 +507,6 @@ describe("taking back an action on a page (Undo)", () => {
     const undone = landed(ticked, decide(takeBack(commandId(10)), sam.personId, ticked, now));
 
     expect(pageOf(undone)?.lines).toMatchObject([{ words: "Tick 1", done: { by: jo.personId } }]);
-  });
-
-  test("of a change that unticked a line ticks it again with the original mark", () => {
-    const before = page([tick(1, { done })]);
-    const changed = landed(before, decide(change(lineId(1), "Tick 1", { kind: "plain", untick: true, id: commandId(10) }), sam.personId, before, now));
-
-    expect(pageOf(landed(changed, decide(takeBack(commandId(10)), sam.personId, changed, now)))?.lines).toMatchObject([{ kind: "tick", done }]);
   });
 
   test("of an add hides the line as if it was never added, and taking that back shows it again", () => {

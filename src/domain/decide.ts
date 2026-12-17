@@ -54,9 +54,9 @@ export type Change =
   | { kind: "updateLine"; projectId: ProjectId; lineId: LineId; before: LineFields; after: LineFields; reworded?: Reworded };
 
 /**
- * New words (a title, for a Project), with the words they replace added to the end of `earlier`. A line's date as
- * typed and Waiting on name go with its words: set if given, removed if not. Written only if `earlier` still has
- * `earlierLength` entries, the newest from `lastChange` (absent if none): ADR 0006 D2.
+ * New words (a title, for a Project), with the words they replace added to the end of `earlier`. A line's Waiting on
+ * name and link go with its words, replacing the ones it has: a line never gains or loses either (#95). Written only
+ * if `earlier` still has `earlierLength` entries, the newest from `lastChange` (absent if none): ADR 0006 D2.
  */
 export interface Reworded extends Worded {
   replaced: EarlierWords;
