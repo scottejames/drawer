@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Decided: the line-model reset (17 Dec 2026)
+Not built yet. Typed words are read once into a line's kind, text and fields, then disregarded; code reads only explicit cues; the menu edits a line in its own terms and never changes its kind. Replaces much of slice 3a's line rules. See [`docs/rounds/line-model-reset-proposal.md`](docs/rounds/line-model-reset-proposal.md), ADR 0005 (amended) and #95.
+
 ## Slice 3a: dates, Waiting on and "for you" (16 Dec 2026)
 Scott's slice 3a decisions ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md), ADR 0005's one table), on the phone, the server and the domain. Tested with the in-memory fakes; nothing has touched AWS. **The GraphQL schema changed: the sandbox needs a redeploy.** No migration: Home's stored item has no time zone, and is read as Europe/London.
 - **The label reads dates, Waiting on and names as you type**, in plain code: "Date · Tue 12 Jan", "Tick · Sat 9 Jan", "Tick · For Jo" ("For you" when it's yours), "Waiting on Dan", "Date · Fri 18 Dec. Asking to agree comes later", and why a date stays as words ("12 Dec is past", "12 Jan is a Tuesday"). "-- " is a Tick whatever it says; a line ending ":" is a Heading; no year means the next one coming; the weekday always shows, the year only more than six months away; "today" is the Circle's (Europe/London for Home). Only current Members' whole names count. A paste reads the same way.

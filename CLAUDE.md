@@ -34,6 +34,6 @@ The lead (the main session) orchestrates; agents do the work.
 
 ## Working rules
 - Plan first; build only after the owner's explicit go-ahead. When the owner's choice differs from the simulated users' views, the owner's choice wins.
-- Dates, times and money are plain code, never AI (P14). Keep words as the person typed them.
+- Dates, times and money are plain code, never AI (P14). Keep a line's text as typed, minus the cue parts read on Add (line-model reset, #95).
 - Keep docs current: the prototype README, the glossary, the round file and `CHANGELOG.md` are part of finishing a change.
 - **When a review misses something, fix how we review.** If a later check (Copilot, the owner, a sim-user, real use) finds a problem one of our agents should have caught, add it to that agent's checklist and its "Missed findings" list in `.claude/agents/`, in the same change as the fix (Scott, 15 Dec 2026).
