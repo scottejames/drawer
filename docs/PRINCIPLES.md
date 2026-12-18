@@ -4,7 +4,7 @@ Living list: add, sharpen or drop principles as we learn. Each one has a short r
 
 1. **Next thing, not the whole thing.** Show the smallest useful next action, with everything needed to do it already there.
    *Why:* looking at the whole job is what causes overwhelm.
-2. **Everything to hand.** Each Step comes with the Info needed to do it, so you never have to go somewhere else (the log book, a website, an old email) to do it.
+2. **Everything to hand.** The next step comes with what's needed to do it, a phone number, a reference or a note, on the same page, so you never have to go somewhere else (the log book, a website, an old email) to do it. *(Reworded by Scott, 17 Dec 2026.)*
    *Why:* hunting for the phone number is the friction that stops the call.
 3. **Every element earns its place.** Nothing appears on screen, and no field exists, without a clear reason tied to what the person is trying to get done right now. Default to hidden.
    *Why:* too many fields make an ADHD brain shut down.
@@ -22,7 +22,7 @@ Living list: add, sharpen or drop principles as we learn. Each one has a short r
    *Why:* nobody will maintain a database by hand.
 10. **Anyone can pick up the next step.** By default whoever has the time and the spoons does it; assigning is optional.
    *Why:* collaboration means one person can do the prep while another does the hard bit.
-11. **Phone is lean, desk is deep.** The phone is for capture and doing the next thing on the go; reorganising (combining Projects, reordering Steps, cleanup) lives on desktop.
+11. **Phone is lean, desk is deep.** The phone is for capture and doing the next thing on the go; reorganising (combining Projects, moving lines around, cleanup) lives on the desk. *(Reworded by Scott, 17 Dec 2026.)*
 
 12. **The human judges what's sensitive; the system protects all of it.** No content policing, but all data is encrypted at rest.
 

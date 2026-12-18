@@ -2,6 +2,11 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Docs: open items move to GitHub issues (17 Dec 2026)
+- Everything still open (slice 3a's review and live-check findings, decisions for Scott, design questions, nits, live checks owed, and the parked ideas from `docs/LATER.md`, the AI spike questions and MODEL §10) is now a GitHub issue, #25–#82, with labels. LATER.md, OPEN-QUESTIONS.md and MODEL §10 point to them instead of listing them. CLAUDE.md: the lead files checked findings as issues; a fixing PR says "Fixes #N".
+- **PRINCIPLES:** P2 and P11 reworded by Scott without "Step" (the next step, moving lines around); meaning unchanged. Fixes #38.
+- **ENGINEERING §3:** slop rules 15–19 (one rule one function; a test next to what it can break; exports need an importer; placeholders name their PR; one function per window of days). Fixes #39.
+
 ## Docs: slice 3 decided (16 Dec 2026)
 Scott's slice 3 decisions, after the paper review ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md)). Nothing is built yet; 3a starts after this.
 - **ADR 0005:** every cue in one table, in the order checked, with its label and what a tap on the label does. "-- " is a Tick whatever it says; a date makes a Date; "waiting on Dan" a Waiting on; "@Jo" a Tick For Jo; a date ending "?" a request to agree (3b). The old rejection of "?" is reversed.
