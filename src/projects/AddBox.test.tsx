@@ -1,104 +1,164 @@
 import { act as reactAct, cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ActAnswer } from "../backend";
 import { pasteLimit, type Command, type LineId } from "../domain";
 import { freshId } from "../fresh-id";
-import { fakeHome } from "../fake-backend";
+import { fakeHome, fakeJo, type FakeBackend } from "../fake-backend";
 import { open, pageBy, samAndJo } from "./test-support";
 
 afterEach(() => (cleanup(), vi.restoreAllMocks()));
 
 const box = () => screen.getByLabelText<HTMLInputElement>("Add a line");
-const label = () => screen.getByRole("button", { name: /· make it/ });
+const preview = () => screen.getByRole("group", { name: "Preview" });
+const plain = () => within(preview()).getByRole("button", { name: "Plain" });
 const lines = () => within(screen.getByRole("list", { name: "Lines" })).getAllByRole("listitem").map((item) => item.textContent);
 function type(words: string) {
   fireEvent.change(box(), { target: { value: words } });
 }
 const add = () => fireEvent.click(screen.getByRole("button", { name: "Add" }));
-/** Long enough after an add that Enter on the empty box is a gap, not the key pressed again: the clock moves on. */
-const later = () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 400);
-const storedWords = (backend: ReturnType<typeof samAndJo>["sam"]) => backend.stored().lines.map((line) => line.words);
+const storedWords = (backend: FakeBackend) => backend.stored().lines.map((line) => line.words);
+/** The pasted lines as their previews show them. */
+const pastedShown = () => within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent);
 
-test("a line with no marker is like the line above where it lands; a tap on the label is for that line only", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Winter tyres", [["Garage", "heading"], ["Kwik Fit is cheapest", "plain"], ["Tyres", "heading"], ["Get tyre 1", "tick"]]);
+/** Sam's empty page, with the add box open. */
+async function adding(sam: FakeBackend) {
+  await pageBy(sam, "Winter tyres", []);
   await open(sam, "Winter tyres");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  // At the end: the line above is a Tick.
-  fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
+}
 
-  type("Pressure 32 psi");
-  expect(label().textContent).toBe("Tick (like the line above) · make it Plain");
-  fireEvent.click(label());
-  expect(label().textContent).toBe("Plain · make it a Tick");
-  add();
-  // The tap was for that line only: this one follows the line above, now Plain.
-  type("Locking nut");
-  expect(label().textContent).toBe("Plain · make it a Tick");
-  type("-- Locking nut");
-  expect(label().textContent).toBe("Tick · make it Plain");
-  add();
-  type("Spare wheel");
-  expect(label().textContent).toBe("Tick (like the line above) · make it Plain");
-  add();
-  await vi.waitFor(() => expect(lines().slice(2, 7)).toEqual(["Tyres", "Get tyre 1", "Pressure 32 psi", "Locking nut", "Spare wheel"]));
-  await vi.waitFor(() => expect(sam.stored().lines.filter((line) => line.kind === "tick").map((line) => line.words)).toEqual(["Get tyre 1", "Locking nut", "Spare wheel"]));
+// Today is Wed 16 Dec 2026 in London, unless a test says otherwise.
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, advanceTimeDelta: 1, now: new Date("2026-12-16T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
 
-  fireEvent.change(screen.getByLabelText("Where"), { target: { value: "top" } });
-  type("Ring Smiths Garage");
-  expect(label().textContent).toBe("Plain · make it a Tick");
+describe("the preview: the row as it will look on the page, before Add (P19, #95)", () => {
+  test.each([
+    ["Dentist 12 Jan", "Dentist · Tue 12 JanPlain"],
+    // Clumsy but predictable: only the date comes out (rule 3).
+    ["Pay by 12 Jan", "Pay by · Tue 12 JanPlain"],
+    ["Sat 9 Jan", "Sat 9 JanPlain"],
+    // A date with no year is the next one coming, said with its year when that's far off (#35).
+    ["Party 12 Dec", "Party · Sun 12 Dec 2027Plain"],
+    ["-- Book a van 9 Jan @Jo", "Book a van Jo · Sat 9 JanFor JoPlain"],
+    ["Ask @Jo for the key", "Ask Jo for the keyFor JoPlain"],
+    ["@Sam sort the bins", "Sam sort the binsFor youPlain"],
+    ["waiting on Dan about the quote", "Waiting on Dan about the quotePlain"],
+    ["waiting on the plumber", "Waiting on the plumberPlain"],
+    ["- milk", "• milkPlain"],
+    ["Garages:", "GaragesPlain"],
+    ["Ring the garage", "Ring the garage"],
+    ["-- Paid deposit 12 Dec 2026", "Paid deposit 12 Dec 2026Plain12 Dec is past, kept as words"],
+    ["Dentist Wed 12 Jan", "Dentist Wed 12 Jan12 Jan is a Tuesday, kept as words"],
+    ["Dentist 12 Jan or 14 Jan", "Dentist 12 Jan or 14 JanMore than one date, kept as words"],
+    ["Ask @Kit for the key", "Ask @Kit for the keyKit isn't a Member, kept as words"],
+  ])("%j shows %j", async (typed, shown) => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    type(typed);
+    expect(preview().textContent).toBe(shown);
+  });
+
+  test("nothing typed, nothing shown", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    expect(screen.queryByRole("group", { name: "Preview" })).toBeNull();
+    type("   ");
+    expect(screen.queryByRole("group", { name: "Preview" })).toBeNull();
+  });
+
+  test("Add saves what the preview shows: the text, the kind and its fields", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    for (const typed of ["Pay by 12 Jan", "waiting on Dan about the quote", "-- Book a van 9 Jan @Jo", "- milk", "Garages:"]) {
+      type(typed);
+      add();
+    }
+    await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(5));
+    expect(sam.stored().lines.map(({ kind, words, date, todo, waitOn, listItem, since }) => ({ kind, words, date, todo, waitOn, listItem, since }))).toEqual([
+      { kind: "date", words: "Pay by", date: "2027-01-12" },
+      { kind: "waitingOn", words: "about the quote", waitOn: "Dan", since: "2026-12-16" },
+      { kind: "tick", words: "Book a van Jo", date: "2027-01-09", todo: fakeJo },
+      { kind: "plain", words: "milk", listItem: true },
+      { kind: "heading", words: "Garages" },
+    ]);
+    // On the page as the preview showed it.
+    expect(lines().slice(0, 3)).toEqual(["Pay by · Tue 12 Jan", "Waiting on Dan about the quotesince today", "Book a van Jo · Sat 9 JanFor Jo"]);
+  });
+
+  test("one tap on Plain keeps every word as typed, while the line is typed, and only for that line", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    type("Dentist 12 Jan");
+    fireEvent.click(plain());
+    expect(preview().textContent).toBe("Dentist 12 JanPlain");
+    expect(plain().getAttribute("aria-pressed")).toBe("true");
+    // Typing on keeps it Plain ("show Plain at once and keep it").
+    type("Dentist 12 Jan, 3pm");
+    expect(preview().textContent).toBe("Dentist 12 Jan, 3pmPlain");
+    add();
+    type("Optician 14 Jan");
+    expect(preview().textContent).toBe("Optician · Thu 14 JanPlain");
+    expect(plain().getAttribute("aria-pressed")).toBe("false");
+    add();
+    await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words, date }) => [kind, words, date])).toEqual([["plain", "Dentist 12 Jan, 3pm", undefined], ["date", "Optician", "2027-01-14"]]));
+  });
+
+  test("a second tap on Plain gives the line back as read; the tap leaves the typing in the box, so Enter adds (ui test 2, N3)", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    type("-- Ring @Jo:");
+    box().blur();
+    fireEvent.click(plain());
+    expect(document.activeElement).toBe(box());
+    expect(preview().textContent).toBe("-- Ring @Jo:Plain");
+    fireEvent.click(plain());
+    expect(preview().textContent).toBe("Ring Jo:For JoPlain");
+  });
+
+  test("a line with no marker is read on its own words, never like the line above (R1)", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Shopping", [["- eggs", "plain", { listItem: true }], ["Ring the shop", "tick"]]);
+    await open(sam, "Shopping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
+    type("butter");
+    expect(preview().textContent).toBe("butter");
+    add();
+    await vi.waitFor(() => expect(sam.stored().lines.at(-1)).toMatchObject({ kind: "plain", words: "butter" }));
+    expect(sam.stored().lines.at(-1)?.listItem).toBeUndefined();
+  });
+
+  test("there's no blank line: an empty box adds nothing, by Add or by Enter", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+    type("  ");
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+    fireEvent.submit(box());
+    // Nothing sent, so nothing said: no "Added." and no refusal.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    type("- milk");
+    add();
+    add();
+    fireEvent.submit(box());
+    await new Promise((settle) => setTimeout(settle, 20));
+    expect(sam.stored().lines.map(({ words }) => words)).toEqual(["milk"]);
+  });
 });
 
-test("a list: '- ' once, then lines like it; Enter on the empty box adds a blank line, which ends the list", async () => {
+test("a heading goes where the box is, like any line, and the next lines go under it", async () => {
   const { sam } = samAndJo();
-  await pageBy(sam, "Shopping", []);
-  await open(sam, "Shopping");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-
-  type("- milk");
-  expect(label().textContent).toBe("List item · make it a Tick");
-  add();
-  expect(box().value).toBe("");
-  type("eggs");
-  expect(label().textContent).toBe("List item (like the line above) · make it a Tick");
-  add();
-  expect(screen.getByRole("button", { name: "Blank line" }).textContent).toBe("Blank line");
-  later();
-  fireEvent.keyDown(box(), { key: "Enter" });
-  type("Shop shuts at 6");
-  expect(label().textContent).toBe("Plain · make it a Tick");
-  add();
-
-  await vi.waitFor(() => expect(lines()).toEqual(["• milk", "• eggs", "", "Shop shuts at 6", expect.stringContaining("Add")]));
-  // Shown as a small gap, which can be opened like any line, to type into or drop.
-  fireEvent.click(screen.getByRole("button", { name: "A blank line" }));
-  expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("");
-  await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words, listItem }) => [kind, words, listItem])).toEqual([["plain", "milk", true], ["plain", "eggs", true], ["plain", "", undefined], ["plain", "Shop shuts at 6", undefined]]));
-});
-
-test("a second heading, under a first and after a tap on the label, is saved as a heading, with no word limit (Scott, 16 Dec)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Write the drawer", []);
-  await open(sam, "Write the drawer");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  for (const words of ["Overview:", "A family app", "-- Write the spec"]) {
+  await adding(sam);
+  for (const words of ["Overview:", "A family app", "-- Write the spec", "Another heading here:", "These are key features:"]) {
     type(words);
     add();
   }
-  type("Check the glossary");
-  fireEvent.click(label());
-  add();
-  type("Another heading here:");
-  expect(screen.getByRole("button", { name: /^Heading/u })).toBeDefined();
-  add();
-  type("These are key features:");
-  add();
   await vi.waitFor(() =>
     expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([
       ["heading", "Overview"],
       ["plain", "A family app"],
       ["tick", "Write the spec"],
-      ["plain", "Check the glossary"],
       ["heading", "Another heading here"],
       ["heading", "These are key features"],
     ]),
@@ -119,7 +179,7 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   expect(document.activeElement).toBe(box());
 
   type("Spare wheel:");
-  expect(screen.getByRole("button", { name: /^Heading/u })).toBeDefined();
+  expect(preview().textContent).toBe("Spare wheelPlain");
   add();
   type("Jack");
   add();
@@ -128,7 +188,7 @@ test("the box follows what you add: it sits under the new line, with the focus; 
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe('After "Jack"');
 });
 
-test("a paste of 11 lines adds each read as typing would, a blank line kept, in order, in one command; Undo takes it all back in one step, and Redo puts it all back (Scott, 16 Dec)", async () => {
+test("a paste of 11 lines previews each read alone, an empty one left out, each with its own Plain; then one command adds them in order, and Undo takes it all back in one step, and Redo puts it all back (Scott, 16 Dec)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Packing", [["Already here", "plain"]]);
   const sent: Command[] = [];
@@ -136,24 +196,25 @@ test("a paste of 11 lines adds each read as typing would, a blank line kept, in 
   sam.api.act = (command) => (sent.push(command), act(command));
   await open(sam, "Packing");
   fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  const pasted = ["Call the vet", "- passports", "", "Book a van:", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`)].join("\n");
+  const pasted = ["Call the vet", "- passports", "", "Book a van:", "Dentist 12 Jan", "butter", ...[7, 8, 9, 10, 11].map((n) => `Thing ${n}`)].join("\n");
 
   fireEvent.paste(box(), { clipboardData: { getData: () => pasted } });
 
-  // Shown with their labels first (ui check, 16 Dec): nothing is added until Sam says so.
-  const preview = within(screen.getByRole("list", { name: "Pasted lines" }));
-  expect(preview.getAllByRole("listitem").slice(0, 5).map((item) => item.textContent)).toEqual(["Call the vetPlain · make it a Tick", "• passportsList item · make it a Tick", "Blank line", "Book a vanHeading · make it Plain", "Thing 5Plain · make it a Tick"]);
+  // Shown as they'll look first (ui check, 16 Dec): nothing is added until Sam says so.
+  expect(pastedShown().slice(0, 5)).toEqual(["Call the vet", "• passportsPlain", "Book a vanPlain", "Dentist · Tue 12 JanPlain", "butter"]);
+  fireEvent.click(screen.getByRole("button", { name: "Plain: Dentist 12 Jan" }));
+  expect(pastedShown().slice(0, 5)).toEqual(["Call the vet", "• passportsPlain", "Book a vanPlain", "Dentist 12 JanPlain", "butter"]);
   expect(sam.stored().lines).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Add 11 lines" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add 10 lines" }));
 
   expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("Added 11 lines at the top.Undo");
-  const expected = ["Call the vet", "passports", "", "Book a van", ...[5, 6, 7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
+  expect(screen.getByRole("status").textContent).toBe("Added 10 lines at the top.Undo");
+  const expected = ["Call the vet", "passports", "Book a van", "Dentist 12 Jan", "butter", ...[7, 8, 9, 10, 11].map((n) => `Thing ${n}`), "Already here"];
   const live = () => sam.stored().lines.filter((line) => line.removedAt === undefined).toSorted((a, b) => (a.position < b.position ? -1 : 1)).map((line) => line.words);
   await vi.waitFor(() => expect(live()).toEqual(expected));
   expect(sent.map((command) => command.type)).toEqual(["addLines"]);
   expect(sam.stored().lines.filter((line) => line.kind !== "plain").map((line) => line.words)).toEqual(["Book a van"]);
-  expect(sam.stored().lines.find((line) => line.words === "passports")?.listItem).toBe(true);
+  expect(sam.stored().lines.filter((line) => line.listItem).map((line) => line.words)).toEqual(["passports"]);
 
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
   await vi.waitFor(() => expect(live()).toEqual(["Already here"]));
@@ -335,8 +396,8 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
     await vi.waitFor(() => expect(screen.queryByText(/Not saved yet/u)).toBeNull());
 
     fireEvent.click(await screen.findByRole("button", { name: "Packing" }));
-    const preview = await screen.findByRole("list", { name: "Pasted lines" });
-    expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain · make it a Tick", "PegsPlain · make it a Tick", "MalletPlain · make it a Tick"]);
+    await screen.findByRole("list", { name: "Pasted lines" });
+    expect(pastedShown()).toEqual(["Tent", "Pegs", "Mallet"]);
   });
 
   test("refused while another paste is shown: that one stays, and the refused one is shown once it's added or put back", async () => {
@@ -347,9 +408,9 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
 
     refuse();
     await screen.findByRole("alert");
-    expect(shown()).toEqual(["TorchPlain · make it a Tick", "StovePlain · make it a Tick"]);
+    expect(shown()).toEqual(["Torch", "Stove"]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await vi.waitFor(() => expect(shown()).toEqual(["TentPlain · make it a Tick", "PegsPlain · make it a Tick", "MalletPlain · make it a Tick"]));
+    await vi.waitFor(() => expect(shown()).toEqual(["Tent", "Pegs", "Mallet"]));
   });
 
   test("refused: no line of it stays on the page, one message says why, and the pasted lines are shown again to add", async () => {
@@ -360,7 +421,7 @@ describe("a paste that doesn't save leaves none of it saved, and one message (Sc
     const onPage = () => [...document.querySelectorAll("li[data-line]")].map((line) => line.textContent);
     await vi.waitFor(() => expect(onPage()).toEqual(["Already here"]));
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TentPlain · make it a Tick", "PegsPlain · make it a Tick", "MalletPlain · make it a Tick"]);
+    expect(within(screen.getByRole("list", { name: "Pasted lines" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Tent", "Pegs", "Mallet"]);
     expect(await josPage()).toEqual(["Already here"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
@@ -427,7 +488,7 @@ test("the toast says where the line went, truly, and a heading by its own words"
   expect(lines().slice(0, 3)).toEqual(["Izzy", expect.stringContaining("Add"), "Scarf"]);
   type("Batteries");
   add();
-  expect(screen.getByRole("status").textContent).toBe("Added under Izzy: Plain.Undo");
+  expect(screen.getByRole("status").textContent).toBe("Added under Izzy.Undo");
   expect(lines().slice(0, 4)).toEqual(["Izzy", expect.stringMatching(/^Batteries/), expect.stringContaining("Add"), "Scarf"]);
 
   type("Sam:");
@@ -464,19 +525,6 @@ test("Where always shows its choice, on a page with no headings too", async () =
   expect(screen.getByLabelText<HTMLSelectElement>("Where").selectedOptions[0]?.textContent).toBe("Top of the page");
 });
 
-test("the label's tap leaves the typing in the box, so Enter adds (ui test 2, N3)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Shopping", []);
-  await open(sam, "Shopping");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  type("Buy cheese");
-  box().blur();
-
-  fireEvent.click(label());
-
-  expect(document.activeElement).toBe(box());
-});
-
 test("a link: the other words are its name, a bare link shows its site, and either opens in a new tab (Scott, 16 Dec)", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Camping", []);
@@ -500,58 +548,9 @@ test("a link: the other words are its name, a bare link shows its site, and eith
   await vi.waitFor(() =>
     expect(sam.stored().lines.map(({ kind, words, link }) => [kind, words, link])).toEqual([
       ["tick", "Book the campsite and https://example.com/b", { url: "https://pitchup.com/sites/123" }],
-      // Like the line above: a Tick.
-      ["tick", "", { url: "https://www.eastwickfarm.example.com/camping", title: "Title of eastwickfarm.example.com" }],
+      // Read on its own words: Plain, never like the line above (R1).
+      ["plain", "", { url: "https://www.eastwickfarm.example.com/camping", title: "Title of eastwickfarm.example.com" }],
     ]),
-  );
-});
-
-test("renaming a link: the editor shows the name and the address apart, and a new name keeps the address", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Camping", []);
-  await open(sam, "Camping");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  type("https://www.eastwickfarm.example.com/camping");
-  add();
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-
-  // The name box shows the link's name as it's shown, never an empty "Blank line" (household live check 4).
-  fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
-  expect(screen.getByLabelText<HTMLInputElement>("Link name").value).toBe("Title of eastwickfarm.example.com");
-  expect(screen.getByRole("button", { name: /^Plain/u })).toBeDefined();
-  expect(screen.getByText("https://www.eastwickfarm.example.com/camping")).toBeDefined();
-  // Saved as it was, nothing changes: the title stays the server's.
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(screen.queryByLabelText("Link name")).toBeNull();
-  expect(sam.stored().lines[0]).toMatchObject({ words: "", link: { title: "Title of eastwickfarm.example.com" } });
-
-  fireEvent.click(screen.getByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
-  fireEvent.change(screen.getByLabelText("Link name"), { target: { value: "Eastwick Farm campsite" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-  expect((await screen.findByRole("link", { name: "Eastwick Farm campsite" })).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
-  await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words: "Eastwick Farm campsite", link: { url: "https://www.eastwickfarm.example.com/camping" } }));
-});
-
-test("a bare link made a Tick keeps no words of its own, so its title still names it; an address typed as its name stays words (review 7)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Camping", []);
-  await open(sam, "Camping");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  type("https://www.eastwickfarm.example.com/camping");
-  add();
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-
-  fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: /^Plain/u }));
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ kind: "tick", words: "", link: { title: "Title of eastwickfarm.example.com" } }));
-
-  fireEvent.click(await screen.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
-  fireEvent.change(screen.getByLabelText("Link name"), { target: { value: "-- See https://pitchup.com too" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await vi.waitFor(() =>
-    expect(sam.stored().lines[0]).toMatchObject({ kind: "tick", words: "See https://pitchup.com too", link: { url: "https://www.eastwickfarm.example.com/camping" } }),
   );
 });
 
@@ -579,31 +578,6 @@ test("a bare link still without its title asks for it when its page loads (revie
   await vi.waitFor(() => expect(sam.stored().lines[0]?.link?.title).toBe("Title of eastwickfarm.example.com"));
 });
 
-test("a tap on the Heading label keeps the line Plain, ':' and all (Scott, 16 Dec, Q14)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Moving", []);
-  await open(sam, "Moving");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  type("Ring the van people at 10:");
-  fireEvent.click(label());
-  add();
-  await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([["plain", "Ring the van people at 10:"]]));
-});
-
-test("a second tap, after 'make it Plain', offers the Heading back and gives it, so the label is always what's saved (review 6, finding 1)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Moving", []);
-  await open(sam, "Moving");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  type("Book a van:");
-  fireEvent.click(label());
-  expect(label().textContent).toBe("Plain · make it a Heading");
-  fireEvent.click(label());
-  expect(label().textContent).toBe("Heading · make it Plain");
-  add();
-  await vi.waitFor(() => expect(sam.stored().lines.map(({ kind, words }) => [kind, words])).toEqual([["heading", "Book a van"]]));
-});
-
 test.each([
   ["Read this: https://example.com/a", "Read this:", "plain"],
   ["-- https://example.com/b", "", "tick"],
@@ -619,9 +593,8 @@ test.each([
   await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words, kind }));
 
   fireEvent.click(await screen.findByRole("button", { name: /^Change / }));
-  expect(screen.queryByRole("button", { name: /^Blank line/u })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(screen.queryByLabelText("Link name")).toBeNull();
+  expect(screen.queryByLabelText(/^Link name/u)).toBeNull();
   expect(sam.stored().lines[0]).toMatchObject({ words, kind });
   expect(sam.stored().lines[0]?.earlier).toEqual([]);
 });
@@ -637,24 +610,6 @@ test("with two addresses, the second stays plain words after the link's name, no
   const link = await screen.findByRole("link", { name: "Two and" });
   expect(link.getAttribute("href")).toBe("https://example.com/1");
   expect(link.parentElement?.textContent).toContain("Two and https://example.com/2");
-});
-
-test("the Add button never adds a blank line, so fast taps add a line once; only Enter on an empty box adds a gap (ui test 4, #4)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Shopping", []);
-  await open(sam, "Shopping");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
-  type("- double tap");
-  add();
-  add();
-  add();
-  type("--");
-  expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
-  later();
-  fireEvent.keyDown(box(), { key: "Enter" });
-
-  await vi.waitFor(() => expect(sam.stored().lines.map(({ words, listItem }) => [words, listItem])).toEqual([["double tap", true], ["", undefined]]));
 });
 
 test("leaving never asks: words typed and not added are kept on this phone, and come back in the open box (Scott, 16 Dec, review 7 #4)", async () => {
@@ -689,45 +644,6 @@ test("leaving never asks: words typed and not added are kept on this phone, and 
   expect(screen.queryByLabelText("Add a line")).toBeNull();
 });
 
-test("a line's changed words, not saved, are kept too, and it opens changing again; Save is the end of them (review 7 #4)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Shopping", [["Ring the vet", "plain"], ["Milk", "plain"]]);
-  await open(sam, "Shopping");
-  fireEvent.click(screen.getByRole("button", { name: /^Milk/u }));
-  fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Milk, semi-skimmed" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  fireEvent.click(screen.getByRole("button", { name: /^Milk/u }));
-  expect(screen.getByLabelText<HTMLInputElement>("Words").value).toBe("Milk, semi-skimmed");
-
-  cleanup();
-  await open(sam, "Shopping");
-  expect((await screen.findByLabelText<HTMLInputElement>("Words")).value).toBe("Milk, semi-skimmed");
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await vi.waitFor(() => expect(storedWords(sam)).toEqual(["Ring the vet", "Milk, semi-skimmed"]));
-
-  cleanup();
-  await open(sam, "Shopping");
-  expect(screen.queryByLabelText("Words")).toBeNull();
-});
-
-test("Enter pressed again fast after an add doesn't add gaps; a pause, then Enter, does (ui re-check 5, #1)", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Shopping", []);
-  await open(sam, "Shopping");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
-  vi.useFakeTimers({ toFake: ["Date"] });
-  try {
-    type("milk");
-    add();
-    for (let n = 0; n < 3; n++) fireEvent.keyDown(box(), { key: "Enter" });
-    vi.setSystemTime(Date.now() + 400);
-    fireEvent.keyDown(box(), { key: "Enter" });
-  } finally {
-    vi.useRealTimers();
-  }
-  await vi.waitFor(() => expect(sam.stored().lines.map(({ words }) => words)).toEqual(["milk", ""]));
-});
-
 describe("Where says exactly where the next line lands, and it lands there (household check 7)", () => {
   /** The page's lines in order, without the add box's row. */
   const inOrder = () => lines().filter((line) => !line?.includes("Where"));
@@ -749,7 +665,11 @@ describe("Where says exactly where the next line lands, and it lands there (hous
     type("Mallet");
     add();
     expect(whereSays()).toBe('After "Mallet"');
-    await vi.waitFor(() => expect(inOrder()).toEqual(["Tent", "Mallet"]));
+    // Said as the row says it, day and all.
+    type("Dentist 12 Jan");
+    add();
+    expect(whereSays()).toBe('After "Dentist · Tue 12 Jan"');
+    await vi.waitFor(() => expect(inOrder()).toEqual(["Tent", "Mallet", "Dentist · Tue 12 Jan"]));
   });
 
   test("a page with a heading: under it, then after the line added", async () => {

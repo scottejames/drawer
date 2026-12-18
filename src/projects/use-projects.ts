@@ -12,7 +12,6 @@ import {
   type CircleId,
   type CircleSnapshot,
   type Command,
-  type Inferred,
   type Line,
   type LineId,
   type MemberName,
@@ -21,6 +20,8 @@ import {
   type Reason,
 } from "../domain";
 import { saveWatcher, type Saved } from "../ideas/save-watcher";
+import type { Pasted } from "./AddBox";
+import type { Draft } from "./LineEditor";
 import { whyRefused } from "../refusals";
 
 export type Loading = "loading" | "failed" | "notFound";
@@ -47,7 +48,9 @@ export interface Held {
   /** Lines with a change the server hasn't answered yet, and how many. */
   unsaved: Partial<Record<LineId, number>>;
   /** Pastes the server refused, waiting to be shown again on their page. */
-  refusedPastes: Partial<Record<ProjectId, readonly Inferred[]>>;
+  refusedPastes: Partial<Record<ProjectId, readonly Pasted[]>>;
+  /** What was typed in a line's menu whose Save the server refused, held in memory until its menu opens again (R5). */
+  refusedSaves: Partial<Record<LineId, Draft>>;
   /** Each Project's open Ticks for you, as the list last read it ("2 for you"). */
   forYou: Partial<Record<ProjectId, number>>;
 }
@@ -70,7 +73,7 @@ export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsa
 function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
   // Home's time zone until the first read brings the Circle's own.
   const empty: CircleSnapshot = { circle: { id: circleId, name: "", timeZone: homeTimeZone }, members: [], ideas: [], projects: [], lines: [], activity: [] };
-  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {}, forYou: {} };
+  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {}, refusedSaves: {}, forYou: {} };
   const listeners = new Set<() => void>();
   const change = (update: (now: Held) => Held) => {
     held = update(held);
@@ -290,10 +293,13 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       report();
     },
     clearProblem: () => change((now) => ({ ...now, notice: undefined })),
-    pasteRefused: (projectId: ProjectId, lines: readonly Inferred[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),
+    pasteRefused: (projectId: ProjectId, lines: readonly Pasted[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),
     /** Only that paste: one refused since is still to be shown. */
-    pasteShown: (projectId: ProjectId, lines: readonly Inferred[]) =>
+    pasteShown: (projectId: ProjectId, lines: readonly Pasted[]) =>
       change((now) => (now.refusedPastes[projectId] === lines ? { ...now, refusedPastes: { ...now.refusedPastes, [projectId]: undefined } } : now)),
+    saveRefused: (lineId: LineId, draft: Draft) => change((now) => ({ ...now, refusedSaves: { ...now.refusedSaves, [lineId]: draft } })),
+    /** The line's menu is open, with what was held, if anything. */
+    saveShown: (lineId: LineId) => change((now) => (now.refusedSaves[lineId] === undefined ? now : { ...now, refusedSaves: { ...now.refusedSaves, [lineId]: undefined } })),
   };
 }
 

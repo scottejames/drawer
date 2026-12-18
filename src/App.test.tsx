@@ -114,9 +114,9 @@ describe("before a reload or closing the tab would lose changes not yet saved, t
     fireEvent.click(await screen.findByRole("button", { name: "Ring the garage" }));
     expect(leaving()).toBe(false);
 
-    fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Ring Smiths Garage" } });
+    fireEvent.change(screen.getByLabelText("Words only"), { target: { value: "Ring Smiths Garage" } });
     expect(leaving()).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(leaving()).toBe(false);
   });
 });

@@ -39,7 +39,7 @@ test("a page that doesn't exist is notFound, and a dropped connection fails once
   expect(await sam.api.projects(fakeHome.id)).toMatchObject({ outcome: "found", projects: [] });
 });
 
-describe("slice 3a's commands through the fake, as drawer-api answers them", () => {
+describe("the page commands of slice 3a and the line-model reset through the fake, as drawer-api answers them", () => {
   async function samsPage() {
     const sam = fakeBackend({ signedInAs: "sam@example.com", withJo: true });
     const at = { circleId: fakeHome.id, projectId: freshId<ProjectId>() };
@@ -52,13 +52,13 @@ describe("slice 3a's commands through the fake, as drawer-api answers them", () 
       id: freshId<ActivityId>(),
       ...at,
       lines: [
-        { lineId: lines.ring, words: "@Sam ring the vet", kind: "tick", todo: fakeSam, position: "i" as Position },
-        { lineId: lines.dentist, words: "Dentist 12 Jan", kind: "date", date: "2099-01-12" as LocalDate, dateText: "12 Jan", position: "j" as Position },
-        { lineId: lines.dan, words: "Dan", kind: "waitingOn", waitOn: "Dan", position: "k" as Position },
+        { lineId: lines.ring, words: "Sam ring the vet", kind: "tick", todo: fakeSam, position: "i" as Position },
+        { lineId: lines.dentist, words: "Dentist", kind: "date", date: "2099-01-12" as LocalDate, position: "j" as Position },
+        { lineId: lines.dan, words: "about the quote", kind: "waitingOn", waitOn: "Dan", position: "k" as Position },
       ],
     });
     const commands: Command[] = [
-      { type: "changeDate", id: freshId<ActivityId>(), ...at, lineId: lines.dentist, from: "2099-01-12" as LocalDate, date: "2099-01-19" as LocalDate, dateText: "19 Jan" },
+      { type: "changeLine", id: freshId<ActivityId>(), ...at, lineId: lines.dentist, words: "Dentist", date: "2099-01-19" as LocalDate },
       { type: "chase", id: freshId<ActivityId>(), ...at, lineId: lines.dan },
       { type: "stopWaiting", id: freshId<ActivityId>(), ...at, lineId: lines.dan },
       { type: "tickLine", id: freshId<ActivityId>(), ...at, lineId: lines.ring },

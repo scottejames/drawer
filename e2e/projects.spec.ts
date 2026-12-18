@@ -69,13 +69,11 @@ const storedLines = (page: Page) => page.evaluate(() => (globalThis as unknown a
 async function tapTargetsAndWidth(page: Page) {
   expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
   for (const button of await page.getByRole("button").all()) {
-    // A blank line is the exception (Scott, 16 Dec, Q15): a small gap, checked by its own test.
-    if ((await button.getAttribute("aria-label")) === "A blank line") continue;
     if (await button.isVisible()) expect((await button.boundingBox())?.height, await button.textContent() ?? "").toBeGreaterThanOrEqual(44);
   }
 }
 
-test("Sam makes a Project, adds lines with the live label, ticks, changes, drops and takes back, on the phone", async ({ page }) => {
+test("Sam makes a Project, adds lines with a preview of each, ticks, changes, drops and takes back, on the phone", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await signIn(page, "sam@example.com");
@@ -83,11 +81,12 @@ test("Sam makes a Project, adds lines with the live label, ticks, changes, drops
   await makeProject(page, "Winter tyres");
 
   const box = page.getByLabel("Add a line");
+  const preview = page.getByRole("group", { name: "Preview" });
   await box.fill("Tyres:");
-  await expect(page.getByRole("button", { name: "Heading" })).toBeVisible();
+  await expect(preview).toHaveText("TyresPlain");
   await box.press("Enter");
   await box.fill("-- Ring Smiths Garage");
-  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick · make it Plain");
+  await expect(preview).toHaveText("Ring Smiths GaragePlain");
   await box.press("Enter");
   await box.fill("- locking wheel nut");
   await box.press("Enter");
@@ -103,9 +102,10 @@ test("Sam makes a Project, adds lines with the live label, ticks, changes, drops
   await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage" })).toHaveAttribute("aria-pressed", "false");
 
   await page.getByRole("button", { name: "Ring Smiths Garage", exact: true }).click();
-  await expect(page.getByLabel("Words")).toHaveValue("-- Ring Smiths Garage");
-  await page.getByLabel("Words").fill("-- Ring Smiths Garage about the tyres");
+  await expect(page.getByLabel("Words only")).toHaveValue("Ring Smiths Garage");
+  await page.getByLabel("Words only").fill("Ring Smiths Garage about the tyres");
   await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.Undo");
   await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage about the tyres" })).toBeVisible();
   await page.getByRole("button", { name: "locking wheel nut" }).click();
   await tapTargetsAndWidth(page);
@@ -318,9 +318,9 @@ test("Ideas to a Project and back out: capture, make, add and paste, Undo and Re
     await box.fill(line);
     await box.press("Enter");
   }
-  // Read as typing would (ui test 4): Torch follows the list item above it.
+  // Each line read on its own words (R1): Torch isn't like the list item above it.
   await pasteOnly(page, "Jack\n- chains\nTorch");
-  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["JackPlain · make it a Tick", "• chainsList item · make it a Tick", "• TorchList item (like the line above) · make it a Tick"]);
+  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["Jack", "• chainsPlain", "Torch"]);
   await page.getByRole("button", { name: "Add 3 lines" }).click();
   await expect(lines(page)).toHaveCount(8);
   await expect(page.getByRole("status")).toHaveText("Added 3 lines under Tyres.Undo");
@@ -404,16 +404,13 @@ test("on a 60-line page the toast covers neither the add box nor a line just tic
   const overlaps = (a: { y: number; height: number } | null, b: { y: number; height: number } | null) =>
     a !== null && b !== null && a.y < b.y + b.height && b.y < a.y + a.height;
 
-  await page.getByLabel("Add a line").fill("Ring the removal firm");
+  await page.getByLabel("Add a line").fill("-- Ring the removal firm");
   await page.getByLabel("Add a line").press("Enter");
   await expect(page.getByRole("status")).toBeVisible();
   expect(overlaps(await page.getByRole("status").boundingBox(), await page.locator(".add-box").boundingBox())).toBe(false);
 
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByLabel("Add a line").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Ring the removal firm", exact: true }).click();
-  await page.getByRole("button", { name: /make it a Tick/ }).click();
-  await page.getByRole("button", { name: "Save" }).click();
   const tick = page.getByRole("button", { name: "Tick Ring the removal firm" });
   // Its line at the foot of the screen, as in the ui check (line at y 646-719, toast at 708-768).
   await tick.evaluate((button) => button.scrollIntoView({ block: "end" }));
@@ -539,23 +536,15 @@ test("picking At the end in Where takes the page to the box, focused, and the li
   expect(errors).toEqual([]);
 });
 
-test("Scott's page: a heading, some lines, then a second heading after a tap on the label; both are saved as headings (16 Dec)", async ({ page }) => {
+test("Scott's page: a heading, some lines, a Tick, then two more headings; each saved as its preview showed (16 Dec)", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "sam@example.com");
   await makeProject(page, "Write the drawer");
   const box = page.getByLabel("Add a line");
-  for (const words of ["What it is:", "A family app for Ideas", "Shared by the family"]) {
+  for (const words of ["What it is:", "A family app for Ideas", "Shared by the family", "-- Write the glossary", "Another heading here:", "These are key features:"]) {
     await box.fill(words);
     await box.press("Enter");
   }
-  await box.fill("Write the glossary");
-  await page.getByRole("button", { name: /make it a Tick/ }).click();
-  await box.press("Enter");
-  await box.fill("Another heading here:");
-  await expect(page.getByRole("button", { name: "Heading" })).toBeVisible();
-  await box.press("Enter");
-  await box.fill("These are key features:");
-  await box.press("Enter");
 
   await expect(lines(page)).toHaveText(["What it is", "A family app for Ideas", "Shared by the family", "Write the glossary", "Another heading here", "These are key features"]);
   expect((await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual([
@@ -568,38 +557,21 @@ test("Scott's page: a heading, some lines, then a second heading after a tap on 
   ]);
 });
 
-test("a checklist typed with '--' once, then plain lines, then a blank line and a note: Ticks until the blank line", async ({ page }) => {
+test("a checklist: '--' on each line makes a Tick; a line without one is Plain, never like the line above (R1)", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "sam@example.com");
   await makeProject(page, "Camping");
   const box = page.getByLabel("Add a line");
-  await box.fill("-- Tent");
-  await box.press("Enter");
-  for (const words of ["Pegs", "Mallet"]) {
+  for (const words of ["-- Tent", "-- Pegs", "Mallet", "Site opens at 2"]) {
     await box.fill(words);
-    await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick (like the line above) · make it Plain");
     await box.press("Enter");
   }
-  // A pause first: Enter straight after an add is the key pressed again, not a gap (ui re-check 5).
-  await page.waitForTimeout(350);
-  await box.press("Enter");
-  await box.fill("Site opens at 2");
+  // Enter on the empty box adds nothing: there's no blank line any more.
   await box.press("Enter");
 
-  await expect(page.getByRole("button", { name: "Tick Mallet" })).toBeVisible();
-  expect((await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual(["tick Tent", "tick Pegs", "tick Mallet", "plain ", "plain Site opens at 2"]);
+  await expect(page.getByRole("button", { name: "Tick Pegs" })).toBeVisible();
+  await expect.poll(async () => (await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual(["tick Tent", "tick Pegs", "plain Mallet", "plain Site opens at 2"]);
   await tapTargetsAndWidth(page);
-
-  // A small visible gap, about a third of a line, that can still be tapped all over to open it (Scott, 16 Dec, Q15).
-  await page.getByRole("button", { name: "Close" }).click();
-  const gap = await page.locator("li.line", { has: page.getByRole("button", { name: "A blank line" }) }).boundingBox();
-  const row = await page.locator("li.line", { has: page.getByRole("button", { name: "Site opens at 2" }) }).boundingBox();
-  const tap = await page.getByRole("button", { name: "A blank line" }).boundingBox();
-  expect(gap && row && gap.height / row.height).toBeGreaterThan(0.25);
-  expect(gap && row && gap.height / row.height).toBeLessThan(0.45);
-  expect(tap && gap && tap.height >= gap.height - 1).toBe(true);
-  await page.getByRole("button", { name: "A blank line" }).click();
-  await expect(page.getByLabel("Words")).toBeVisible();
 });
 
 test("links: one with words, a bare one that gets its title, and a rename; each opens in a new tab and is big enough to tap", async ({ page }) => {
@@ -609,7 +581,6 @@ test("links: one with words, a bare one that gets its title, and a rename; each 
   await makeProject(page, "Camping");
   const box = page.getByLabel("Add a line");
   await box.fill("-- Book the campsite https://pitchup.com/sites/123");
-  await box.press("Enter");
   await box.press("Enter");
   await box.fill("https://www.eastwickfarm.example.com/camping");
   await box.press("Enter");
@@ -627,26 +598,26 @@ test("links: one with words, a bare one that gets its title, and a rename; each 
   await page.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "Change Title of eastwickfarm.example.com" }).click();
-  await expect(page.getByText("https://www.eastwickfarm.example.com/camping", { exact: true })).toBeVisible();
-  await page.getByLabel("Link name").fill("Eastwick Farm");
+  await expect(page.getByLabel("Link address")).toHaveValue("https://www.eastwickfarm.example.com/camping");
+  await page.getByLabel("Link name, words only").fill("Eastwick Farm");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("link", { name: "Eastwick Farm" })).toHaveAttribute("href", "https://www.eastwickfarm.example.com/camping");
   expect(errors).toEqual([]);
 });
 
-test("a tap on the label keeps the typing in the box: Enter then adds the line (ui test 2, N3)", async ({ page }) => {
+test("a tap on Plain keeps the typing in the box: Enter then adds the line, every word as typed (ui test 2, N3)", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "sam@example.com");
   await makeProject(page, "Shopping");
   const box = page.getByLabel("Add a line");
-  await box.fill("Buy cheese");
-  await page.getByRole("button", { name: /make it/ }).click();
+  await box.fill("-- Buy cheese");
+  await page.getByRole("group", { name: "Preview" }).getByRole("button", { name: "Plain" }).click();
 
   await expect(box).toBeFocused();
-  await expect(page.getByRole("button", { name: /make it/ })).toHaveText("Tick · make it Plain");
+  await expect(page.getByRole("group", { name: "Preview" })).toHaveText("-- Buy cheesePlain");
   await page.keyboard.press("Enter");
 
-  await expect(page.getByRole("button", { name: "Tick Buy cheese" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "-- Buy cheese" })).toBeVisible();
 });
 
 test("the Add button stays put when the first line is added to an empty page (ui test 2, N5), and an empty page has no empty card (N6)", async ({ page }) => {
@@ -738,18 +709,20 @@ test("anything that changes something is an outlined button; getting out stays a
   await word(page, "Close");
   await box.fill("Gate https://www.eastwickfarm.example.com/camping");
   await box.press("Enter");
+  await box.fill("-- Hinges");
+  await outlined(page, "Plain");
   await box.fill("Hinges");
   await box.press("Enter");
   await page.getByRole("button", { name: "Close" }).click();
   await outlined(page, "+ Add a line");
   await outlined(page, /^Change /);
   await page.getByRole("button", { name: "Hinges" }).click();
-  await page.getByLabel("Words").fill("Hinges and screws");
+  await page.getByLabel("Words only").fill("Hinges and screws");
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: "Hinges and screws" }).click();
   await outlined(page, "Undo that change");
   await outlined(page, "Drop");
-  await word(page, "Cancel");
+  await word(page, "Close");
   await page.getByRole("button", { name: "Drop" }).click();
   await outlined(page, "Bring back");
   await outlined(page, "Archive");
@@ -864,7 +837,7 @@ test("the outlined buttons sit calmly: a border that shows, rows that don't grow
   expect(gap).toBeGreaterThanOrEqual(8);
 });
 
-test("slice 3a on the phone: a Date, a Tick with a date, For you, Waiting on, Change date, I chased them, Still waiting? No and '2 for you'", async ({ page }) => {
+test("dates, Waiting on and For you on the phone: the preview before Add, the rows after, a change of date in the menu, I chased them, Still waiting? No and '2 for you' (#95)", async ({ page }) => {
   const errors = watchErrors(page);
   // Wed 16 Dec 2026, midday in London, with time moving on: actions made in one millisecond would have no order.
   await page.clock.install({ time: new Date("2026-12-16T12:00:00Z") });
@@ -872,53 +845,50 @@ test("slice 3a on the phone: a Date, a Tick with a date, For you, Waiting on, Ch
   await signIn(page, "sam@example.com");
   await makeProject(page, "Winter tyres");
   const addBox = page.getByLabel("Add a line");
-  const label = page.getByRole("group", { name: "Saved as" });
-  await addBox.fill("Dentist 12 Jan");
-  await expect(label).toHaveText("Date · Tue 12 Jan · make it a Tick or Plain");
-  await addBox.press("Enter");
-  await addBox.fill("-- Book a van for Sat 9 Jan");
-  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick · Sat 9 Jan · make it Plain");
-  await addBox.press("Enter");
-  await addBox.fill("waiting on Dan about the quote");
-  await expect(label).toHaveText("Waiting on Dan · make it Plain or a Tick");
-  await addBox.press("Enter");
-  await addBox.fill("Sam to sort the bins");
-  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Tick · For you · make it Plain");
-  await addBox.press("Enter");
-  await addBox.fill("-- @Sam ring the garage");
-  await addBox.press("Enter");
-  // A ":" at the end is always a Heading, date and all (Scott, 17 Dec, #34).
+  const preview = page.getByRole("group", { name: "Preview" });
+  // Each previewed as the row will look, then added (P19).
+  for (const [typed, shown] of [
+    ["Dentist 12 Jan", "Dentist · Tue 12 JanPlain"],
+    ["-- Book a van 9 Jan", "Book a van · Sat 9 JanPlain"],
+    ["waiting on Dan about the quote", "Waiting on Dan about the quotePlain"],
+    ["-- Sort the bins @Sam", "Sort the bins SamFor youPlain"],
+    ["Ring the garage @Sam", "Ring the garage SamFor youPlain"],
+  ]) {
+    await addBox.fill(typed ?? "");
+    await expect(preview).toHaveText(shown ?? "");
+    await addBox.press("Enter");
+  }
+  // Not added: a ":" at the end is always a Heading, date and all (#34); a wrong weekday says why it isn't read.
   await addBox.fill("Sat 9 Jan:");
-  await expect(page.getByRole("button", { name: /· make it/ })).toHaveText("Heading · make it Plain");
-  await addBox.fill("Did Jo say 18 Dec?");
-  await expect(label).toHaveText("Date · Fri 18 Dec. Asking to agree comes later · make it a plain Date, a Tick or Plain");
+  await expect(preview).toHaveText("Sat 9 JanPlain");
+  await addBox.fill("Dentist Wed 12 Jan");
+  await expect(preview).toHaveText("Dentist Wed 12 Jan12 Jan is a Tuesday, kept as words");
   await tapTargetsAndWidth(page);
-  await page.screenshot({ path: "test-results/slice-3a-label.png" });
+  await page.screenshot({ path: "test-results/reset-preview.png" });
   await page.getByRole("button", { name: "Close" }).click();
   await expect(lines(page)).toHaveText([
-    // The day in bold, and the words without the date read (Scott, 17 Dec, #33); after "for" the date stays.
-    "Tue 12 Jan Dentist",
-    "Sat 9 Jan Book a van for Sat 9 Jan",
+    "Dentist · Tue 12 Jan",
+    "Book a van · Sat 9 Jan",
     "Waiting on Dan about the quotesince today",
-    "Sam to sort the binsFor you",
-    "@Sam ring the garageFor you",
+    "Sort the bins SamFor you",
+    "Ring the garage SamFor you",
   ]);
 
-  await page.getByRole("button", { name: /^Tue 12 Jan Dentist/ }).click();
-  // One Save for the whole menu (#25, #26): the date picked goes into the words, and Save keeps it.
+  // The menu changes the date only; the text is never touched (#95).
+  await page.getByRole("button", { name: /^Dentist/ }).click();
   await page.getByLabel("Date", { exact: true }).fill("2027-01-09");
-  await expect(page.getByLabel("Words")).toHaveValue("Dentist 9 Jan");
+  await expect(page.getByLabel("Words only")).toHaveValue("Dentist");
   await tapTargetsAndWidth(page);
-  await page.screenshot({ path: "test-results/slice-3a-change-date.png" });
+  await page.screenshot({ path: "test-results/reset-change-date.png" });
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(lines(page).first()).toHaveText("Sat 9 Jan Dentistwas Tue 12 JanUndo");
-  await serverHas(page, "Dentist 9 Jan");
+  await expect(page.getByRole("status")).toHaveText("Saved.Undo");
+  await expect(lines(page).first()).toHaveText("Dentist · Sat 9 Janwas Tue 12 JanUndo");
+  await serverHas(page, "2027-01-09");
 
   await page.getByRole("button", { name: /^Waiting on Dan/ }).click();
   await tapTargetsAndWidth(page);
   await page.getByRole("button", { name: "I chased them" }).click();
   await expect(lines(page).nth(2)).toHaveText("Waiting on Dan about the quotesince today · chased todayUndo");
-  await page.screenshot({ path: "test-results/slice-3a-chased.png" });
   // No signal: the next change waits as Not saved yet, and Try again saves it.
   await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.failNext(1));
   await page.getByRole("button", { name: /^Waiting on Dan/ }).click();
@@ -926,12 +896,11 @@ test("slice 3a on the phone: a Date, a Tick with a date, For you, Waiting on, Ch
   await expect(lines(page).nth(2)).toHaveText("No longer waiting on Dan about the quoteNot saved yetBring back");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(lines(page).nth(2)).toHaveText("No longer waiting on Dan about the quoteBring back");
-  await page.screenshot({ path: "test-results/slice-3a-no-longer-waiting.png" });
 
   // Offline, scrolled down the page (household check, 16 Dec): Try again is still in sight, and once back online the
   // change is saved by itself.
   await page.setViewportSize({ width: 390, height: 360 });
-  const garage = page.getByRole("button", { name: "Tick @Sam ring the garage" });
+  const garage = page.getByRole("button", { name: "Tick Ring the garage Sam" });
   await garage.scrollIntoViewIfNeeded();
   await page.context().setOffline(true);
   await garage.click();
@@ -941,21 +910,19 @@ test("slice 3a on the phone: a Date, a Tick with a date, For you, Waiting on, Ch
   const alertBox = await page.getByRole("alert").boundingBox();
   const toastBox = await page.getByRole("status").boundingBox();
   expect(toastBox && alertBox && toastBox.y >= alertBox.y + alertBox.height).toBe(true);
-  await page.screenshot({ path: "test-results/slice-3a-offline.png" });
   await page.context().setOffline(false);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(lines(page).nth(4)).toHaveText("✓@Sam ring the garageFor you · done by you, today");
-  await page.getByRole("button", { name: "Untick @Sam ring the garage" }).click();
-  await expect(lines(page).nth(4)).toHaveText("@Sam ring the garageFor you");
+  await expect(lines(page).nth(4)).toHaveText("✓Ring the garage SamFor you · done by you, today");
+  await page.getByRole("button", { name: "Untick Ring the garage Sam" }).click();
+  await expect(lines(page).nth(4)).toHaveText("Ring the garage SamFor you");
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.getByRole("button", { name: "‹ Projects" }).click();
   await expect(page.getByRole("button", { name: "Winter tyres 2 for you" })).toBeVisible();
-  await page.screenshot({ path: "test-results/slice-3a-for-you.png" });
   // A Tick ticked is no longer counted for you.
   await page.getByRole("button", { name: "Winter tyres 2 for you" }).click();
-  await page.getByRole("button", { name: "Tick Sam to sort the bins" }).click();
-  await expect(lines(page).nth(3)).toHaveText("✓Sam to sort the binsFor you · done by you, today");
+  await page.getByRole("button", { name: "Tick Sort the bins Sam" }).click();
+  await expect(lines(page).nth(3)).toHaveText("✓Sort the bins SamFor you · done by you, today");
   await page.getByRole("button", { name: "‹ Projects" }).click();
   await expect(page.getByRole("button", { name: "Winter tyres 1 for you" })).toBeVisible();
   expect(errors).toEqual([]);
