@@ -16,12 +16,12 @@ import {
   type Line,
   type LineId,
   type MemberName,
+  type Pasted,
   type PersonId,
   type ProjectId,
   type Reason,
 } from "../domain";
 import { saveWatcher, type Saved } from "../ideas/save-watcher";
-import type { Pasted } from "./AddBox";
 import type { Typed } from "./LineEditor";
 import { whyRefused } from "../refusals";
 import { lineSays } from "./LineShown";

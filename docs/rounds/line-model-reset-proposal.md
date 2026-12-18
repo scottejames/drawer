@@ -1,6 +1,7 @@
 # Line-model reset: words become a cue, once (decided)
 
 **Status:** **Decided by Scott, 17 Dec 2026** ([#95](https://github.com/scottejames/drawer/issues/95)): the reset, the code/AI split, R1–R5 of the Lead's synthesis and Q1–Q4 as recommended. **Where the synthesis and the rules above disagree, the synthesis wins** (no "like the line above", no blank line, names keep their words, Drop, Close, an editable link address).
+**Amended by Scott, 18 Dec 2026 (R1, a list carries on):** see "Amendment to R1" at the end.
 **Why:** the line rules grew too many and too fragile. A line's words did two jobs: what was typed, and where its meaning lived (the "-- ", the date, "@Kit", the ":"). Every edit re-read the words, every date change rewrote them, and every row hid parts of them again. The 3a bugs #25–#27 and the design questions #45, #88–#93 all come from keeping words and fields in step.
 **Builds on:** [ADR 0005](../adr/0005-meaning-inferred-at-entry.md) (to be amended), [`slice-3-proposal.md`](slice-3-proposal.md), [`slice-2-line-rules-and-links.md`](slice-2-line-rules-and-links.md), P6, P14, P19, and the 3a build (uncommitted, in the lead's worktree).
 
@@ -93,3 +94,12 @@ Both reviewers back the model. They agree on five changes, which I recommend tak
 Kept as proposed, against ux-reviewer's biggest cut: an **unmarked date is still a Date**, because appointments are the one kind of date the real world has (P5). The preview shows the year when it isn't this one, and one tap makes the line Plain.
 
 The removal list will be completed from principles-critic's item 6 before any build. The preview shows the real row, plus a short reason for each part that wasn't read.
+
+## Amendment to R1 (Scott, 18 Dec 2026)
+
+After the first live use, Scott: "We seem to have lost the rule that a plain line after a list is another list item." R1 cut "like the line above" because it also turned a pasted "butter" after a Tick into a Tick. A narrower rule is back:
+
+- **A list carries on:** a line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list (never after a Tick, Date, Heading or Waiting on).
+- **Read once, on Add (P19):** the preview shows the bullet and "After a list item"; Plain keeps the line plain, as typed.
+- **A paste:** each line against the one before it as it will be saved, the first against the line it goes after. A blank line ends the list: the line after it is read as if nothing came before it (Scott, 18 Dec).
+- **The server** checks only the shape it's sent, as for a list item typed "- ". No schema change, and stored lines are untouched.

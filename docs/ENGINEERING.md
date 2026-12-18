@@ -62,7 +62,9 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - **Anything that changes something is a button; anything that navigates or gets you out stays a word** (`.link`: ‹ Projects, Go to Ideas, Invite, Sign out, Use a different email, Not now, Close, Cancel).
 - One filled main action per screen (`.btn-primary`: Add, Sign in, Join). Every other action is outlined (`.btn .btn-secondary`): Bring back, Archive, Change, Drop, Undo that change, Add again, Try again (on joining too), and "+ Add a line" full width under the lines. A plain `.btn` with no `.btn-secondary` isn't used. Archive isn't red: it can always be undone.
 - An outlined button's edge is #828c84, at least 3:1 against the card, so it shows on a bright phone.
-- On a row, an action is compact (`.btn-compact`): 44 px (`--row-tap`), narrow, its words on one line and apart from the words before it, so the row doesn't grow; a row keeps 12 px between it and the card's edge.
+- A compact button (`.btn-compact`) is one row tall (`--row-tap`: 44 px, 32 px with a mouse and no touch screen), narrow, its words on one line and apart from the words before it, so a row doesn't grow; a row keeps 12 px between it and the card's edge. That's every `.btn-compact`, on a row or not: Bring back, Undo, Undo adding it, Change, Plain, No date, Try again, Ideas' Add again and Bring back, and Archive.
+- A Project's lines are a compact list: each line is one row tall (`--row-tap`), with no gap between lines, so the row is the tap. 32 px applies only when the main pointer is fine and no pointer is coarse (`pointer: fine`, then `any-pointer: coarse` puts back 44 px); `--tap` (48 px) stays for other buttons.
+- One column: 480 px wide on a phone, 760 px from 700 px wide up. One column for now (the round-10 desk view had two panes; not built yet).
 
 ## 5. Amplify Gen2
 - **No `a.model()` tables** ([MODEL](MODEL.md) §6, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket. Amplify always adds an identity pool and an IAM mode on the API: keep the pool without guest access and its roles without permissions, treat a caller without a user-pool `sub` as nobody, and pin both with CDK assertion tests (`amplify/backend.test.ts`).
@@ -106,6 +108,11 @@ Production holds real family data ([`rounds/prod-deploy-plan.md`](rounds/prod-de
 - **Changing stored data is a migration:** a script in the repo, idempotent, with a test, run first on a copy (a point-in-time restore into a scratch table), then on production with the owner's word. The PR title says "migration needed", and the PR merges only after the migration has run, or the code copes with both shapes.
 - **Nothing is copied from production to the sandbox or the test site.** Test data stays made up.
 - **Only a merge to `main` deploys production.** No sandbox command, manual upload or console edit touches it.
+- **`main` is always fit to deploy.** Fixes and features run side by side, by these rules:
+  - **A production bug fix** is a small PR straight off `main`, with a test that fails without it. It goes ahead of feature work.
+  - **A feature slice** is built on its own branch and worktree, and tried on the sandbox and test site. It merges only when the whole slice is finished and tested; there are no half-built features behind switches. `main` is merged into it as fixes land.
+  - **One feature slice in progress at a time.**
+  - **A report says which site it came from:** `drawer.<DOMAIN>` (production) or `test.drawer.<DOMAIN>` (the test site).
 
 ## 9. Pull requests and CI
 - **One vertical slice per PR, at most about 400 changed lines excluding tests.** Bigger means split.
