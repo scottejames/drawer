@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Docs: fixes and features side by side (18 Dec 2026)
+- **ENGINEERING §8a:** `main` is always fit to deploy. A production fix is a small PR off `main` with a test, ahead of feature work; a feature slice merges only when finished and tested; one slice in progress at a time; reports name the site.
+
 ## Production setup (18 Dec 2026)
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.
