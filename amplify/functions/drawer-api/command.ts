@@ -75,7 +75,7 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
       return lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
     }
     case "changeLine": {
-      // The menu's one Save: never the kind (#95).
+      // The menu's one Save: never the kind.
       const fields = fieldsFrom(sent);
       return lineId && fields && seen ? { type: "changeLine", ...page, lineId, ...fields, ...(lastChange && { lastChange }) } : undefined;
     }

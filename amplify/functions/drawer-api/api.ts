@@ -194,8 +194,8 @@ async function project(repository: Repository, person: PersonId | undefined, sen
 const titleTries = 3;
 
 /**
- * A bare link's title (Scott, 16 Dec): fetched after the line's add was answered, so it never holds up a save, and
- * tried again on a later load if the site couldn't be reached, up to `titleTries` (review 6). Only for a line the
+ * A bare link's title: fetched after the line's add was answered, so it never holds up a save, and
+ * tried again on a later load if the site couldn't be reached, up to `titleTries`. Only for a line the
  * caller can see. The title, or null: none found, or a name was typed.
  */
 async function linkTitle(repository: Repository, person: PersonId | undefined, args: Record<string, unknown> | undefined, titleOf: typeof fetchTitle): Promise<string | null> {
@@ -283,8 +283,11 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
   const idea = named.ideaId ? await repository.ideas(circleId, [named.ideaId]) : [];
   const page = named.projectId ? await repository.projects(circleId, [named.projectId]) : [];
   const lines = named.projectId && named.lines ? await repository.lines(circleId, named.projectId, named.lines) : [];
+  // An Undo of an Add needs every action on its page, to tell whether the Add is still its lines' newest.
+  const added = target[0]?.verb === "line.added" || target[0]?.verb === "lines.added";
+  const onPage = added && named.projectId ? await repository.activityOn(circleId, named.projectId) : [];
   const own = await repository.activity(circleId, [command.id]);
-  return { ...found, ideas: idea, projects: page, lines, activity: [...target, ...own] };
+  return { ...found, ideas: idea, projects: page, lines, activity: [...target, ...onPage, ...own] };
 }
 
 /** What a command names, to be read for it. */

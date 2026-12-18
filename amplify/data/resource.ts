@@ -20,7 +20,7 @@ export const schema = a.schema({
 
   // A Project's page (slice 2). Words are only on the Project and its lines, never on an action.
   Mark: a.customType({ by: a.id().required(), at: a.string().required() }),
-  /** A line's earlier words keep its Waiting on name and link with them, so Undo puts back an old name or address (#95). */
+  /** A line's earlier words keep its Waiting on name and link with them, so Undo puts back an old name or address. */
   EarlierWords: a.customType({ words: a.string().required(), waitOn: a.string(), link: a.ref("Link"), activityId: a.id().required() }),
   Project: a.customType({
     id: a.id().required(),
@@ -49,7 +49,7 @@ export const schema = a.schema({
     done: a.ref("Mark"),
     dropped: a.ref("Mark"),
     link: a.ref("Link"),
-    // Slice 3a (MODEL §3): ids and dates as fields; the Waiting on name is text, with the words. No date in the words (#95).
+    // MODEL §3: ids and dates as fields; the Waiting on name is text, with the words. No date in the words.
     todo: a.id(),
     date: a.string(),
     waitOn: a.string(),
@@ -57,7 +57,7 @@ export const schema = a.schema({
     chased: a.string(),
     ended: a.ref("Mark"),
   }),
-  /** A web address on a line; its words are the name. `title` is fetched by the server (up to 3 tries) for a bare link (Scott, 16 Dec). */
+  /** A web address on a line; its words are the name. `title` is fetched by the server (up to 3 tries) for a bare link. */
   Link: a.customType({ url: a.string().required(), title: a.string() }),
   /** An action's before and after: a line's fields, or a Project's (`removedAt`, `archived`). */
   LineFields: a.customType({
@@ -154,7 +154,7 @@ export const schema = a.schema({
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
   /**
-   * A bare link's title, fetched by the server (up to 3 tries) and stored (Scott, 16 Dec). The phone asks after the line's add
+   * A bare link's title, fetched by the server (up to 3 tries) and stored. The phone asks after the line's add
    * is answered, apart from its save queue. The title, or null.
    */
   linkTitle: a

@@ -122,6 +122,38 @@ describe("Undo of your own Add, to type a line again as another kind (R4, decisi
     expect(lineNow(repository, added)).not.toHaveProperty("removedAt");
   });
 
+  test("once Jo has ticked it and unticked it, Sam's take-back is changedSince: the page's actions are read for it", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    expect(await act(repository, "sub-sam", add())).toEqual(accepted);
+    expect(await act(repository, "sub-jo", { type: "tickLine", id: commandId(2), circleId: home.id, projectId: samsProject.id, lineId: lineId(9) })).toEqual(accepted);
+    expect(await act(repository, "sub-jo", { type: "untickLine", id: commandId(3), circleId: home.id, projectId: samsProject.id, lineId: lineId(9) })).toEqual(accepted);
+    expect(await act(repository, "sub-sam", takeBack(commandId(1)))).toEqual(changedSince);
+    expect(lineNow(repository, added)).not.toHaveProperty("removedAt");
+  });
+
+  test("Sam's own paste is taken back whole; once Jo has chased one of its lines, even undone, it's changedSince", async () => {
+    const paste = (id: Command["id"]): Command => ({
+      type: "addLines",
+      id,
+      circleId: home.id,
+      projectId: samsProject.id,
+      lines: [
+        { lineId: lineId(9), words: "Milk", kind: "plain", position: positions[0] as Position },
+        { lineId: lineId(10), words: "about the quote", waitOn: "Dan", kind: "waitingOn", position: positions[1] as Position },
+      ],
+    });
+    const repository = fakeRepository(people, [page([])]);
+    expect(await act(repository, "sub-sam", paste(commandId(1)))).toEqual(accepted);
+    expect(await act(repository, "sub-sam", takeBack(commandId(1)))).toEqual(accepted);
+    expect(repository.stored(home.id).lines.map((line) => line.removedAt)).toEqual([now, now]);
+
+    const again = fakeRepository(people, [page([])]);
+    expect(await act(again, "sub-sam", paste(commandId(1)))).toEqual(accepted);
+    expect(await act(again, "sub-jo", { type: "chase", id: commandId(2), circleId: home.id, projectId: samsProject.id, lineId: lineId(10) })).toEqual(accepted);
+    expect(await act(again, "sub-jo", takeBack(commandId(2), commandId(3)))).toEqual(accepted);
+    expect(await act(again, "sub-sam", takeBack(commandId(1)))).toEqual(changedSince);
+  });
+
   test("Jo's take-back of Sam's Add is still accepted on the server, as decision 33 lets anyone undo anything; only the menu offers it to Sam alone", async () => {
     const repository = fakeRepository(people, [page([])]);
     expect(await act(repository, "sub-sam", add())).toEqual(accepted);
@@ -182,6 +214,7 @@ describe("refusals have the usual shapes", () => {
   test.each([
     ["whose date isn't a day", { ...changeDate(), date: "2027-02-30" }],
     ["whose date is as typed, not a day", { ...changeDate(), date: "9 Jan" }],
+    ["whose year was half typed", { ...changeDate(), date: "0999-01-09" }],
     ["that is Change date, which is gone (#95)", { type: "changeDate", id: commandId(1), ...on(dentist), from: "2027-01-02", date: "2027-01-09", dateText: "Sat 9 Jan" }],
   ])("a Save %s is refused at the boundary, before any read", async (_what, sent) => {
     const repository = fakeRepository(people, [page()]);

@@ -127,7 +127,7 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
       const items = await query(`C#${circleId}`, "PROJECT#");
       const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
       // A line that can't be read is left out of the list and logged, so one bad item can't hide every Project; its
-      // page read still refuses it (review, 16 Dec).
+      // page read still refuses it.
       const readable = (item: Item): Line[] => {
         try {
           return [lineFrom(item)];
@@ -290,7 +290,7 @@ function updateOf(was: IdeaFields | LineFields, now: IdeaFields | LineFields, { 
     Object.assign(values, { ":words": to.words, ":replaced": [to.replaced], ":earlierLength": to.earlierLength });
     sets.push(`#${wordsField} = :words`, "#earlier = list_append(#earlier, :replaced)");
     conditions.push("size(#earlier) = :earlierLength");
-    // A line's Waiting on name and link go with its words, replaced whole: a line never gains or loses either (#95),
+    // A line's Waiting on name and link go with its words, replaced whole: a line never gains or loses either,
     // and a new address comes with no title, so it's fetched again.
     for (const name of ["waitOn", "link"] as const) {
       if (to[name] === undefined) continue;
@@ -355,7 +355,7 @@ const fields = (value: unknown): IdeaFields | undefined => {
   return archive === undefined ? { state } : { state, archivedIn: archive };
 };
 
-/** Home was stored before Circles had a time zone, so one without is Home's: no migration (review of 3a, finding 1). */
+/** Home was stored before Circles had a time zone, so one without is Home's: no migration. */
 function circleFrom(item: Item): Circle {
   return { id: field(item, "id", idFrom<CircleId>), name: field(item, "name", text), timeZone: optional(item, "timeZone", timeZoneFrom) ?? homeTimeZone };
 }
