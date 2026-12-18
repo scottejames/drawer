@@ -16,8 +16,11 @@ export interface Undoable {
   made?: ProjectId;
 }
 
-/** A toast whose change hasn't been saved yet, beside "Not saved yet", never says it's done (#28, 17 Dec). */
-export const untilSaved = (text: string) => `${text} It'll save when you're back online.`;
+/**
+ * A toast whose change hasn't been saved yet, beside "Not saved yet", never says it's done (#28, 17 Dec): the menu's
+ * "Saved." isn't said at all until it is.
+ */
+export const untilSaved = (text: string) => `${text === "Saved." ? "" : `${text} `}It'll save when you're back online.`;
 
 /** The Projects tab's one toast: each action says what it did, with an Undo of it for 6 seconds. */
 export function useUndoable(act: (command: Command) => Promise<Saved>, circleId: CircleId) {

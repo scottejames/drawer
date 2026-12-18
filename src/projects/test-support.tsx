@@ -16,7 +16,7 @@ export function samAndJo(): { sam: FakeBackend; jo: FakeBackend } {
 }
 
 /** A page someone made through the API from an Idea, as every Project is, with its lines in order. Returns each line's id and add's id. */
-export async function pageBy(backend: FakeBackend, title: string, lines: [string, LineKind, Partial<Pick<PastedLine, "listItem" | "url" | "todo" | "date" | "dateText" | "waitOn">>?][]) {
+export async function pageBy(backend: FakeBackend, title: string, lines: [string, LineKind, Partial<Pick<PastedLine, "listItem" | "url" | "todo" | "date" | "waitOn">>?][]) {
   const projectId = freshId<ProjectId>();
   const madeId = freshId<ActivityId>();
   const sent = async (command: Command) => expect(await backend.api.act(command)).toEqual({ outcome: "accepted" });

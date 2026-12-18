@@ -81,9 +81,6 @@ input:focus { border-color: var(--spruce); outline: none; }
 .problem { color: var(--ink); font-weight: 600; }
 .line .words { flex: 1; min-height: 44px; padding: 10px 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .line h3 { flex: 1; display: flex; }
-/* A blank line: a gap about a third of a line, all of it the tap target. Below the 44 px tap target by Scott's choice (Q15). */
-.line.blank { padding: 0 8px; }
-.line.blank .words { min-height: 18px; padding: 0; }
 .line-editor { flex: 1; display: grid; gap: 4px; padding: 8px 0; }
 .line h3 { font-size: 18px; margin: 8px 0 0; }
 .line h3 .words { font-weight: 700; }
@@ -106,16 +103,20 @@ input:focus { border-color: var(--spruce); outline: none; }
 html:has(.adding) { overflow-anchor: none; }
 .add-box select { flex: 1; min-width: 0; }
 .pasted { margin: 0; padding: 0 0 0 4px; list-style: none; }
-.kind-label { justify-self: start; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-align: left; }
+/* The add box's preview: the row as it will look, in a quiet frame, with Plain beside it (#95). */
+fieldset.add-preview { margin: 0; padding: 0; border: 0; min-width: 0; }
+.line.preview { padding: 0 8px; border-left: 3px solid var(--line); align-items: center; }
+.line.preview.heading .words { font-size: 18px; font-weight: 700; }
+.line.preview .tick-box { display: inline-block; }
 .add-box label { align-self: center; color: var(--muted); }
 select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); font: inherit; padding: 0 8px; }
 /* A label with more than one tap (a Date: a Tick or Plain): each choice is its own word, a full tap tall. */
-fieldset.kind-label { margin: 0; padding: 0 8px; }
-.kind-label .offer { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--spruce); font-weight: 600; text-decoration: underline; }
-/* A Date's day, or a Tick's, before its words: what the line is about at a glance. */
+/* A Date's day, or a Tick's, after its text: what the line is about at a glance. */
 .day { font-weight: 700; color: var(--spruce); }
 .line-words { display: grid; gap: 4px; }
 .line-editor .field-row { flex-wrap: wrap; align-items: center; }
+/* Each box says what it takes: "Words only", Date, For (#95, R5). */
+.line-editor label { flex-basis: 100%; color: var(--muted); font-size: 14px; }
 .line-editor input[type="date"] { flex: 1; min-width: 10em; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); padding: 0 8px; }
 /* A save that's waiting: kept in sight under the sticky tabs (household check, 16 Dec). */
 [role="alert"].stays { position: sticky; top: 49px; z-index: 4; background: var(--paper); margin: 0 -16px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
