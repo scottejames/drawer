@@ -9,7 +9,7 @@ A permanent **Amplify branch deployment of `main`**, separate from the sandbox i
 - **Its own Cognito user pool**, so real sign-ins never mix with test ones. Same settings as the sandbox: email code only, no self-sign-up, answers alike for unknown emails.
 - **Its own DynamoDB table**: on-demand, point-in-time recovery on (35 days), deletion protection on, kept if the stack is deleted (all already in `amplify/backend.ts`; a branch deploy, unlike a sandbox, honours "kept").
 - **Its own AppSync API and Lambda**, the same code as the test site.
-- **The web app**, served by Amplify Hosting from the same build, at **`app.drawer.<DOMAIN>`**. (`drawer.<DOMAIN>` itself already carries the test inbox's MX record, and a CNAME can't share a name with it.)
+- **The web app**, served by Amplify Hosting from the same build, at **`drawer.<DOMAIN>`** (the owner, 18 Dec). To free that name, the test inbox moved to `inbox.drawer.<DOMAIN>` and the test site's certificate to `test.drawer.<DOMAIN>` on its own (done 18 Dec).
 - **Sign-in emails** from the already verified SES domain `drawer.<DOMAIN>`; SES production access is already on.
 - **The seed:** `amplify/seed-home.ts` run once against the new table, making Home with the owner as its first Member. Everyone else joins by invite, from the app.
 
@@ -33,7 +33,7 @@ Slice 4 brings privacy (Just me, Only for). Until then everyone in Home sees eve
 At family scale, a few pounds a month at most (DynamoDB on-demand, Lambda, AppSync, Cognito Essentials for a handful of people, Amplify Hosting builds). The existing £10 budget alert covers the account.
 
 ## Questions for the owner
-1. **Address:** `app.drawer.<DOMAIN>`? (Recommend yes.)
+1. **Address:** `drawer.<DOMAIN>` (decided by the owner, 18 Dec).
 2. **Deploy on merge to `main`** (merge is the word)? Or a manual "release" step after merging? (Recommend on merge: one rule, nothing to forget.)
 3. **Weekly export to S3** as the second copy, kept 90 days? (Recommend yes.)
 4. **Who first:** the owner alone for a few days, then Jo? (Recommend yes: the restore drill happens before Jo joins.)
