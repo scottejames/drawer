@@ -349,9 +349,9 @@ test("Ideas to a Project and back out: capture, make, add and paste, Undo and Re
     await box.fill(line);
     await box.press("Enter");
   }
-  // Each line read on its own words (R1): Torch isn't like the list item above it.
+  // A list carries on: Torch, with no marker of its own, straight after a list item, is one too.
   await pasteOnly(page, "Jack\n- chains\nTorch");
-  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["Jack", "• chainsPlain", "Torch"]);
+  await expect(page.getByRole("list", { name: "Pasted lines" }).getByRole("listitem")).toHaveText(["Jack", "• chainsPlain", "• TorchPlainAfter a list item"]);
   await page.getByRole("button", { name: "Add 3 lines" }).click();
   await expect(lines(page)).toHaveCount(8);
   await expect(page.getByRole("status")).toHaveText("Added 3 lines under Tyres.Undo");

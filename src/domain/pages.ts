@@ -29,7 +29,7 @@ export interface AddLine extends Sent, Shown {
   position: Position;
 }
 
-/** One line of a paste, read alone (`readLine`), with its own id and place. */
+/** One line of a paste, read against the one before it (`readPaste`), with its own id and place. */
 export type PastedLine = Pick<AddLine, "lineId" | "position" | keyof Shown>;
 
 /**
