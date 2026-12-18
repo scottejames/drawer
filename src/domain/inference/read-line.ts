@@ -2,7 +2,7 @@
 // it's stored, and the words typed are disregarded. Nothing ever reads a saved line's text again (P19).
 import { readDate, type LocalDate } from "../dates";
 import { linkIn } from "../links";
-import type { Shown } from "../pages";
+import { lineProblem, type Shown } from "../pages";
 import type { Line } from "../records";
 import { isBlank } from "../words";
 import { forWhom, waitingOnIn, type Named } from "./names";
@@ -20,6 +20,13 @@ export interface TypedLine extends Shown {
   afterListItem?: true;
 }
 
+/** One line as typed, whether its preview's Plain is pressed, and, in a paste, whether a blank line came right before it. */
+export interface Pasted {
+  typed: string;
+  plain?: true;
+  afterBlank?: true;
+}
+
 /** The line a new one goes after, as saved or, in a paste, as it will be. */
 type Before = Pick<Line, "kind" | "listItem" | "dropped">;
 
@@ -34,8 +41,9 @@ const heading = /^([^\s:].*?)\s*:$/u;
  * The one order: a marker at the start ("-- " a Tick, "- " a list item, "waiting on" a Waiting on); else ":" at the
  * end a Heading; else one date a Date; else "@Name" of a Member a Tick for them; else Plain. Inside a Tick, a date is
  * its date and "@Name" who it's for. Only the date and an "@" come out of the words; nothing else is tidied. Then the
- * first web address comes out as the line's link: the kind was read with it in. Last, a line that would be Plain
- * straight after a list item is a list item too: only a list item carries on, and any cue of the line's own wins.
+ * first web address comes out as the line's link: the kind was read with it in. Last, a line that would be Plain,
+ * straight after a list item that isn't dropped, is a list item too: only a list item carries on, and any cue of the
+ * line's own wins (in a paste, a blank line ends the list: `readPaste`).
  */
 export function readLine(typed: string, reading: Reading, before?: Before): TypedLine {
   const line = linked(read(typed.normalize("NFC").trim(), reading));
@@ -43,11 +51,31 @@ export function readLine(typed: string, reading: Reading, before?: Before): Type
   return carriesOn ? { ...line, listItem: true, afterListItem: true } : line;
 }
 
-/** A paste, each line read against the one before it as it will be saved, the first against `before`; Plain where pressed. */
-export function readPaste(pasted: readonly { typed: string; plain?: true }[], reading: Reading, before?: Before): TypedLine[] {
+/** One line as the preview shows it: Plain where pressed, otherwise read against the line before it. */
+export function readTyped({ typed, plain }: Pasted, reading: Reading, before?: Before): TypedLine {
+  return plain ? readAsPlain(typed) : readLine(typed, reading, before);
+}
+
+/**
+ * A paste, each line read against the one before it as it will be saved, the first against `before`. A blank line
+ * ends a list: the line after one is read as if nothing came before it.
+ */
+export function readPaste(pasted: readonly Pasted[], reading: Reading, before?: Before): TypedLine[] {
   const lines: TypedLine[] = [];
-  for (const { typed, plain } of pasted) lines.push(plain ? readAsPlain(typed) : readLine(typed, reading, lines.at(-1) ?? before));
+  for (const each of pasted) lines.push(readTyped(each, reading, each.afterBlank ? undefined : (lines.at(-1) ?? before)));
   return lines;
+}
+
+/** A paste's lines in order. A blank one, as the server finds it, is left out, and the line after it is marked. */
+export function splitPaste(text: string, reading: Reading): Pasted[] {
+  const pasted: Pasted[] = [];
+  let afterBlank = false;
+  for (const typed of text.split(/\r?\n|\r/u)) {
+    const blank = lineProblem(readLine(typed, reading)) === "noWords";
+    if (!blank) pasted.push({ typed, ...(afterBlank && { afterBlank: true as const }) });
+    afterBlank = blank;
+  }
+  return pasted;
 }
 
 function read(words: string, reading: Reading): Omit<TypedLine, "notRead"> & { notRead?: string[] } {

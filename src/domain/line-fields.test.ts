@@ -156,7 +156,7 @@ describe("what's wrong with a line, said the same in the app as the server answe
     expect(lineProblem(line)).toBeUndefined();
   });
 
-  test("none for a bare link that's a list item, as one with no marker after a list item is read: the server takes the kind it's sent", () => {
+  test("none for a list item that's only a link", () => {
     expect(lineProblem({ kind: "plain", listItem: true, words: "", url: "https://pitchup.com" })).toBeUndefined();
   });
 });

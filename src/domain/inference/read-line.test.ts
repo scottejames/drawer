@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import type { LocalDate } from "../dates";
 import { izzy, jo, now, personId, sam } from "../fixtures";
 import type { Member } from "../records";
-import { readAsPlain, readLine, readPaste, type Reading, type TypedLine } from "./read-line";
+import { readAsPlain, readLine, readPaste, splitPaste, type Reading, type TypedLine } from "./read-line";
 
 const theo: Member = { circleId: jo.circleId, personId: personId(5), name: "Theo" };
 const on = (members: readonly Member[] = [sam, jo, izzy, theo]): Reading => ({ today: "2026-12-16" as LocalDate, members });
@@ -267,5 +267,25 @@ describe("after a list item, a line with no cue of its own is a list item too: o
     // Plain on "jam" keeps it as typed, and "tea" after it is Plain too.
     const jamPlain = pasted.map((each) => (each.typed === "jam" ? { ...each, plain: true as const } : each));
     expect(kinds(readPaste(jamPlain, on(), item))).toEqual(["item", "item", "tick", "plain", "item", "item", "plain", "plain"]);
+  });
+
+  test("a paste: a blank line ends the list, so the line after it is read as if nothing came before it", () => {
+    const pasted = splitPaste("- flour\n- eggs\n\nMix it all together.", on());
+    expect(readPaste(pasted, on()).map(({ kind, listItem }) => (listItem ? "item" : kind))).toEqual(["item", "item", "plain"]);
+    // Even the first line, after a blank at the start: not against the list item it goes after.
+    expect(readPaste(splitPaste("\nbutter\neggs", on()), on(), item).map(({ listItem }) => listItem)).toEqual([undefined, undefined]);
+  });
+});
+
+describe("splitting a paste: its lines, each blank one (as the server finds it) left out and marking the line after it", () => {
+  test.each([
+    ["Milk\nEggs", [{ typed: "Milk" }, { typed: "Eggs" }]],
+    ["Milk\r\nEggs\rJam", [{ typed: "Milk" }, { typed: "Eggs" }, { typed: "Jam" }]],
+    ["- flour\n\n  \nMix", [{ typed: "- flour" }, { typed: "Mix", afterBlank: true }]],
+    ["Milk\n-- \u200b\nEggs", [{ typed: "Milk" }, { typed: "Eggs", afterBlank: true }]],
+    ["\nMilk\n", [{ typed: "Milk", afterBlank: true }]],
+    ["\n \n", []],
+  ])("%j", (text, expected) => {
+    expect(splitPaste(text, on())).toEqual(expected);
   });
 });

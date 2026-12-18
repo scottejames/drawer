@@ -1,14 +1,8 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type MouseEvent } from "react";
-import { following, goesAfter, lineProblem, pasteLimit, placedAt, placesFor, readAsPlain, readLine, readPaste, type Command, type Line, type LineId, type LocalDate, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
+import { following, goesAfter, lineProblem, pasteLimit, placedAt, placesFor, readPaste, readTyped, splitPaste, type Command, type Line, type LineId, type LocalDate, type Pasted, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 import { scrollToShow, visibleArea } from "./in-view";
 import { LineShown, lineSays } from "./LineShown";
-
-/** One line of a paste as typed, and whether its preview's Plain is pressed. */
-export interface Pasted {
-  typed: string;
-  plain?: true;
-}
 
 /** The box's state, held by the page so the box can sit under the line just added. */
 export interface Adding {
@@ -24,6 +18,9 @@ export interface Adding {
   /** How far down the screen the box was when Add was tapped: it's kept there, under the finger. */
   heldAt?: number;
 }
+
+/** A pasted line with its Plain let go, a blank line before it still remembered. */
+const unpressed = ({ plain: _plain, ...each }: Pasted): Pasted => each;
 
 /** "1 line", "3 lines". */
 const count = (lines: readonly unknown[]) => `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
@@ -56,10 +53,9 @@ export function AddBox({
 }) {
   const box = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const read = ({ typed, plain }: Pasted) => (plain ? readAsPlain(typed) : readLine(typed, reading));
   // Read against the line it goes after, so a list carries on.
   const before = page.find((line) => line.id === goesAfter(page, adding.where, adding.after));
-  const shown = adding.plain ? readAsPlain(adding.text) : readLine(adding.text, reading, before);
+  const shown = readTyped({ typed: adding.text, ...(adding.plain && { plain: adding.plain }) }, reading, before);
   // Blank as the server finds it: nothing, or only invisible characters after a marker.
   const blank = lineProblem(shown) === "noWords";
   const follows = following(page, adding.where, adding.after);
@@ -151,12 +147,9 @@ export function AddBox({
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;
     event.preventDefault();
-    const pasted = text
-      .split(/\r?\n|\r/u)
-      .map((typed) => ({ typed }))
-      .filter((each) => lineProblem(read(each)) !== "noWords");
+    const pasted = splitPaste(text, reading);
     if (pasted.length === 0) return;
-    if (pasted.some((each) => lineProblem(read(each)) === "tooLong")) return onChange({ ...adding, tooLong: true });
+    if (readPaste(pasted, reading).some((line) => lineProblem(line) === "tooLong")) return onChange({ ...adding, tooLong: true });
     onChange({ ...adding, pasted, tooLong: false });
   }
 
@@ -165,7 +158,7 @@ export function AddBox({
     const tooMany = pasted.length > pasteLimit;
     const lines = readPaste(pasted, reading, before);
     const previews = pasted.flatMap((each, n) => (lines[n] ? [{ ...each, line: lines[n] }] : []));
-    const togglePlain = (n: number) => onChange({ ...adding, pasted: pasted.map((each, m) => (m !== n ? each : each.plain ? { typed: each.typed } : { ...each, plain: true })) });
+    const togglePlain = (n: number) => onChange({ ...adding, pasted: pasted.map((each, m) => (m !== n ? each : each.plain ? unpressed(each) : { ...each, plain: true })) });
     return (
       <div className="add-box">
         <ul className="pasted" aria-label="Pasted lines">

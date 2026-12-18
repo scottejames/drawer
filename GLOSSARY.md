@@ -140,7 +140,7 @@ What's typed at the start of a line to say what it is: "-- " (a Tick), "- " (a l
 _Avoid_: cue (on screen), syntax, command
 
 **kind**:
-What a line is: **Plain**, **List item**, **Tick**, **Waiting on**, **Date** or **Heading**. Read from what's typed, in this order (line-model reset, Scott, 17 Dec, #95): a **marker** at the start first ("-- " a Tick, "- " a list item, "waiting on Dan" a Waiting on); else ":" at the end a Heading; else one date a Date; else "@Jo" a Tick for Jo; else Plain. Each line is read on its own words, with one exception: a line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item, is a list item too. Only a list item carries on (Scott, 18 Dec 2026). The preview shows the line as it will look before Add, with a short reason for anything not read, and one tap makes it **Plain** with every word as typed. The kind never changes after Add.
+What a line is: **Plain**, **List item**, **Tick**, **Waiting on**, **Date** or **Heading**. Read from what's typed, in this order (line-model reset, Scott, 17 Dec, #95): a **marker** at the start first ("-- " a Tick, "- " a list item, "waiting on Dan" a Waiting on); else ":" at the end a Heading; else one date a Date; else "@Jo" a Tick for Jo; else Plain. Each line is read on its own words, with one exception: a line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list (Scott, 18 Dec 2026). The preview shows the line as it will look before Add, with a short reason for anything not read, and one tap makes it **Plain** with every word as typed. The kind never changes after Add.
 _Avoid_: type, format
 
 **Plain**:
@@ -148,7 +148,7 @@ A line that is just words. The default when nothing else applies, and what the p
 _Avoid_: text line, note (a note is in Notes)
 
 **List item**:
-A Plain line shown with a bullet. Typed by starting the line with "- " (line-model reset, Scott, 17 Dec, #95). A list carries on (Scott, 18 Dec 2026): a line with no cue of its own, added straight after a list item, is one too, and the preview says "After a list item"; Plain keeps it plain.
+A Plain line shown with a bullet. Typed by starting the line with "- " (line-model reset, Scott, 17 Dec, #95). A list carries on (Scott, 18 Dec 2026): a line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list. The preview says "After a list item"; Plain keeps it plain.
 _Avoid_: bullet (in product language), point
 
 **Tick**:

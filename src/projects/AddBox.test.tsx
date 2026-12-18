@@ -197,6 +197,15 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     ]);
   });
 
+  test("a paste: a blank line ends the list, so the line after it is Plain (Scott, 18 Dec)", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    fireEvent.paste(box(), { clipboardData: { getData: () => "- flour\n- eggs\n\nMix it all together." } });
+    expect(pastedShown()).toEqual(["• flourPlain", "• eggsPlain", "Mix it all together."]);
+    fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+    await vi.waitFor(() => expect(sam.stored().lines.map(({ words, listItem }) => [words, listItem])).toEqual([["flour", true], ["eggs", true], ["Mix it all together.", undefined]]));
+  });
+
   test("there's no blank line: an empty box adds nothing, by Add or by Enter", async () => {
     const { sam } = samAndJo();
     await adding(sam);

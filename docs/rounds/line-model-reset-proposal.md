@@ -99,7 +99,7 @@ The removal list will be completed from principles-critic's item 6 before any bu
 
 After the first live use, Scott: "We seem to have lost the rule that a plain line after a list is another list item." R1 cut "like the line above" because it also turned a pasted "butter" after a Tick into a Tick. A narrower rule is back:
 
-- **A list carries on:** a line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item, is a list item too. Only a list item carries on; never a Tick, Date, Heading or Waiting on, and not a dropped list item.
+- **A list carries on:** a line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list (never after a Tick, Date, Heading or Waiting on).
 - **Read once, on Add (P19):** the preview shows the bullet and "After a list item"; Plain keeps the line plain, as typed.
-- **A paste:** each line against the one before it as it will be saved, the first against the line it goes after.
+- **A paste:** each line against the one before it as it will be saved, the first against the line it goes after. A blank line ends the list: the line after it is read as if nothing came before it (Scott, 18 Dec).
 - **The server** checks only the shape it's sent, as for a list item typed "- ". No schema change, and stored lines are untouched.

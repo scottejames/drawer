@@ -4,8 +4,8 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 
 ## A list carries on (18 Dec 2026)
 Scott, after the first live use ("a plain line after a list is another list item"); an amendment to R1 of the line-model reset.
-- **A line with no cue of its own, added straight after a list item, is a list item too.** "No cue" means it would otherwise be Plain: no marker, no ":" at the end, no date read, no "@Name" of a Member. Only a list item carries on: a line after a Tick, a Date, a Heading or a Waiting on is still Plain.
-- **The preview shows it first:** the bullet and "After a list item"; Plain keeps the line plain, as typed. A paste reads each line against the one before it.
+- **A line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list.** A line after a Tick, a Date, a Heading or a Waiting on is still Plain.
+- **The preview shows it first:** the bullet and "After a list item"; Plain keeps the line plain, as typed. A paste reads each line against the one before it; a blank line in it ends the list ("- flour", "- eggs", a blank, "Mix it all together." leaves the last Plain).
 - **No schema change:** a list item is stored as before (`listItem` on a Plain line), and stored lines are untouched.
 
 ## Production setup (18 Dec 2026)
