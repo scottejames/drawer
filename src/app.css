@@ -1,4 +1,4 @@
-/* The prototype's look: sage paper, spruce ink, one row style, tap targets of at least 48px. */
+/* The prototype's look: sage paper, spruce ink, one row style, tap targets of at least 48px (44px on a row). */
 :root {
   --paper: #e9eee8;
   --card: #fbfcfa;
@@ -19,6 +19,14 @@
 html { overscroll-behavior-y: contain; }
 body { margin: 0; }
 main { max-width: 480px; margin: 0 auto; padding: 0 16px 80px; }
+/* With a mouse, a row needn't be a finger tall: rows and their actions are a compact list. */
+@media (pointer: fine) {
+  :root { --row-tap: 32px; }
+}
+/* Unless there's a touch screen too (a touch screen laptop): then a row is a finger tall again. */
+@media (any-pointer: coarse) {
+  :root { --row-tap: 44px; }
+}
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #9fb8ae; outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -74,17 +82,19 @@ input:focus { border-color: var(--spruce); outline: none; }
 .tabs [aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--spruce); }
 .back { padding-left: 0; }
 
-/* A Project's page: quiet lines, a tick box big enough to tap, and who did what in small print. */
+/* A Project's page: a compact list. Each line is one tap tall (--row-tap) with no gap between lines, a heading has
+   room above it, and who did what is in small print. */
 .page { list-style: none; margin: 0 0 16px; padding: 8px 4px; background: var(--card); border-radius: 16px; }
-.line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 4px 8px; }
+.line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 10px; padding: 0 8px; }
 .line > p { flex-basis: 100%; margin: 0 0 6px; }
 .problem { color: var(--ink); font-weight: 600; }
-.line .words { flex: 1; min-height: 44px; padding: 10px 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+/* The text's own line height, centred in the tap. */
+.line .words { flex: 1; min-height: var(--row-tap); padding: calc((var(--row-tap) - 1.5em) / 2) 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .line h3 { flex: 1; display: flex; }
 .line-editor { flex: 1; display: grid; gap: 4px; padding: 8px 0; }
-.line h3 { font-size: 18px; margin: 8px 0 0; }
+.line h3 { font-size: 18px; margin: 12px 0 0; }
+.line:first-child h3 { margin-top: 0; }
 .line h3 .words { font-weight: 700; }
-/* A link on a line: its name, one tap target tall. */
 /* A link line is as tall as any other: its words and Change fill the row, with no padding round them. */
 .line .words.linked { padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
 /* Its note under the name, as on other lines, not run on from it. */
@@ -93,8 +103,10 @@ input:focus { border-color: var(--spruce); outline: none; }
 .address { overflow-wrap: anywhere; }
 .meta { display: block; font-size: 13px; color: var(--muted); }
 .line.dropped { color: var(--muted); }
-.tick-box { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--spruce); background: var(--card); color: #fff; font-weight: 700; }
-.tick-box[aria-pressed="true"] { background: var(--spruce); }
+/* The whole row's height is the tap; the box drawn inside it is smaller, so two Ticks in a row don't touch. */
+/* Pulled left by its clear edge, so the box drawn lines up with the text of the lines around it. */
+.tick-box { flex: none; width: var(--row-tap); height: var(--row-tap); margin-left: calc(var(--row-tap) / -8); padding: 0; border: calc(var(--row-tap) / 8) solid transparent; border-radius: calc(var(--row-tap) / 8 + 6px); background: var(--card) padding-box; box-shadow: inset 0 0 0 2px var(--spruce); color: #fff; font-weight: 700; }
+.tick-box[aria-pressed="true"] { background: var(--spruce) padding-box; }
 .tick-box[aria-pressed="true"] + .words { color: var(--muted); }
 .add-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0; }
 .add-inline { list-style: none; padding: 0 8px; }
@@ -118,3 +130,9 @@ select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; bor
 .line-editor input[type="date"] { flex: 1; min-width: 10em; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); padding: 0 8px; }
 /* A save that's waiting: kept in sight under the sticky tabs. */
 [role="alert"].stays { position: sticky; top: 49px; z-index: 4; background: var(--paper); margin: 0 -16px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+
+/* Wider than a phone: one wider column, not two, and the toast as wide as it. Last, so it wins over the phone's. */
+@media (min-width: 700px) {
+  main { max-width: 760px; }
+  .toast { max-width: 728px; }
+}
