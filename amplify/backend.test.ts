@@ -430,10 +430,11 @@ describe("the nightly clean-up (MODEL §7)", () => {
         Effect: "Allow",
         Action: "dynamodb:Scan",
         Resource: { "Fn::GetAtt": [table, "Arn"] },
-        // Only the attributes store.ts's Scan names: the projected id, and the SK its filter reads.
+        // Only the attributes store.ts's Scan names: the projected id, and the SK its filter reads. DynamoDB counts the
+        // table's keys as read too, so PK must be listed or every Scan is refused (seen on the sandbox).
         Condition: {
           StringEquals: { "dynamodb:Select": "SPECIFIC_ATTRIBUTES" },
-          "ForAllValues:StringEquals": { "dynamodb:Attributes": ["id", "SK"] },
+          "ForAllValues:StringEquals": { "dynamodb:Attributes": ["id", "PK", "SK"] },
         },
       },
       {

@@ -197,4 +197,19 @@ describe("the sweep's own limits", () => {
     // One line with a phrase to alarm on, the Circle's id and the error's name: never a key or the words stored.
     expect(logged.mock.calls).toEqual([[`clean-up failed for a Circle: ${runners.id} (Error)`]]);
   });
+
+  test("when the Circles can't be listed, it logs one failed line by the error's name only and ends without erasing anything", async () => {
+    // Seen on the sandbox: the first run's Scan was refused (AccessDeniedException) and the raw error, which names the
+    // table and the role, went to the log as an unhandled crash.
+    const { repository, store } = family();
+    await act(repository, "sub-sam", add(1, "Ring Smiths Garage"));
+    await act(repository, "sub-sam", on("dropLine", 1));
+    const refused = Object.assign(new Error("User: arn:aws:sts::1:assumed-role/sweeper is not authorized to perform: dynamodb:Scan"), { name: "AccessDeniedException" });
+    store.circles = () => Promise.reject(refused);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    expect(await run(store)).toEqual({ ...nothing, circles: 0 });
+    expect(logged.mock.calls).toEqual([["clean-up failed: could not list Circles (AccessDeniedException)"]]);
+    expect(words(repository)).toEqual(["Ring Smiths Garage"]);
+  });
 });

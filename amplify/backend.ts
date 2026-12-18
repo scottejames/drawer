@@ -63,7 +63,8 @@ lambda.addToRolePolicy(
 
 // Exactly what the nightly clean-up's store.ts does: find the Circles, read one, and erase (MODEL §7). No put.
 backend.sweeper.addEnvironment("DRAWER_TABLE", table.tableName);
-// The Scan sees only the attributes it names; everything else stays inside a Circle's partition (`C#…`).
+// The Scan sees only the attributes it names; everything else stays inside a Circle's partition (`C#…`). DynamoDB
+// counts the table's keys among a request's attributes, so both PK and SK must be listed (ENGINEERING §5).
 const sweeperLambda = backend.sweeper.resources.lambda;
 sweeperLambda.addToRolePolicy(
   new PolicyStatement({
@@ -71,7 +72,7 @@ sweeperLambda.addToRolePolicy(
     resources: [table.tableArn],
     conditions: {
       StringEquals: { "dynamodb:Select": "SPECIFIC_ATTRIBUTES" },
-      "ForAllValues:StringEquals": { "dynamodb:Attributes": ["id", "SK"] },
+      "ForAllValues:StringEquals": { "dynamodb:Attributes": ["id", "PK", "SK"] },
     },
   }),
 );

@@ -36,13 +36,20 @@ interface Tally {
 
 export async function sweep(store: SweepStore, clock: () => number, deadline: number): Promise<Tally> {
   const tally: Tally = { circles: 0, lines: 0, actions: 0, unnamed: 0, ideas: 0, conflicts: 0, failed: 0, stopped: false };
-  for (const circleId of await store.circles()) {
+  let circleIds: CircleId[];
+  try {
+    circleIds = await store.circles();
+  } catch (error) {
+    console.error(`clean-up failed: could not list Circles (${nameOf(error)})`);
+    return tally;
+  }
+  for (const circleId of circleIds) {
     try {
       if (clock() >= deadline || (await circle(circleId)) === "stopped") return { ...tally, stopped: true };
       tally.circles += 1;
     } catch (error) {
       tally.failed += 1;
-      failed(circleId, error instanceof Error ? error.name : "unknown error");
+      failed(circleId, nameOf(error));
     }
   }
   return tally;
@@ -69,6 +76,11 @@ export async function sweep(store: SweepStore, clock: () => number, deadline: nu
     }
     return "done";
   }
+}
+
+/** Only the error's name: its message can name a stored key, the table or the role. */
+function nameOf(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown error";
 }
 
 /**
