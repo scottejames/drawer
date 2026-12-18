@@ -1,6 +1,6 @@
-# Production plan: Drawer for real use (proposal)
+# Production plan: Drawer for real use (decided)
 
-**Status:** Proposed, 18 Dec 2026. The owner decided to go to production now, before slice 4 ("I need to use it for real"); the details below are for his decision. Nothing is created until he says go.
+**Status:** **Decided by the owner, 18 Dec 2026**: production now, before slice 4 ("I need to use it for real"), with every answer below as recommended.
 **Builds on:** [`backend-deploy-plan.md`](backend-deploy-plan.md) (the sandbox and the test site), [ADR 0003 §4.3 and §7](../adr/0003-data-model-and-privacy.md) (the table and sign-in), P18 (the AWS way).
 **Order:** the line-model reset (#95) merges first, so production starts on the current model and no saved line ever needs migrating from 3a.
 
@@ -32,8 +32,8 @@ Slice 4 brings privacy (Just me, Only for). Until then everyone in Home sees eve
 ## Cost
 At family scale, a few pounds a month at most (DynamoDB on-demand, Lambda, AppSync, Cognito Essentials for a handful of people, Amplify Hosting builds). The existing £10 budget alert covers the account.
 
-## Questions for the owner
-1. **Address:** `drawer.<DOMAIN>` (decided by the owner, 18 Dec).
-2. **Deploy on merge to `main`** (merge is the word)? Or a manual "release" step after merging? (Recommend on merge: one rule, nothing to forget.)
-3. **Weekly export to S3** as the second copy, kept 90 days? (Recommend yes.)
-4. **Who first:** the owner alone for a few days, then Jo? (Recommend yes: the restore drill happens before Jo joins.)
+## Decided (the owner, 18 Dec 2026)
+1. **Address:** `drawer.<DOMAIN>`.
+2. **Deploy on merge to `main`:** merging is the word.
+3. **Weekly export to S3** as the second copy, kept 90 days.
+4. **Who first:** the owner alone for a few days, then Jo, after the restore drill.
