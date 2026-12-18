@@ -20,6 +20,6 @@ For agents building or reviewing code. Read the **core** first, then only the ro
 | Tests, PRs, CI, the live check | [ENGINEERING](ENGINEERING.md) §7, §9, §10 |
 | A decision the code already made (numbered 1…) | [`src/domain/README.md`](../src/domain/README.md) "Decisions" |
 | How a screen should look | the round-10 prototype ([`prototype/`](../prototype/)) and [`rounds/round-10.md`](rounds/round-10.md), plus any later decision file in `rounds/` |
-| Something parked for later | [LATER](LATER.md) |
+| Something open or parked for later | [GitHub issues](https://github.com/scottejames/drawer/issues) (label `later` for parked ideas) |
 
 **History, not for building:** ADRs 0003, 0004 and 0006 (merged into MODEL), [`rounds/`](rounds/) other than the current slice and round 10, [`reviews/`](reviews/), [`spikes/`](spikes/), [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), [`SCENARIOS.md`](SCENARIOS.md), [`BUILD-NOTES.md`](BUILD-NOTES.md) and [`CHANGELOG.md`](../CHANGELOG.md). Read them only to find out why something was decided.

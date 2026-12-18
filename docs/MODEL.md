@@ -186,7 +186,7 @@ The old value moves to `earlier` with reason **`wrong`** (never true) or **`chan
 
 ### 6.3 Joining a Circle
 - **No self-sign-up.** A one-off seed creates Home and Scott's Person and Member (`PK = SEED`, `SK = HOME` stops it running twice). Everyone else joins by Invite. Any current Member can invite.
-- An accepted invite creates the person in Cognito (`AdminCreateUser`, email verified, no message) so they can sign in by code. These accounts are uncapped and stay (accepted at friends-only scale; LATER.md).
+- An accepted invite creates the person in Cognito (`AdminCreateUser`, email verified, no message) so they can sign in by code. These accounts are uncapped and stay (accepted at friends-only scale; a `later` issue).
 - A signed-in person with no Circle sees the Circles their verified email has a working invite to, by name only (`invitedTo`), or "Ask someone for an invite".
 - **`joinCircle(token?, circleId?, name)`**, exactly one of token or Circle: (1) find the invite (by token hash, or through the caller's own `EMAIL#` lookup); (2) check it exists, hasn't expired, and its email equals the caller's verified Cognito email (read with `AdminGetUser`); (3) take the Circle from the invite, never the request; (4) check the name is free; (5) in one transaction: delete the invite (condition: exists and unexpired), create `NAME#` (`attribute_not_exists`), the Person and `COGNITO#` if new, the `MEMBER#` and `PERSON#` items, and the activity.
 - **Every invite failure is one answer:** "This invite doesn't work. Ask for a new one." "That name's taken" is reachable only after the invite works. A join sent again after it worked is answered as success.
@@ -203,7 +203,7 @@ Plain search (St2) runs in the Lambda. If AI Ask (St3) exceeds AppSync's ~30 s, 
 - **Taking back an edit pushes, never pops:** the words it replaces go onto `earlier` under the take-back's own id, so a take-back can itself be taken back. Every change of a line or title adds to `earlier`, and the editor sends the change it saw (decision 29).
 - **Taking back a create** sets `removedAt`, only while the record is exactly as created (decision 31). Its children are hidden with it.
 - **Where you take things back:** where the thing lives. **Undo** for a live mark, **Bring back** for something struck through (a dropped line, "No longer waiting on Dan"). Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu (Scott, 16 Dec), and anyone may still take back anything (decision 33). Undo on a ticked line, the Archived and Later rows, Bring back on a dropped line, Bring back on "No longer waiting on Dan" (the Undo of Still waiting? No), a Fact's earlier values, the Suggestion ("Looks right · Undo"), "Combined into Christmas · Separate again". Slice 1 offers no Undo of capturing an Idea.
-- **Removal is always soft.** Any Member can drop a line or remove a note they can see; an Idea only by its author. Hard deletion only for a whole Circle. No erasure machinery (deferred, LATER.md).
+- **Removal is always soft.** Any Member can drop a line or remove a note they can see; an Idea only by its author. Hard deletion only for a whole Circle. No erasure machinery (deferred, a `later` issue).
 - **Not recorded:** `seen` updates.
 - Volume: about 10k activity records a year for a busy family. Kept forever.
 
@@ -244,11 +244,6 @@ Under their own partition keys: `COGNITO#{sub}` / `PERSON` → `personId`; `PERS
 **Two-way** (a migration or a code change): single table vs per-model tables; adding a GSI; option A vs per-record reader lists; one `act` mutation vs typed ones; position key format; Tags and links as arrays; fields dropped by the §2 rule (they can be backfilled from the activity record); encryption key; Later choices; one Circle per person in v1.
 
 ## 10. Still open
-Each is settled before the slice that needs it, with Scott:
-- `pinnedLineId` (3b): whether ticking or dropping the pinned line clears it in the same write; whether an Undo restores the pin only if none has been set since; how to unpin other than pinning another line. Settled: a dropped pinned line leaves no next step, and a card open at the time says "That step was dropped".
-- What the asked person sees first, and on a past Date with an ask nobody answered (3b).
-- "@Jo" when Jo can't see the page: a Tick with no `todo`, or Plain? (Slice 4, with Only for.)
-- Undo of taking someone off: all or nothing? (Slice 4.)
-- Setting or clearing `sharedWith` as one guarded write. (Slice 4.)
+Each is settled with Scott before the slice that needs it, and tracked as a GitHub issue labelled [`decision`](https://github.com/scottejames/drawer/issues?q=is%3Aissue+label%3Adecision) (#78–#82 came from this list on 17 Dec 2026).
 
 **Settled 16 Dec 2026** ([`rounds/slice-3-proposal.md`](rounds/slice-3-proposal.md)): Undo for Fine by me ("Take back" retired); "was 12 Jan" comes from the activity's `before.date`, so there's no `was?`; one person per ask; no replies to notes in slice 3; Waiting on's fields (§3) and Still waiting? No in place of "They replied"; the Circle's time zone; `Idea.earlier`.

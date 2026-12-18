@@ -1,6 +1,6 @@
 # Drawer: product spec (v0.2, 2026-12-15)
 
-Words in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md) (back to Scott's own words after round 3, 14 Dec 2026: Idea, Project, Step, Notes, Info). The rules every decision is tested against are in [`PRINCIPLES.md`](PRINCIPLES.md). Questions we'll settle by prototype are in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), and parked ideas are in [`LATER.md`](LATER.md).
+Words in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md) (back to Scott's own words after round 3, 14 Dec 2026: Idea, Project, Step, Notes, Info). The rules every decision is tested against are in [`PRINCIPLES.md`](PRINCIPLES.md). Questions we'll settle by prototype are in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), and parked ideas are [`later` issues](https://github.com/scottejames/drawer/issues?q=is%3Aissue+label%3Alater).
 
 ## 1. The problem
 Big household jobs (get the car fixed, sort Christmas) are overwhelming as a whole, so they get avoided. What usually stops them is small friction: where's the log book, what's the reg, what's the garage's number? Information also gets lost: next time the car breaks, nobody remembers which garage was good.
@@ -96,4 +96,4 @@ An installable web app (one codebase for phone and desktop) on AWS serverless, w
 Simulated users run the [scenarios](SCENARIOS.md) at the end of every stage.
 
 ## 12. Not in v1
-See [`LATER.md`](LATER.md): email-in, WhatsApp, the share sheet, more link types, and several Circles per person (v1 builds only Home, but the model is designed for several; see §9).
+See the [`later` issues](https://github.com/scottejames/drawer/issues?q=is%3Aissue+label%3Alater): email-in, WhatsApp, the share sheet, more link types, and several Circles per person (v1 builds only Home, but the model is designed for several; see §9).

@@ -16,7 +16,7 @@ Scott's decisions A to F on the review ([#95](https://github.com/scottejames/dra
 - **Every Undo reads its page's actions**, a refused one included, so a refusal costs the same reads whatever it found.
 - **A range isn't a date:** "Camp 12-14 Jan" (or "12–14 Jan", "Mon 12-Wed 14 Jan") stays as words, and the preview says "12-14 Jan is a range, kept as words". It used to read 14 Jan, leaving "Camp 12-".
 - **With the keyboard up, the preview stays in sight while you type:** a box low on the page used to have its preview, reasons and Where under the keyboard, so Add was tapped unseen. The page now scrolls up just enough, the box staying in sight; nothing moves when they're in sight already, or as the box opens.
-- **Code:** comments say the rule, not who decided it or when (slop rule 15); one `lineProblem` for the phone and the server; `readLine` on one path.
+- **Code:** comments say the rule, not who decided it or when (slop rule 20); one `lineProblem` for the phone and the server; `readLine` on one path.
 
 ## The line-model reset (built 18 Dec 2026, not yet deployed)
 Scott's reset ([#95](https://github.com/scottejames/drawer/issues/95), [`docs/rounds/line-model-reset-proposal.md`](docs/rounds/line-model-reset-proposal.md), ADR 0005 amended). A line's typed words are read once, on Add, into its kind, text and fields, then disregarded. **The GraphQL schema changed (`dateText` gone, `earlier` carries the link): the sandbox needs a redeploy; old test data isn't migrated (the test Circle starts empty).**
@@ -25,6 +25,11 @@ Scott's reset ([#95](https://github.com/scottejames/drawer/issues/95), [`docs/ro
 - **Rows** show the text, then the day ("Pay by · Tue 12 Jan"); "Waiting on Dan" then its text.
 - **The line's menu edits the line in its own terms:** a "Words only" box that's never read, then only that kind's fields (a Tick's date and For; a Date's day; a Waiting on's name, I chased them, Still waiting? No; a link's name and address). One **Save** ("Saved."), **Drop**, **Close**, and **Undo adding it** for whoever added the line. The kind never changes. Nothing typed in the menu is kept on the phone.
 - **Server:** `changeDate` and `dateText` are gone; `changeLine` carries the text and the kind's fields, never the kind; Undo puts an old link back.
+
+## Docs: open items move to GitHub issues (17 Dec 2026)
+- Everything still open (slice 3a's review and live-check findings, decisions for Scott, design questions, nits, live checks owed, and the parked ideas from `docs/LATER.md`, the AI spike questions and MODEL §10) is now a GitHub issue, #25–#82, with labels. LATER.md, OPEN-QUESTIONS.md and MODEL §10 point to them instead of listing them. CLAUDE.md: the lead files checked findings as issues; a fixing PR says "Fixes #N".
+- **PRINCIPLES:** P2 and P11 reworded by Scott without "Step" (the next step, moving lines around); meaning unchanged. Fixes #38.
+- **ENGINEERING §3:** slop rules 15–19 (one rule one function; a test next to what it can break; exports need an importer; placeholders name their PR; one function per window of days). Fixes #39.
 
 ## Slice 3a: dates, Waiting on and "for you" (16 Dec 2026)
 Scott's slice 3a decisions ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md), ADR 0005's one table), on the phone, the server and the domain. Tested with the in-memory fakes; nothing has touched AWS. **The GraphQL schema changed: the sandbox needs a redeploy.** No migration: Home's stored item has no time zone, and is read as Europe/London.

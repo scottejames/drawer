@@ -98,7 +98,7 @@ What's been said and done on a Project, newest first, including whatever is writ
 _Avoid_: Updates (UX review 1's word), Log (the original word), comments, history
 
 **Context chip** *(internal name)*:
-A filter showing only the Ticks that fit the moment you're in, such as "📞 Calls" or "Out and about". **Held** (LATER.md): Scott chose three tabs after round 3. Nothing stores a context any more (ADR 0006).
+A filter showing only the Ticks that fit the moment you're in, such as "📞 Calls" or "Out and about". **Held** (a `later` issue): Scott chose three tabs after round 3. Nothing stores a context any more (ADR 0006).
 _Avoid_: What fits now (the old section)
 
 **Date**:
@@ -114,7 +114,7 @@ Changing a Date's or a Tick's date, in the line's menu: pick the day in its **Da
 _Avoid_: Move date (retired 16 Dec), reschedule
 
 **Delete**:
-Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Removing something for good is in [`docs/LATER.md`](docs/LATER.md).
+Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Removing something for good is parked in issue [#73](https://github.com/scottejames/drawer/issues/73).
 _Avoid_: Dismiss (the old word)
 
 **Taking back** *(internal)*:
@@ -205,7 +205,7 @@ _Avoid_: unread, notification, badge
 ## Links
 
 **Blocked by**:
-A link meaning one Project cannot really start until another is done (wrapping presents is blocked by buying them). Between Projects only; between Ticks it's parked in LATER.md.
+A link meaning one Project cannot really start until another is done (wrapping presents is blocked by buying them). Between Projects only; between Ticks it's parked as a `later` issue.
 _Avoid_: Depends on, prerequisite
 
 **Related**:
