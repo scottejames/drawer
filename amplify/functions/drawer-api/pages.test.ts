@@ -310,7 +310,7 @@ describe("the Idea side of Make a Project, raced", () => {
 });
 
 describe("the same reads for missing and not-yours", () => {
-  test("Jo's Undo of Sam's Make a Project (his Idea, not hers) reads exactly what an Undo of nothing reads, the page's lines included", async () => {
+  test("Jo's Undo of Sam's Make a Project (his Idea, not hers) reads exactly what an Undo of nothing reads, the page's lines and actions included", async () => {
     const idea = ideaBy(sam, 1);
     const repository = () => fakeRepository(people, [homeWith({ ideas: [idea] })]);
     const making: Command = { type: "makeProject", id: commandId(1, nowMs - minutes), circleId: home.id, ideaId: idea.id, projectId: projectId(5) };
@@ -321,8 +321,10 @@ describe("the same reads for missing and not-yours", () => {
 
     expect(await act(made, "sub-jo", takeBack(making.id))).toEqual(notFound);
     expect(await act(missing, "sub-jo", takeBack(commandId(9)))).toEqual(notFound);
-    expect(made.reads).toEqual(missing.reads);
-    expect(made.reads.map(([read]) => read)).toContain("lines");
+    // Every Undo reads its page's actions too: here Sam's page's, which Jo can open anyway, so only their count differs.
+    const counted = (reads: typeof made.reads) => reads.map(([read, count]) => (read === "activityOn" ? [read] : [read, count]));
+    expect(counted(made.reads)).toEqual(counted(missing.reads));
+    expect(made.reads.map(([read]) => read)).toEqual(expect.arrayContaining(["lines", "activityOn"]));
   });
 
   test("a command on a hidden Project reads what one on a missing Project reads", async () => {

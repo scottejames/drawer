@@ -205,6 +205,9 @@ describe("refusals have the usual shapes", () => {
     ["a Save that gives a Date someone to do it", { ...changeDate(), todo: jo.personId } as Command, invalid],
     ["a chase of a line that isn't a Waiting on", { type: "chase", id: commandId(2), ...on(dentist) } as Command, changedSince],
     ["Still waiting? No on a line on another page", { ...stopWaiting(), projectId: josProject.id } as Command, notFound],
+    // Words nobody can see are sent as "", so these are refused rather than shown as an empty name or " · Tue 12 Jan".
+    ["an Add of a link with invisible words", { type: "addLine", id: commandId(1), circleId: home.id, projectId: samsProject.id, lineId: lineId(9), words: "\u200b", url: "https://pitchup.com", kind: "plain", position: positions[0] } as Command, invalid],
+    ["a Save of a Date with invisible words", { ...changeDate(), words: "\u200b" } as Command, invalid],
   ])("%s", async (_what, command, reason) => {
     const repository = fakeRepository(people, [page()]);
     expect(await act(repository, "sub-sam", command)).toEqual(reason);

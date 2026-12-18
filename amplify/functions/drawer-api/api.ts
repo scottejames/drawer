@@ -283,9 +283,9 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
   const idea = named.ideaId ? await repository.ideas(circleId, [named.ideaId]) : [];
   const page = named.projectId ? await repository.projects(circleId, [named.projectId]) : [];
   const lines = named.projectId && named.lines ? await repository.lines(circleId, named.projectId, named.lines) : [];
-  // An Undo of an Add needs every action on its page, to tell whether the Add is still its lines' newest.
-  const added = target[0]?.verb === "line.added" || target[0]?.verb === "lines.added";
-  const onPage = added && named.projectId ? await repository.activityOn(circleId, named.projectId) : [];
+  // Every Undo reads its page's actions (an Add needs them, to tell whether it's still its lines' newest), even one
+  // naming nothing, so a refusal costs the same reads whatever it found.
+  const onPage = command.type === "takeBack" && named.projectId ? await repository.activityOn(circleId, named.projectId) : [];
   const own = await repository.activity(circleId, [command.id]);
   return { ...found, ideas: idea, projects: page, lines, activity: [...target, ...onPage, ...own] };
 }

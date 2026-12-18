@@ -1,5 +1,5 @@
 // The one-off seed (ADR 0003 §4.3, "Joining a Circle"): creates Home and its first Member, the
-// person whose Cognito user Scott has just made. Run only by Scott; see the backend deploy plan.
+// person whose Cognito user the owner has just made. Run only by the owner; see the backend deploy plan.
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { existsSync, readFileSync } from "node:fs";
 import { DynamoDBDocumentClient, TransactWriteCommand, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
