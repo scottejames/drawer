@@ -5,7 +5,10 @@ backend:
       commands:
         - nvm install 24
         - nvm use 24
-        - npm ci
+        # As in CI: npm ci rejects the lockfile (an Amplify package is published missing a dependency),
+        # so install normally and fail if the lockfile changed.
+        - npm install --no-audit --no-fund
+        - git diff --exit-code package-lock.json
     build:
       commands:
         - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
