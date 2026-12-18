@@ -2,6 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Compact lines, wider on a laptop (18 Dec 2026)
+Scott, from real use on a laptop: "lists should be compact" and "better use the screen estate when we are not on mobile". Layout only; nothing behaves differently.
+- **A Project's lines sit one row apart**, with no gap between them: 44 px a line on a touch screen (was 54), still a full tap; 32 px with a mouse and no touch screen. A touch screen laptop keeps 44 px. A heading has a little room above it. A tick box is drawn smaller inside its tap, lined up with the text, so two Ticks in a row don't touch.
+- **Every compact button is one row tall**, so with a mouse and no touch screen they're 32 px too: Bring back, Undo, Undo adding it, Change, Plain, No date, Try again, Ideas' Add again and Bring back, and Archive.
+- **Wider than a phone (700 px and up), the page is one column 760 px wide** (was 480), and the toast is as wide. A phone is unchanged. One column for now: the round-10 desk view's two panes aren't built yet.
+
 ## Docs: fixes and features side by side (18 Dec 2026)
 - **ENGINEERING §8a:** `main` is always fit to deploy. A production fix is a small PR off `main` with a test, ahead of feature work; a feature slice merges only when finished and tested; one slice in progress at a time; reports name the site.
 
