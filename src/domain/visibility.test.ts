@@ -148,11 +148,11 @@ describe("what a Member sees", () => {
     expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), tick(3)], activity: [], ...namesFor(jo) });
   });
 
-  test("the line Jo has open goes back in its place, as she opened it, when it's gone from the page; never twice", () => {
-    const opened = tick(2);
-    expect(keepingOpen([tick(1), tick(3)], opened)).toEqual([tick(1), opened, tick(3)]);
-    expect(keepingOpen([tick(1), tick(2, { done: done }), tick(3)], opened)).toEqual([tick(1), tick(2, { done: done }), tick(3)]);
-    expect(keepingOpen([tick(1)], undefined)).toEqual([tick(1)]);
+  test("the lines Jo has open, or a refused Save on, go back in their places, as she had them, when gone from the page; never twice", () => {
+    expect(keepingOpen([tick(1), tick(3)], [tick(2)])).toEqual([tick(1), tick(2), tick(3)]);
+    expect(keepingOpen([tick(3)], [tick(4), tick(1), tick(4)])).toEqual([tick(1), tick(3), tick(4)]);
+    expect(keepingOpen([tick(1), tick(2, { done: done }), tick(3)], [tick(2)])).toEqual([tick(1), tick(2, { done: done }), tick(3)]);
+    expect(keepingOpen([tick(1)], [])).toEqual([tick(1)]);
   });
 
   test("a page brings the actions on it, newest first, for Undo on a line and who changed it since", () => {

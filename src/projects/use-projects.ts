@@ -36,6 +36,12 @@ export interface Notice {
   lineId?: LineId;
 }
 
+/** A Save the server refused: what was typed, and the line as it was, kept on its page till its menu opens again. */
+interface RefusedSave {
+  typed: Typed;
+  line: Line;
+}
+
 export interface Held {
   /** The Projects read so far, the lines and actions of the pages opened, and every change made here since. */
   snapshot: CircleSnapshot;
@@ -51,8 +57,8 @@ export interface Held {
   unsaved: Partial<Record<LineId, number>>;
   /** Pastes the server refused, waiting to be shown again on their page. */
   refusedPastes: Partial<Record<ProjectId, readonly Pasted[]>>;
-  /** What was typed in a line's menu whose Save the server refused, held in memory until its menu opens again. */
-  refusedSaves: Partial<Record<LineId, Typed>>;
+  /** Saves the server refused, held in memory until each line's menu opens again. */
+  refusedSaves: Partial<Record<LineId, RefusedSave>>;
   /** Each Project's open Ticks for you, as the list last read it ("2 for you"). */
   forYou: Partial<Record<ProjectId, number>>;
 }
@@ -301,7 +307,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     /** Only that paste: one refused since is still to be shown. */
     pasteShown: (projectId: ProjectId, lines: readonly Pasted[]) =>
       change((now) => (now.refusedPastes[projectId] === lines ? { ...now, refusedPastes: { ...now.refusedPastes, [projectId]: undefined } } : now)),
-    saveRefused: (lineId: LineId, typed: Typed) => change((now) => ({ ...now, refusedSaves: { ...now.refusedSaves, [lineId]: typed } })),
+    saveRefused: (line: Line, typed: Typed) => change((now) => ({ ...now, refusedSaves: { ...now.refusedSaves, [line.id]: { line, typed } } })),
     /** The line's menu is open, with what was held, if anything. */
     saveShown: (lineId: LineId) => change((now) => (now.refusedSaves[lineId] === undefined ? now : { ...now, refusedSaves: { ...now.refusedSaves, [lineId]: undefined } })),
   };

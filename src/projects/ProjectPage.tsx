@@ -91,7 +91,8 @@ export function ProjectPage({
   };
   const takeBack = (text: string, activityId: ActivityId, undoing = false) => void perform(text, { type: "takeBack", id: freshId(), circleId, activityId }, undoing);
   const who = (person: PersonId) => (person === reader ? "you" : projects.nameOf(person));
-  const keep = opened !== undefined && (opened.id === editing || projects.refusedSaves[opened.id] !== undefined) ? opened : undefined;
+  const held = Object.values(projects.refusedSaves).flatMap((refused) => (refused?.line.projectId === projectId ? [refused.line] : []));
+  const keep = opened !== undefined && opened.id === editing ? [opened, ...held] : held;
   const lines = page?.outcome === "found" ? keepingOpen(page.lines, keep) : [];
   const runs = reader ? addedRuns(lines, reader) : new Map<string, number>();
   /** An archived Project is read-only, with one button, Bring back. */
@@ -110,7 +111,10 @@ export function ProjectPage({
   }
   // A refused Save opens its menu again with what was typed, here or on coming back, once no other menu is open.
   const refusedSave = editable && editing === undefined ? lines.find((line) => projects.refusedSaves[line.id] !== undefined) : undefined;
-  if (refusedSave) setEditing(refusedSave.id);
+  if (refusedSave) {
+    setEditing(refusedSave.id);
+    setOpened(refusedSave);
+  }
   const { saveShown } = projects;
   useEffect(() => {
     if (editing !== undefined) saveShown(editing);
@@ -214,8 +218,8 @@ export function ProjectPage({
                     who={who}
                     when={(at) => dayWord(at, now)}
                     perform={perform}
-                    onRefused={(draft) => projects.saveRefused(line.id, draft)}
-                    held={projects.refusedSaves[line.id]}
+                    onRefused={(draft) => projects.saveRefused(line, draft)}
+                    held={projects.refusedSaves[line.id]?.typed}
                     typing={typed}
                     said={byLine && notice?.lineId === line.id ? said : undefined}
                     members={forList(line)}

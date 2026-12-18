@@ -95,12 +95,12 @@ export function projectPage(person: PersonId, projectId: ProjectId, snapshot: Ci
 }
 
 /**
- * The page's lines with the one the reader has open put back in its place, as it was when opened, if someone
- * dropped or ended it meanwhile: it stays till they close it, so their Save is answered and their words aren't lost.
+ * The page's lines with those the reader has open, or has a refused Save on, put back in their places, as they were,
+ * if someone dropped or ended them meanwhile: each stays till its menu is closed, so the reader's words aren't lost.
  */
-export function keepingOpen(lines: readonly Line[], open: Line | undefined): readonly Line[] {
-  if (open === undefined || lines.some((line) => line.id === open.id)) return lines;
-  return [...lines, open].toSorted(byPosition);
+export function keepingOpen(lines: readonly Line[], open: readonly Line[]): readonly Line[] {
+  const gone = open.filter((line, n) => !lines.some((shown) => shown.id === line.id) && open.findIndex((each) => each.id === line.id) === n);
+  return gone.length === 0 ? lines : [...lines, ...gone].toSorted(byPosition);
 }
 
 /** An Idea is private to its author (decision 3), so another Member isn't told which one an action sorted. */
