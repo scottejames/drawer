@@ -225,6 +225,21 @@ describe("the Undo in the line's menu, for anyone: the newest change or chase th
       expect(offered(snapshot, sam.personId)).not.toBe(commandId(1, at + 1));
       expect(decide(takeBack(commandId(1, at + 1), commandId(9, at + 9)), sam.personId, snapshot, serverTime(at + 9))).toEqual(changedSince);
     });
+    // The server took both in the same millisecond, and the add's id sorts after the change's, so it looks newest.
+    test.each([
+      ["its words changed", { words: "Oat milk", earlier: [{ words: "Milk", activityId: commandId(1) }] }],
+      ["ticked", { done: { by: jo.personId, at: now } }],
+      ["dropped", { dropped: { by: jo.personId, at: now } }],
+      ["chased", { chased: day("2026-12-15") }],
+      ["ended", { ended: { by: jo.personId, at: now } }],
+    ])("its Undo is changedSince once the line was %s at the same moment as the add", (_what, fields) => {
+      const line = lineOn(samsProject, 1, { kind: "waitingOn", words: "Milk", waitOn: "Dan", since: day("2026-12-15"), ...fields });
+      const addId = commandId(9);
+      const add: PageActivity = { id: addId, circleId: home.id, by: sam.personId, at: now, verb: "line.added", projectId: samsProject.id, lineId: line.id, after: { kind: "waitingOn", since: day("2026-12-15") } };
+      const since: PageActivity = { id: commandId(1), circleId: home.id, by: jo.personId, at: now, verb: "line.changed", projectId: samsProject.id, lineId: line.id, before: {}, after: {} };
+      const snapshot = page([line], { activity: [add, since] });
+      expect(decide(takeBack(addId, commandId(10)), sam.personId, snapshot, now)).toEqual(changedSince);
+    });
   });
 
   describe("the author's own paste: 'Undo adding these 2 lines' from any of its lines' menus", () => {

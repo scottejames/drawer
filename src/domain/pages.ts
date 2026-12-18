@@ -422,13 +422,16 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
 }
 
 /**
- * A record as its create left it, not hidden: a line whose newest action is still its add, so nothing has happened to
- * it since, even something taken back (a tick then untick, a chase); a Project never renamed and with no lines.
+ * A record as its create left it: not hidden, never changed, and for a line, nothing marked on it and its add still its
+ * newest action, so nothing has happened to it since, even something taken back (a tick then untick, a chase undone).
+ * The marks matter when the server took a later action in the same millisecond, whose id may sort first. A Project
+ * also has no lines.
  */
 function asCreated(record: Project | Line, created: PageActivity, snapshot: CircleSnapshot): boolean {
-  if (record.removedAt !== undefined) return false;
-  if ("words" in record) return lastActionOn([record.id], snapshot.activity)?.id === created.id;
-  return record.earlier.length === 0 && !snapshot.lines.some((line) => line.projectId === record.id && line.removedAt === undefined);
+  if (record.removedAt !== undefined || record.earlier.length > 0) return false;
+  if (!("words" in record)) return !snapshot.lines.some((line) => line.projectId === record.id && line.removedAt === undefined);
+  const marked = [record.done, record.dropped, record.chased, record.ended].some((mark) => mark !== undefined);
+  return !marked && lastActionOn([record.id], snapshot.activity)?.id === created.id;
 }
 
 /**
