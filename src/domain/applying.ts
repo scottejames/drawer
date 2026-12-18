@@ -43,7 +43,7 @@ function updated<R extends object>(record: R, { before, after }: { before: objec
 
 /**
  * New words, and for a line its Waiting on name and link with them. A line keeps either for good once it has one
- * (#95: neither is ever added or taken away), so each is only ever replaced.
+ * (neither is ever added or taken away), so each is only ever replaced.
  */
 function reworded<R extends Project | Line>(record: R, field: "title" | "words", change: Reworded | undefined): R {
   if (change === undefined) return record;

@@ -41,6 +41,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 12. No `any`, no non-null `!` without a reason, and no relaxing tsconfig to get rid of an error.
 13. No two tests in a file that check the same thing. Make them one `test.each`, or cut one.
 14. One function for each value worked out from the same source (such as seconds from a server time). Rule 6 covers abstractions; this covers repeated sums.
+15. Comments say what the code does, or why in terms of the code. Who decided it, which review or check found it, and dates belong in the ADRs, round files and CHANGELOG, not in source. (Tests may name the real moment they replay.)
 
 ## 4. React and TypeScript
 - Strict mode, always (`noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`).

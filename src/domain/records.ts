@@ -6,7 +6,7 @@ import type { Position } from "./position";
 export interface Circle {
   id: CircleId;
   name: string;
-  /** "Today" for everyone in the Circle, whatever their phone says (Scott, 16 Dec): Europe/London for Home. */
+  /** "Today" for everyone in the Circle, whatever their phone says: Europe/London for Home. */
   timeZone: string;
 }
 
@@ -51,7 +51,7 @@ export interface Worded {
   words: string;
   /** Waiting on only: the name ("Dan", "the plumber"), apart from the text. */
   waitOn?: string;
-  /** A web address on the line, apart from its kind; its words are the name (Scott, 16 Dec). */
+  /** A web address on the line, apart from its kind; its words are the name. */
   link?: Link;
 }
 
@@ -125,7 +125,7 @@ export type PageFields = LineFields & ProjectFields;
 
 /**
  * One row on a Project's page: its kind, its text and its fields, read once from what was typed and never from its
- * text again (ADR 0005, as amended 17 Dec, #95). The kind never changes.
+ * text again (ADR 0005, as amended). The kind never changes.
  */
 export interface Line extends LineFields, Worded {
   id: LineId;

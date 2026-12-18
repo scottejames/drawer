@@ -128,11 +128,15 @@ _Avoid_: event, log, audit trail
 ## The page (ADRs 0004 and 0005)
 
 **line**:
-One row on a Project's page. A line is its **kind**, its **text** and its fields (its date, who it's for, who it's waiting on, its link, who added it and when). The words typed are read once, on Add, into these, shown first in the preview, then disregarded: nothing reads text again (P19) (line-model reset, Scott, 17 Dec, #95). The menu edits the text and the fields that kind has, never the kind: to change it, the author Undoes their own Add from the menu (no trace), or anyone Drops it and types it again.
+One row on a Project's page. A line is its **kind**, its **text** and its fields (its date, who it's for, who it's waiting on, its link, who added it and when). The words typed are read once, on Add, into these, shown first in the preview, then disregarded: nothing reads text again (P19) (line-model reset, Scott, 17 Dec, #95). The menu edits the text and the fields that kind has, never the kind: to change it, the author Undoes their own Add (or their own paste, all of it) from the menu (no trace), while nothing has happened to the line since, or anyone Drops it and types it again.
 _Avoid_: item, row (in product language), block
 
+**text**:
+The words a line keeps once its **markers**, its date and any "@" have come out ("-- Book a van 9 Jan @Theo" has the text "Book a van Theo"). The menu edits it as words only: nothing typed there is read. In code: `Line.words`.
+_Avoid_: content, body, description
+
 **marker**:
-What's typed at the start of a line to say what it is: "-- " (a Tick), "- " (a list item), "waiting on" (a Waiting on); ":" at the end makes a Heading, and "@" before a name makes it For that person. The whole card, with dates, is the **cue** card (internal word for what's typed; never shown in the app) (line-model reset, Scott, 17 Dec, #95).
+What's typed at the start of a line to say what it is: "-- " (a Tick), "- " (a list item), "waiting on" (a Waiting on); ":" at the end makes a Heading, and "@" before a name makes it For that person. The whole card, with dates, is the cue card (internal word for what's typed; never shown in the app) (line-model reset, Scott, 17 Dec, #95).
 _Avoid_: cue (on screen), syntax, command
 
 **kind**:
@@ -184,7 +188,7 @@ A Date line one other Member has to agree to (slice 3b). Asked with a button on 
 _Avoid_: Take back, proposal, invite, RSVP
 
 **For Jo**:
-How a line shows that it's someone's to do; **For you** when it's yours. Typed as "@Jo" anywhere in a line, for a Member who can see the page (whole names only: "@Jo" isn't Joe). Only the "@" comes out: "Ask @Jo for the key" is "Ask Jo for the key", for Jo (line-model reset, Scott, 17 Dec, #95). An unknown name stays as words, and the preview says it isn't a Member. "Jo to …" waits for AI. Changed in the menu with a pick of Members. Taking Jo off the page clears it, with a note. In code: `todo`.
+How a line shows that it's someone's to do; **For you** when it's yours. Typed as "@Jo" anywhere in a line, for a Member who can see the page (whole names only: "@Jo" isn't Joe). Only the "@" comes out: "Ask @Jo for the key" is "Ask Jo for the key", for Jo (line-model reset, Scott, 17 Dec, #95). An unknown name stays as words, and the preview says it isn't a Member. "Jo to …" waits for AI. Changed in the menu with a pick of Members; a Tick still for someone who has left shows them there as "Izzy (left)", and keeps them through a Save until someone else is picked. Taking Jo off the page clears it, with a note. In code: `todo`.
 _Avoid_: Jo to do, You to do (the slice 3 draft), Jo's job, jobs, assigned to Jo
 
 **Position** *(internal)*:

@@ -38,7 +38,7 @@ export type MemberName = Pick<Member, "personId" | "name" | "leftAt">;
 
 /**
  * Who's who, for the app: the person reading, and every Member's name, including ones who've left (their lines stay
- * theirs); and the Circle's time zone, whose today a line typed is read against (Scott, 16 Dec).
+ * theirs); and the Circle's time zone, whose today a line typed is read against.
  */
 interface Names {
   reader: PersonId;
@@ -64,7 +64,7 @@ export type ProjectsView = ({ outcome: "found"; projects: readonly ListedProject
 export function visibleProjects(person: PersonId, snapshot: CircleSnapshot): ProjectsView {
   if (!isCurrentMember(person, snapshot)) return { outcome: "refused", reason: "notFound" };
   const counts = forYouCounts(person, snapshot.lines);
-  // An archived Project is read-only, so nothing there is counted (review, 16 Dec).
+  // An archived Project is read-only, so nothing there is counted.
   const forYou = (project: Project) => (project.archived === undefined ? (counts.get(project.id) ?? 0) : 0);
   const seen = snapshot.projects.filter((project) => projectSeenBy(person, project.id, snapshot) !== undefined).map((project) => ({ ...project, forYou: forYou(project) }));
   return { outcome: "found", ...namesFor(person, snapshot), projects: seen.toSorted((a, b) => latestFirst({ at: a.lastActivityAt, id: a.lastActivity }, { at: b.lastActivityAt, id: b.lastActivity })) };
@@ -143,7 +143,7 @@ function latestFirst(a: { at: ServerTime; id: ActivityId }, b: { at: ServerTime;
 /**
  * Who to name in "Jo has changed this since", when a command by `refused` is refused: the newest action by anyone
  * else on the line (on any of them, for a paste's Undo), or anywhere on the page for a command on the Project itself (decision 40). Only what's news
- * counts (sim Jo and re-check 8, 16 Dec): an action the phone hadn't `seen` when the command was made, or, for a
+ * counts: an action the phone hadn't `seen` when the command was made, or, for a
  * command made knowing the line's or title's last change (`knew`), a change of words after that one. So an older
  * action by someone else, even the line's add, isn't blamed. None means it was `refused` themselves, on another
  * device.

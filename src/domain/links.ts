@@ -1,4 +1,4 @@
-// A web address on a line (Scott, 16 Dec, Q9 to Q13): read once, as the line is typed, and stored as a field, apart
+// A web address on a line: read once, as the line is typed, and stored as a field, apart
 // from the line's kind (P19). Plain code.
 import type { Line } from "./records";
 
@@ -7,14 +7,14 @@ export interface Link {
   url: string;
   /** Set once by the server; "" when it found none, so it's never fetched again. */
   title?: string;
-  /** The server's tries that couldn't reach the site; after the third, the title is "" (review 6). */
+  /** The server's tries that couldn't reach the site; after the third, the title is "". */
   tries?: number;
 }
 
 /** Longer than any address a person would type or paste, and short enough to store. */
 const longestUrl = 2000;
 const address = /https?:\/\/[^\s<>"]+/iu;
-/** Punctuation that ends a sentence, rather than the address: one set, so the rules below can't drift (slop 4). */
+/** Punctuation that ends a sentence, rather than the address: one set, so the rules below can't drift. */
 const ending = "[.,;:!?'’”]";
 const trailing = new RegExp(`${ending}$`, "u");
 const onlyEnding = new RegExp(`^${ending}+$`, "u");
@@ -22,7 +22,7 @@ const onlyEnding = new RegExp(`^${ending}+$`, "u");
 const joins = new RegExp(`^(?:${ending}(?:\\s|$)|[)\\]}])`, "u");
 /**
  * Marks that wrap an address, left round nothing once it's taken out: brackets, quotes and a pasted email's <…>
- * (ui test 4, re-checks 5 and 7). Not a single quote, which can't be told from an apostrophe ("Kit's").
+ * Not a single quote, which can't be told from an apostrophe ("Kit's").
  */
 const wraps: Record<string, string> = { "(": ")", "[": "]", "<": ">", '"': '"', "“": "”" };
 const closes: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
@@ -57,7 +57,7 @@ export function linkIn(words: string): { words: string; url?: string } {
   if (!urlWorks(url)) return { words };
   let before = words.slice(0, found.index);
   let after = words.slice(found.index + url.length);
-  // Brackets or quotes left empty go, and so does punctuation that only ended the address (ui test 4). A Markdown link,
+  // Brackets or quotes left empty go, and so does punctuation that only ended the address. A Markdown link,
   // "[Docs](https://…)", leaves its words.
   const opened = before.at(-1) ?? "";
   if (wraps[opened] !== undefined && after.startsWith(wraps[opened])) {

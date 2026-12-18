@@ -1,4 +1,4 @@
-// The names in a line as it's typed (#95): who a Tick is for, and who a line is waiting on. Read once, on Add.
+// The names in a line as it's typed: who a Tick is for, and who a line is waiting on. Read once, on Add.
 import type { PersonId } from "../ids";
 import type { Member } from "../records";
 import { isBlank } from "../words";
@@ -39,7 +39,7 @@ export function forWhom(words: string, members: readonly Named[]): { todo?: Pers
 const waitingMarker = /^waiting\s+(?:on|for)\s+/iu;
 
 /**
- * "waiting on Dan …" or "waiting for Dan …" at the start (R3). The name is a current Member's, else "the" and the next
+ * "waiting on Dan …" or "waiting for Dan …" at the start. The name is a current Member's, else "the" and the next
  * word, else the next word; punctuation right after it goes with it. The rest is the line's text, and the menu fixes a
  * name read short. None without a name.
  */

@@ -11,7 +11,7 @@ export function localDateFrom(raw: unknown): LocalDate | undefined {
   return parts && realDay(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])) ? (raw as LocalDate) : undefined;
 }
 
-/** Home's time zone (Scott, 16 Dec): the seed writes it, and a Circle stored before slice 3 without one has it. */
+/** Home's time zone: the seed writes it, and a Circle stored before slice 3 without one has it. */
 export const homeTimeZone = "Europe/London";
 
 /** For the boundary: the time zone the raw value names ("Europe/London"), if this runtime knows it. */
@@ -25,7 +25,7 @@ export function timeZoneFrom(raw: unknown): string | undefined {
   }
 }
 
-/** Today in the Circle's time zone at `ms`: midnight there, not on the phone or the server (Scott, 16 Dec). */
+/** Today in the Circle's time zone at `ms`: midnight there, not on the phone or the server. */
 export function todayIn(timeZone: string, ms: number): LocalDate {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(ms);
   const part = (type: string) => parts.find((each) => each.type === type)?.value;
@@ -45,8 +45,8 @@ const slashed = new RegExp(String.raw`(?<![\p{L}\p{N}/])${weekday}(\d{1,2})/(\d{
 
 /**
  * The one date in the words, if they hold exactly one. With no year it's the next such day coming, today counting, so
- * only a date typed with its year can be past (Scott, 17 Dec, #35). More than one date, a wrong weekday or a day
- * before `today` isn't used, and `why` says so, the weekday before the past. Read once, as a line is added (#95).
+ * only a date typed with its year can be past. More than one date, a wrong weekday or a day
+ * before `today` isn't used, and `why` says so, the weekday before the past. Read once, as a line is added.
  */
 export function readDate(words: string, today: LocalDate): DateRead | undefined {
   const found = [...words.matchAll(named), ...words.matchAll(slashed)];
@@ -71,7 +71,7 @@ function joined(before: string, after: string): string {
 }
 
 /**
- * The real day, or with no year the next one coming, today counting (Scott, 17 Dec, #35): never last year's. A
+ * The real day, or with no year the next one coming, today counting: never last year's. A
  * 29 Feb is the next leap year's, at most eight years on (1900 and 2100 aren't leap years).
  */
 function dayOf(day: number, month: number, year: number | undefined, today: LocalDate): LocalDate | undefined {

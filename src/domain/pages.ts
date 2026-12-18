@@ -33,7 +33,7 @@ export interface AddLine extends Sent, Shown {
 export type PastedLine = Pick<AddLine, "lineId" | "position" | keyof Shown>;
 
 /**
- * A paste of several lines, saved all or nothing in one write and taken back in one step (Scott, 16 Dec), so no
+ * A paste of several lines, saved all or nothing in one write and taken back in one step, so no
  * device ever shows half of it.
  */
 export interface AddLines extends Sent {
@@ -44,12 +44,12 @@ export interface AddLines extends Sent {
 
 /**
  * The most lines one paste may add. A paste is one DynamoDB transaction, which holds at most 100 items: its lines,
- * the Project, the action and the Member check. 50 leaves room for the checks later slices add (Only for).
+ * the Project, the action and the Member check. 50 is a round number well inside that.
  */
 export const pasteLimit = 50;
 
 /**
- * The menu's one Save (#95): the line's text and every field its kind has, as they're to be, never its kind. A
+ * The menu's one Save: the line's text and every field its kind has, as they're to be, never its kind. A
  * field left out is none. `lastChange` is the newest `earlier` entry's activity when the menu opened (absent if none),
  * so a change someone made meanwhile is never overwritten.
  */
@@ -89,7 +89,7 @@ export interface MakeProject extends Sent {
   projectId: ProjectId;
 }
 
-/** Archive or Bring back a whole Project (Scott, 16 Dec): anyone who can edit it may. */
+/** Archive or Bring back a whole Project: anyone who can edit it may. */
 export interface ArchiveProject extends Sent {
   type: "archiveProject" | "bringBackProject";
   projectId: ProjectId;
@@ -171,7 +171,7 @@ function sorting(ideaId: IdeaId, recorded: Recorded, snapshot: CircleSnapshot): 
   return { idea, change: { kind: "updateIdea", ideaId, before, after }, named: { id: ideaId, before, after } };
 }
 
-/** Every Project comes from an Idea (Scott, 16 Dec): its words, already checked at capture, become the title. */
+/** Every Project comes from an Idea: its words, already checked at capture, become the title. */
 function makeProject({ projectId, ideaId }: MakeProject, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const sorted = sorting(ideaId, recorded, snapshot);
   if (typeof sorted === "string") return refused(sorted);
@@ -218,7 +218,7 @@ function fieldsOf({ kind, listItem, todo, date }: Shown, today: LocalDate): Line
   return present({ kind, listItem, todo, date, since: kind === "waitingOn" ? today : undefined });
 }
 
-/** Today in the Circle's time zone, by the server's clock (Scott, 16 Dec). */
+/** Today in the Circle's time zone, by the server's clock. */
 const todayOf = (recorded: Recorded, snapshot: CircleSnapshot) => todayIn(snapshot.circle.timeZone, Date.parse(recorded.at));
 
 function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot): Decision {
@@ -231,7 +231,7 @@ function addLine(command: AddLine, recorded: Recorded, snapshot: CircleSnapshot)
 
 /**
  * Every line, or none: one action names them all, in order. It keeps no kinds, as each line has its own and the
- * Undo needs none: a kind never changes (#95), and a line changed since has more in `earlier`, so it's no longer as created.
+ * Undo needs none: a kind never changes, and a line changed since has more in `earlier`, so it's no longer as created.
  */
 function addLines(command: AddLines, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const lineIds = command.lines.map((line) => line.lineId);
@@ -245,7 +245,7 @@ function addLines(command: AddLines, recorded: Recorded, snapshot: CircleSnapsho
 }
 
 /**
- * The menu's Save: new text, and the fields the line's kind has (#95). The kind, the list mark, a tick, and a Waiting
+ * The menu's Save: new text, and the fields the line's kind has. The kind, the list mark, a tick, and a Waiting
  * on's since and last chase stay as they are. A link's address can change but not be added or taken away; a new one
  * is fetched for its title again. It always replaces the words, so `earlier` names every change and `lastChange`
  * catches any made since the menu opened.
@@ -289,7 +289,7 @@ function waitingOnAction(command: WaitingOnAction, recorded: Recorded, snapshot:
 
 /**
  * A change of a line's date from one day to another, in the menu: the line shows "was" and has its Undo. So does a
- * Redo of one, which moves the date again (#89, Scott, 17 Dec). An Undo, or a date added or taken away, isn't one.
+ * Redo of one, which moves the date again. An Undo, or a date added or taken away, isn't one.
  */
 function movesDate(action: PageActivity, activity: readonly PageActivity[]): boolean {
   if (action.before?.date === undefined || action.after.date === undefined) return false;
@@ -301,10 +301,10 @@ function movesDate(action: PageActivity, activity: readonly PageActivity[]): boo
 }
 
 /**
- * "was 12 Jan" (Scott, 16 Dec): the date a change of date replaced, from its action's `before`, never from the words;
+ * "was 12 Jan": the date a change of date replaced, from its action's `before`, never from the words;
  * shown until the end of the day after the change, in the Circle's time zone. Only while that change is the newest
  * action on the line to touch its date: after an Undo, there's none. After a Redo, it shows again until the end of
- * the day after the Redo, since that's when the date moved again (#89).
+ * the day after the Redo, since that's when the date moved again.
  */
 export function dateWas(line: Line, activity: readonly PageActivity[], today: LocalDate, timeZone: string): LocalDate | undefined {
   const changes = activity.filter((action) => linesOf(action).includes(line.id) && (action.before?.date !== undefined || action.after.date !== undefined));
@@ -314,8 +314,8 @@ export function dateWas(line: Line, activity: readonly PageActivity[], today: Lo
 }
 
 /**
- * The Undo shown on the line, only to whoever chased or changed the date, either way (Scott, 16 Dec; #27), or did a
- * Redo of that change (#89): while it's the line's newest action, for as long as "was" shows. Anyone else's way back is in the line's menu.
+ * The Undo shown on the line, only to whoever chased or changed the date, either way, or did a
+ * Redo of that change: while it's the line's newest action, for as long as "was" shows. Anyone else's way back is in the line's menu.
  */
 export function ownUndo(line: Line, activity: readonly PageActivity[], reader: PersonId, today: LocalDate, timeZone: string): ActivityId | undefined {
   const newest = lastActionOn([line.id], activity);
@@ -343,7 +343,7 @@ function markLine(command: MarkLine, recorded: Recorded, snapshot: CircleSnapsho
   const { field, sets } = marks[command.type];
   // The line changed since the person saw it: it's dropped, or no longer a Tick.
   if (field === "done" && (line.kind !== "tick" || line.dropped !== undefined)) return refused("changedSince");
-  // Already as asked: two people ticking at once both get what they wanted (lead, 15 Dec). A drop or
+  // Already as asked: two people ticking at once both get what they wanted. A drop or
   // bring back that someone else got to first is still changedSince.
   if ((line[field] !== undefined) === sets) return field === "done" ? { outcome: "unchanged" } : refused("changedSince");
   const mark: Mark = { by: recorded.by, at: recorded.at };
@@ -371,7 +371,7 @@ function archiveProject(command: ArchiveProject, recorded: Recorded, snapshot: C
  * `after`, and if it replaced words, the newest `earlier` entry is still its own. Taking back a create hides
  * the record (D4), and only while it's exactly as created: a Project with no lines, or a line not ticked,
  * changed or dropped since. Anyone who can see every record it names may take it back (decision 3).
- * A paste's action names several lines: all of them are taken back, or none (Scott, 16 Dec).
+ * A paste's action names several lines: all of them are taken back, or none.
  */
 export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   // Hidden records are found too: a take-back of a take-back brings them back.
@@ -433,7 +433,7 @@ function asCreated(record: Project | Line, created: PageActivity, snapshot: Circ
 
 /**
  * Whether the take-back would give the line a To do, or bring back a line that has one, for someone who's no longer a
- * Member: as add and change refuse (review of 3a, finding 2). A line already theirs keeps it through other Undos.
+ * Member: as add and change refuse. A line already theirs keeps it through other Undos.
  */
 function forFormerMember(line: Line, before: LineFields, after: LineFields, snapshot: CircleSnapshot): boolean {
   const todo = after.todo ?? ("removedAt" in before ? line.todo : undefined);
