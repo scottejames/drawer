@@ -34,6 +34,7 @@ Check in this order:
 - **Tap the other button:** on any screen with more than one form or field, change one, then tap each button that isn't its own (pick a date, tap Save; edit the words, tap the date's button). Does every button keep everything changed on the screen, or say what it won't? Nothing may be dropped without a word.
 - **Every way to the same change looks the same:** when one change can be made two ways (a picker, or typing it in the words), do both leave the same trace on screen ("was …") and the same Undo?
 - **What the toast says while it isn't saved:** with "Not saved yet" on screen, does any toast still say the change is done?
+- **Safe on production's data (ENGINEERING §8a):** is every schema change additive? Does every read cope with items stored before this change (a missing field = its old default), with a test? Does anything change stored data without a tested migration and "migration needed" in the PR title?
 
 ## Missed findings
 When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
