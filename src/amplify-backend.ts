@@ -119,7 +119,7 @@ const invitedToQuery = /* GraphQL */ `query InvitedTo { invitedTo { id name } }`
 const ideasQuery = /* GraphQL */ `query Ideas($circleId: ID!) {
   ideas(circleId: $circleId) { outcome ideas { id text state archivedIn } }
 }`;
-const earlier = "earlier { words dateText waitOn activityId }";
+const earlier = "earlier { words waitOn link { url title } activityId }";
 const mark = "{ by at }";
 const projectFields = `id createdBy createdAt title ${earlier} lastActivity lastActivityAt archived ${mark}`;
 const names = "reader names { personId name leftAt } timeZone";
@@ -130,7 +130,7 @@ const projectsQuery = /* GraphQL */ `query Projects($circleId: ID!) {
 const projectQuery = /* GraphQL */ `query Project($circleId: ID!, $projectId: ID!) {
   project(circleId: $circleId, projectId: $projectId) {
     outcome reason project { ${projectFields} }
-    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} link { url title } todo date dateText waitOn since chased ended ${mark} }
+    lines { id projectId createdBy createdAt kind words position ${earlier} listItem done ${mark} dropped ${mark} link { url title } todo date waitOn since chased ended ${mark} }
     activity { id by at verb projectId lineId lineIds before { ${lineFields} } after { ${lineFields} } reworded idea { id before { state archivedIn } after { state archivedIn } } undoes }
     ${names}
   }

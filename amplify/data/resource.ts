@@ -20,8 +20,8 @@ export const schema = a.schema({
 
   // A Project's page (slice 2). Words are only on the Project and its lines, never on an action.
   Mark: a.customType({ by: a.id().required(), at: a.string().required() }),
-  /** A line's earlier words keep its date as typed and Waiting on name with them (slice 3a). */
-  EarlierWords: a.customType({ words: a.string().required(), dateText: a.string(), waitOn: a.string(), activityId: a.id().required() }),
+  /** A line's earlier words keep its Waiting on name and link with them, so Undo puts back an old name or address (#95). */
+  EarlierWords: a.customType({ words: a.string().required(), waitOn: a.string(), link: a.ref("Link"), activityId: a.id().required() }),
   Project: a.customType({
     id: a.id().required(),
     createdBy: a.id().required(),
@@ -49,10 +49,9 @@ export const schema = a.schema({
     done: a.ref("Mark"),
     dropped: a.ref("Mark"),
     link: a.ref("Link"),
-    // Slice 3a (MODEL §3): ids and dates as fields; the date as typed and the Waiting on name are text, with the words.
+    // Slice 3a (MODEL §3): ids and dates as fields; the Waiting on name is text, with the words. No date in the words (#95).
     todo: a.id(),
     date: a.string(),
-    dateText: a.string(),
     waitOn: a.string(),
     since: a.string(),
     chased: a.string(),
