@@ -10,6 +10,7 @@ import {
   needsTitle,
   serverTime,
   todayIn,
+  withinClockWindow,
   type CircleId,
   type CircleSnapshot,
   type Command,
@@ -21,6 +22,7 @@ import {
   type ProjectId,
   type Reason,
 } from "../domain";
+import { freshId } from "../fresh-id";
 import { saveWatcher, type Saved } from "../ideas/save-watcher";
 import type { Typed } from "./LineEditor";
 import { whyRefused } from "../refusals";
@@ -221,6 +223,18 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
   }
 
   /**
+   * A Drop (or Still waiting? No) is done whatever stood in its way: refused as `notFound`, the line had gone
+   * already; refused for waiting too long to be sent, it's sent again as new. Either is `unchanged`, with no Undo.
+   */
+  async function dropSettled(command: Command, saved: Saved): Promise<Saved> {
+    if ((command.type !== "dropLine" && command.type !== "stopWaiting") || saved.outcome !== "refused") return saved;
+    if (saved.reason === "notFound") return { outcome: "unchanged" };
+    if (saved.reason !== "invalid" || withinClockWindow(command.id, Date.now())) return saved;
+    const again = await watcher.save({ ...command, id: freshId() });
+    return again.outcome === "accepted" ? { outcome: "unchanged" } : again;
+  }
+
+  /**
    * Shows the command at once and saves it. Anything but `accepted` reads the page (or list) again, so the
    * screen ends up as the server has it; a refusal then says why. If that read fails, the screen goes back to
    * how it was before the command and says it couldn't load: a guess is never left showing, or named from.
@@ -236,7 +250,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     const { projectId, lines } = actedOn(command);
     const waiting = (more: number) => lines.length > 0 && change((now) => ({ ...now, unsaved: { ...now.unsaved, ...Object.fromEntries(lines.map((id) => [id, (now.unsaved[id] ?? 0) + more])) } }));
     waiting(1);
-    const saved = await watcher.save(command);
+    const saved = await dropSettled(command, await watcher.save(command));
     waiting(-1);
     const added = command.type === "addLines" ? command.lines : command.type === "addLine" ? [command] : [];
     if (saved.outcome === "accepted" && projectId) for (const line of added) if (line.url !== undefined) void titleFor(projectId, line.lineId);

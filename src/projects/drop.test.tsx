@@ -2,7 +2,8 @@
 // everyone, with the toast's Undo for 30 seconds. The nightly clean-up erases it later (sweeping.ts).
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Command, ProjectId } from "../domain";
+import type { ActivityId, Command, ProjectId } from "../domain";
+import { freshId } from "../fresh-id";
 import { fakeBackend, fakeHome, type FakeBackend } from "../fake-backend";
 import { open, pageBy, samAndJo } from "./test-support";
 
@@ -86,6 +87,59 @@ test("Still waiting? No: the row goes at once, with the same 30 seconds of Undo"
   undo();
   await wait(0.1);
   expect(rows()).toEqual(["Check the tyres", "Waiting on Dan about the quotesince today"]);
+});
+
+test("I chased them straight after a Drop has its own toast, then the Drop's Undo comes back for the rest of its 30 seconds", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  drop(page, "Check the tyres");
+  await wait(5);
+  fireEvent.click(page.getByRole("button", { name: /^Waiting on Dan/u }));
+  fireEvent.click(screen.getByRole("button", { name: "I chased them" }));
+  expect(toast()).toBe("Chased.Undo");
+  await wait(7);
+  expect(toast()).toBe("Dropped.Undo");
+  undo();
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["dropLine", "chase", "takeBack"]);
+  expect(rows()[0]).toBe("Check the tyres");
+});
+
+test("once the Drop's 30 seconds are over, a later toast going leaves nothing behind", async () => {
+  const { sam } = samAndJo();
+  const { page } = await samsPage(sam);
+  drop(page, "Check the tyres");
+  await wait(26);
+  fireEvent.click(page.getByRole("button", { name: /^Waiting on Dan/u }));
+  fireEvent.click(screen.getByRole("button", { name: "I chased them" }));
+  await wait(7);
+  expect(toast()).toBeUndefined();
+});
+
+test("a Drop of a line already gone from the server (Jo took back adding it) is done: 'Dropped.' with no Undo, and no error", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, added } = await samsPage(sam);
+  expect(await jo.api.act({ type: "takeBack", id: freshId(), circleId: fakeHome.id, activityId: added[0]?.addId as ActivityId })).toEqual({ outcome: "accepted" });
+  drop(page, "Check the tyres");
+  await wait(0.1);
+  expect(toast()).toBe("Dropped.");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(rows()).toEqual(["Waiting on Dan about the quotesince today"]);
+});
+
+test("a Drop made offline and sent over 10 minutes later is sent again, so it's done: no Undo, no error", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  drop(page, "Check the tyres");
+  await wait(11 * 60);
+  online.mockReturnValue(true);
+  act(() => void dispatchEvent(new Event("online")));
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["dropLine", "dropLine"]);
+  expect(sam.stored().lines[0]?.dropped).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(rows()).toEqual(["Waiting on Dan about the quotesince today"]);
 });
 
 test("any other action's toast still goes after 6 seconds", async () => {

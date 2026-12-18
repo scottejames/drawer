@@ -3,12 +3,16 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 /** Long enough to reach Undo, short enough not to linger. */
 const toastMs = 6000;
 
-/** A toast's state, gone after 6 seconds, or its own `lasts`; a new one starts its time again. */
-export function useToast<T extends { text: string; lasts?: number }>() {
+/**
+ * A toast's state, gone after 6 seconds, or its own `lasts`; a new one starts its time again. When one goes, `next`
+ * may give one to show again in its place.
+ */
+export function useToast<T extends { text: string; lasts?: number }>(next: () => T | undefined = () => undefined) {
   const [toast, setToast] = useState<T>();
+  const following = useEffectEvent(next);
   useEffect(() => {
     if (toast === undefined) return;
-    const timer = setTimeout(() => setToast(undefined), toast.lasts ?? toastMs);
+    const timer = setTimeout(() => setToast(following()), toast.lasts ?? toastMs);
     return () => clearTimeout(timer);
   }, [toast]);
   return [toast, setToast] as const;
