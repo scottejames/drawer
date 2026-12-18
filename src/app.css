@@ -102,7 +102,6 @@ input:focus { border-color: var(--spruce); outline: none; }
 .link-name { display: inline-flex; align-items: center; min-height: var(--row-tap); color: var(--spruce); overflow-wrap: anywhere; }
 .address { overflow-wrap: anywhere; }
 .meta { display: block; font-size: 13px; color: var(--muted); }
-.line.dropped { color: var(--muted); }
 /* The whole row's height is the tap; the box drawn inside it is smaller, so two Ticks in a row don't touch. */
 /* Pulled left by its clear edge, so the box drawn lines up with the text of the lines around it. */
 .tick-box { flex: none; width: var(--row-tap); height: var(--row-tap); margin-left: calc(var(--row-tap) / -8); padding: 0; border: calc(var(--row-tap) / 8) solid transparent; border-radius: calc(var(--row-tap) / 8 + 6px); background: var(--card) padding-box; box-shadow: inset 0 0 0 2px var(--spruce); color: #fff; font-weight: 700; }

@@ -10,7 +10,7 @@ import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
 import { addedRuns, dayWord, dayWordOf } from "./who-when";
 
-/** One Project's page: its lines in order, with who added them, ticks, and a way back from every change (P16). */
+/** One Project's page: its lines in order, with who added them, ticks, and a way back from every change: a Drop's for 30 seconds (P16). */
 export function ProjectPage({
   projects,
   undoable,
