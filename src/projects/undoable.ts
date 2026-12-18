@@ -14,7 +14,12 @@ export interface Undoable {
   open?: ProjectId;
   /** The Project a Make it a project made: kept on its Undo's and Redo's toasts, so each knows where to go. */
   made?: ProjectId;
+  /** How long the toast and its Undo stay, when not the usual 6 seconds. */
+  lasts?: number;
 }
+
+/** A Drop and a Still waiting? No take the line off everyone's page, so their Undo stays longer. */
+const dropUndoMs = 30_000;
 
 /**
  * A toast whose change hasn't been saved yet, beside "Not saved yet", never says it's done: the menu's
@@ -22,7 +27,7 @@ export interface Undoable {
  */
 export const untilSaved = (text: string) => `${text === "Saved." ? "" : `${text} `}It'll save when you're back online.`;
 
-/** The Projects tab's one toast: each action says what it did, with an Undo of it for 6 seconds. */
+/** The Projects tab's one toast: each action says what it did, with an Undo of it for 6 seconds; a Drop's, for 30. */
 export function useUndoable(act: (command: Command) => Promise<Saved>, circleId: CircleId) {
   const [toast, offer] = useToast<Undoable>();
   /** Double-tap guard (ENGINEERING §4): actions already taken back. */
@@ -35,7 +40,8 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
    * someone got there first) has nothing to take back, so its toast goes. Settles with the server's answer.
    */
   async function perform(text: string, command: Command, undoing = false, made?: ProjectId): Promise<Saved> {
-    offer({ text, undo: command.id, ...(undoing && { undone: true as const }), ...(made && { made }) });
+    const drops = command.type === "dropLine" || command.type === "stopWaiting";
+    offer({ text, undo: command.id, ...(undoing && { undone: true as const }), ...(made && { made }), ...(drops && { lasts: dropUndoMs }) });
     setUnanswered((now) => new Set(now).add(command.id));
     const saved = await act(command);
     setUnanswered((now) => new Set([...now].filter((id) => id !== command.id)));

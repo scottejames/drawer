@@ -208,6 +208,12 @@ export interface PageActivity extends Recorded {
   undoes?: ActivityId;
 }
 
+/**
+ * A line on its page: not taken back, dropped or ended. A dropped or ended one is off everyone's page at once, till
+ * the nightly clean-up erases it (MODEL §7).
+ */
+export const onPage = (line: Line) => line.removedAt === undefined && line.dropped === undefined && line.ended === undefined;
+
 /** The lines an action names: one, every line of a paste, or none for an action on the Project itself. */
 export function linesOf(action: Activity): readonly LineId[] {
   if (!("projectId" in action)) return [];

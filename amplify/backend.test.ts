@@ -1,5 +1,6 @@
 // Synthesises the whole backend locally (no AWS account is touched) and checks what would be deployed.
-import { Stack } from "aws-cdk-lib";
+import { CfnElement, Stack } from "aws-cdk-lib";
+import type { IFunction } from "aws-cdk-lib/aws-lambda";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, test } from "vitest";
 
@@ -16,6 +17,9 @@ process.env["DRAWER_MAIL_FROM"] = "sign-in@example.org";
 let auth: Template;
 let data: Template;
 let api: Template;
+/** The logical ids of the drawer-api and sweeper roles, which share the function stack. */
+let apiRole: string;
+let sweeperRole: string;
 let root: Template;
 let everyStack: Template[];
 let schemaText: string;
@@ -26,6 +30,9 @@ beforeAll(async () => {
   auth = Template.fromStack(Stack.of(backend.auth.resources.userPool));
   data = Template.fromStack(Stack.of(backend.data.resources.graphqlApi));
   api = Template.fromStack(Stack.of(backend.drawerApi.resources.lambda));
+  const roleOf = (lambda: IFunction) => Stack.of(lambda).getLogicalId(lambda.role?.node.defaultChild as CfnElement);
+  apiRole = roleOf(backend.drawerApi.resources.lambda);
+  sweeperRole = roleOf(backend.sweeper.resources.lambda);
   root = Template.fromStack(backend.stack);
   // Every stack, nested ones included, so a grant added anywhere later is caught too.
   everyStack = backend.stack.node.findAll().filter(Stack.isStack).map((stack) => Template.fromStack(stack));
@@ -61,6 +68,13 @@ function everyAction(): string[] {
   return everyStatement().flatMap((statement) => [statement.Action].flat());
 }
 
+/** The schedules, in every stack, whose target names `target`. */
+function schedulesTargeting(target: string): Record<string, { Properties?: Record<string, unknown> }>[] {
+  return resourcesOf("AWS::Scheduler::Schedule").map((found) =>
+    Object.fromEntries(Object.entries(found).filter(([, schedule]) => JSON.stringify(schedule.Properties?.["Target"]).includes(target))),
+  );
+}
+
 /** Every statement in the drawer-api stack's policies attached to one role. */
 function statementsFor(roleId: string): Statement[] {
   return Object.values(api.findResources("AWS::IAM::Policy"))
@@ -68,11 +82,6 @@ function statementsFor(roleId: string): Statement[] {
     .flatMap((policy) => (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement);
 }
 
-function lambdaRole(): string {
-  const roles = Object.entries(api.findResources("AWS::IAM::Role")).filter(([, role]) => JSON.stringify(role).includes("lambda.amazonaws.com"));
-  expect(roles).toHaveLength(1);
-  return roles[0]?.[0] ?? "";
-}
 
 describe("sign-in", () => {
   test("nobody can change their own email to one they haven't verified, since a verified email is what lets them join by Circle", () => {
@@ -242,7 +251,7 @@ describe("the drawer-api Lambda", () => {
 
   test("may only get, query, put, update, delete and condition-check items in the one table (joining deletes the invite)", () => {
     const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
-    const statements = statementsFor(lambdaRole());
+    const statements = statementsFor(apiRole);
     const onData = statements.filter((statement) => JSON.stringify(statement.Action).includes("dynamodb:"));
     expect(onData).toEqual([
       {
@@ -261,7 +270,7 @@ describe("the drawer-api Lambda", () => {
   });
 
   test("may only read one person's email and create an invited person, in the one user pool, and is told its id", () => {
-    const statements = statementsFor(lambdaRole());
+    const statements = statementsFor(apiRole);
     const onCognito = statements.filter((statement) => JSON.stringify(statement.Action).includes("cognito-idp:"));
     expect(onCognito).toEqual([
       { Effect: "Allow", Action: ["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"], Resource: expect.anything() },
@@ -273,7 +282,7 @@ describe("the drawer-api Lambda", () => {
     expect(everyAction().filter((action) => action.startsWith("cognito-idp:"))).toEqual(["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"]);
   });
 
-  test("no other role anywhere is granted anything on DynamoDB but the weekly export", () => {
+  test("no other role anywhere is granted anything on DynamoDB but the weekly export and the nightly clean-up", () => {
     expect(everyAction().filter((action) => action.startsWith("dynamodb:")).toSorted()).toEqual(
       [
         "dynamodb:GetItem",
@@ -283,6 +292,11 @@ describe("the drawer-api Lambda", () => {
         "dynamodb:DeleteItem",
         "dynamodb:ConditionCheckItem",
         "dynamodb:ExportTableToPointInTime",
+        // The nightly clean-up's (below).
+        "dynamodb:Scan",
+        "dynamodb:Query",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
       ].toSorted(),
     );
   });
@@ -323,7 +337,7 @@ describe("the weekly export to S3, production's second copy", () => {
   test("runs every Sunday at 3am London time, exporting the one table into that bucket as DynamoDB JSON, with no Lambda", () => {
     const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
     const [bucket] = Object.keys(api.findResources("AWS::S3::Bucket"));
-    const [, schedule] = only(resourcesOf("AWS::Scheduler::Schedule"));
+    const [, schedule] = only(schedulesTargeting("aws-sdk:dynamodb:exportTableToPointInTime"));
     expect(schedule.Properties).toMatchObject({
       ScheduleExpression: "cron(0 3 ? * SUN *)",
       ScheduleExpressionTimezone: "Europe/London",
@@ -335,7 +349,8 @@ describe("the weekly export to S3, production's second copy", () => {
     expect(input).toContain(`"Fn::GetAtt":["${table}","Arn"]`);
     expect(input).toContain(`{"Ref":"${bucket}"}`);
     expect(input).toContain('\\"ExportFormat\\":\\"DYNAMODB_JSON\\"');
-    api.resourceCountIs("AWS::Lambda::Function", 1);
+    // The two Lambdas are drawer-api and the nightly clean-up's sweeper.
+    api.resourceCountIs("AWS::Lambda::Function", 2);
   });
 
   test("its role may only be taken on by Scheduler for this account, and may only export the one table and write into that bucket", () => {
@@ -343,7 +358,8 @@ describe("the weekly export to S3, production's second copy", () => {
     const [bucket] = Object.keys(api.findResources("AWS::S3::Bucket"));
     const [roleId, role] = only(
       resourcesOf("AWS::IAM::Role").map((found) =>
-        Object.fromEntries(Object.entries(found).filter(([, each]) => JSON.stringify(each).includes("scheduler.amazonaws.com"))),
+        // The sweeper's schedule has a Scheduler role of its own, Amplify's, which may only run the sweeper.
+        Object.fromEntries(Object.entries(found).filter(([id, each]) => id.startsWith("ExportRole") && JSON.stringify(each).includes("scheduler.amazonaws.com"))),
       ),
     );
     expect(role.Properties?.["AssumeRolePolicyDocument"]).toMatchObject({
@@ -384,5 +400,49 @@ describe("the weekly export to S3, production's second copy", () => {
   test("the bucket's name is a stack output for the restore drill, and isn't in amplify_outputs.json", () => {
     root.hasOutput("DrawerExportBucket", { Value: Match.objectLike({ "Fn::GetAtt": Match.arrayWith([Match.stringLikeRegexp("ExportBucket")]) }) });
     expect(JSON.stringify(root.findOutputs("customOutputs"))).not.toMatch(/ExportBucket/);
+  });
+});
+
+describe("the nightly clean-up (MODEL §7)", () => {
+  test("runs at 02:00 London time every night, summer and winter, on the sweeper Lambda", () => {
+    const [lambda] = Object.entries(api.findResources("AWS::Lambda::Function")).filter(([, found]) => JSON.stringify(found.Properties.Role).includes(sweeperRole));
+    expect(lambda).toBeDefined();
+    const schedules = schedulesTargeting(lambda?.[0] ?? "no sweeper").flatMap((found) => Object.values(found));
+    expect(schedules).toHaveLength(1);
+    expect(schedules[0]?.Properties).toMatchObject({ ScheduleExpression: "cron(0 2 * * ? *)", ScheduleExpressionTimezone: "Europe/London", State: "ENABLED" });
+  });
+
+  test("runs on Node 24, arm64, for at most 5 minutes, and is told the table's name", () => {
+    const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
+    api.hasResourceProperties("AWS::Lambda::Function", {
+      Role: Match.objectLike({ "Fn::GetAtt": [sweeperRole, "Arn"] }),
+      Runtime: "nodejs24.x",
+      Architectures: ["arm64"],
+      Timeout: 300,
+      Environment: { Variables: Match.objectLike({ DRAWER_TABLE: { Ref: table } }) },
+    });
+  });
+
+  test("may only scan the one table for Circles' ids, and query, update and delete only inside a Circle: no put, no other table, no Cognito", () => {
+    const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
+    expect(statementsFor(sweeperRole).filter((statement) => JSON.stringify(statement.Action).match(/dynamodb:|cognito|\*/))).toEqual([
+      {
+        Effect: "Allow",
+        Action: "dynamodb:Scan",
+        Resource: { "Fn::GetAtt": [table, "Arn"] },
+        // Only the attributes store.ts's Scan names: the projected id, and the SK its filter reads.
+        Condition: {
+          StringEquals: { "dynamodb:Select": "SPECIFIC_ATTRIBUTES" },
+          "ForAllValues:StringEquals": { "dynamodb:Attributes": ["id", "SK"] },
+        },
+      },
+      {
+        Effect: "Allow",
+        Action: ["dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
+        Resource: { "Fn::GetAtt": [table, "Arn"] },
+        // A Circle's partition (store.ts keys): never a person's, a sign-in's or an invite's.
+        Condition: { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["C#*"] } },
+      },
+    ]);
   });
 });

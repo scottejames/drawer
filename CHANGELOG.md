@@ -2,6 +2,14 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Deleted means deleted (18 Dec 2026, not yet deployed; migration needed: see below)
+Scott's decision for production: a dropped line is gone, not kept as a struck-through trace. No schema change.
+- **Drop and Still waiting? No are sent at once and take the line off everyone's page**: no "Dropped" trace, no "No longer waiting on Dan", no Bring back on a line. The toast says "Dropped." or "No longer waiting." with **Undo** for 30 seconds (other toasts still go after 6).
+- **A line someone has open stays in their menu** if another person drops it meanwhile, so their Save is answered ("Jo has dropped this line since") and their words aren't lost.
+- **The nightly clean-up** (a new `sweeper` Lambda, 02:00 London time, on the sandbox and every branch) erases every line dropped or ended an hour or more before, with its earlier words, every action about it, and any copy of its words still hidden on an Idea. A paste that added it with others keeps them, so its Undo still takes the rest back. It logs counts only, stops cleanly within its time and carries on the next night, and skips a Circle it can't read. It may only scan, query, update and delete in the one table (CDK tests).
+- **This erases stored data, old items included (ENGINEERING §8a):** the first run after a deploy erases every line an older version dropped or ended, in every Circle. Backups keep them until they age out: 35 days of point-in-time recovery, about 91 days for an export.
+- The Undo of making a Project now works when its only lines were dropped.
+
 ## Docs: P16 and P21 for Drop (18 Dec 2026)
 - **P16** is now "Every action can be taken back, and a Drop for 30 seconds": deleted means deleted. **P21**'s examples no longer include a dropped line, which leaves the page and is erased.
 

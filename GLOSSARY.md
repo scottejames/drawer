@@ -59,7 +59,7 @@ Putting an Idea or a whole Project away, with Undo (Scott, 16 Dec: one word for 
 _Avoid_: Delete (for Ideas and Projects: nothing is lost; Scott, 16 Dec), Close, Finish, Put back (as an Idea: dropped for good)
 
 **Bring back**:
-Undoing an Archive, a Drop or anything else struck through, from where the thing now sits: the Archived row, an archived Project's page, a dropped line, a Waiting on that's over ("No longer waiting on Dan"). The toast says "Brought back …".
+Undoing an Archive, from where the thing now sits: the Archived row, or an archived Project's page. The toast says "Brought back …". A line has no Bring back: a Drop's way back is its toast's Undo, for 30 seconds (Scott, 18 Dec 2026: "deleted means deleted").
 _Avoid_: Restore, Undelete, Undo (in the Archived row)
 
 **Step**:
@@ -114,11 +114,19 @@ Changing a Date's or a Tick's date, in the line's menu: pick the day in its **Da
 _Avoid_: Move date (retired 16 Dec), reschedule
 
 **Delete**:
-Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop** with no reason asked: the line stays as a struck-through trace, with **Bring back**. Removing something for good is parked in issue [#73](https://github.com/scottejames/drawer/issues/73).
+Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a project page, removing a line is a **Drop**, with no reason asked.
 _Avoid_: Dismiss (the old word)
 
+**Drop**:
+Removing a line from a project page, for good (Scott, 18 Dec 2026: "deleted means deleted"). The line leaves everyone's page at once, and the toast says "Dropped." with **Undo** for 30 seconds. Then the **nightly clean-up** erases it: its words, its earlier words, every action about it, and any copy of its words kept on an Idea. Till then it's stored with the mark `dropped` and shown to nobody. **Still waiting? No** does the same to a Waiting on. Anyone who can change the page can drop any line on it. In code: `dropLine`.
+_Avoid_: Delete, Remove, Bring back (for a line)
+
+**Nightly clean-up** *(internal)*:
+The `sweeper` Lambda, at 02:00 London time: it erases every line dropped or ended an hour or more before, with its history (`erasuresFor`). A paste's action that named the line with others is kept, naming only them, so its Undo still takes the rest back. Nobody sees it run. Backups keep an erased line until they age out (MODEL §7).
+_Avoid_: purge, garbage collection, cron job
+
 **Taking back** *(internal)*:
-Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo** for a live mark (a tick, I chased them, Fine by me, a changed date) and **Bring back** for something struck through (a dropped line, "No longer waiting on Dan"). Straight after an action the toast offers Undo. Later, Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu, and anyone may still take back anything (Scott, 16 Dec). Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
+Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo** for a live mark (a tick, I chased them, Fine by me, a changed date) and **Bring back** for an Archive. A Drop's Undo is only the toast's, for 30 seconds: then the line is off the page, and the nightly clean-up erases it. Straight after an action the toast offers Undo. Later, Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu, and anyone may still take back anything (Scott, 16 Dec). Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
 _Avoid_: Take back (retired 16 Dec; it was Fine by me's and I chased them's undo), Cancel the ask, revert, rollback
 
 **Activity** *(internal)*:
@@ -156,7 +164,7 @@ A line with a box to tick when done. Typed by starting the line with "-- " or a 
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
-A line for something someone else has to do, shown as one quiet row: "Waiting on Dan · since Tue", with when last chased once someone has. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line. The name is a Member's name, else the next word, or "the" plus one word ("the plumber"); the menu fixes the rest (line-model reset, Scott, 17 Dec, #95). A date in it stays in the text. A tap on the row offers **I chased them** and **Still waiting?**. When it's over it stays as a struck-through trace, "No longer waiting on Dan", with **Bring back**. In code: a line of kind `waitingOn`, with `waitOn` and `since`.
+A line for something someone else has to do, shown as one quiet row: "Waiting on Dan · since Tue", with when last chased once someone has. Typed as "waiting on Dan …" or "waiting for Dan …" at the start of a line. The name is a Member's name, else the next word, or "the" plus one word ("the plumber"); the menu fixes the rest (line-model reset, Scott, 17 Dec, #95). A date in it stays in the text. A tap on the row offers **I chased them** and **Still waiting?**. When it's over, **Still waiting? No** drops it. In code: a line of kind `waitingOn`, with `waitOn` and `since`.
 _Avoid_: Chase, They replied, Not any more (all retired 16 Dec), blocked, pending, waiting for (on screen)
 
 **I chased them**:
@@ -164,7 +172,7 @@ On a Waiting on row, after a tap: records that you chased them today. The row sh
 _Avoid_: Chase (reads as an order to the app)
 
 **Still waiting?**:
-The question on a Waiting on row, after a tap, with one button, **No**. No ends it, leaving "No longer waiting on Dan". In code: `stopWaiting`, the mark `ended`; Bring back is its Undo.
+The question on a Waiting on row, after a tap, with one button, **No**. No ends it as a **Drop** does: the row goes for everyone, with Undo for 30 seconds, and the nightly clean-up erases it. In code: `stopWaiting`, the mark `ended`.
 _Avoid_: They replied, Not any more
 
 **Heading**:

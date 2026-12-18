@@ -235,17 +235,6 @@ describe("a kind's own fields, and only those", () => {
 });
 
 describe("Undo and Drop", () => {
-  test("Drop leaves a struck-through trace; the toast's Undo brings it back", async () => {
-    const { sam } = samAndJo();
-    const { page } = await samsPage(sam, ["Ring the garage", "tick"]);
-    fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
-    fireEvent.click(screen.getByRole("button", { name: "Drop" }));
-    expect(page.getByRole("button", { name: "Bring back" })).toBeDefined();
-    await vi.waitFor(() => expect(stored(sam)?.dropped).toBeDefined());
-    fireEvent.click(toast().getByRole("button", { name: "Undo" }));
-    await vi.waitFor(() => expect(stored(sam)?.dropped).toBeUndefined());
-  });
-
   test("a lasting way back: the menu offers Undo of the line's last change, long after the toast, even Jo's", async () => {
     const { sam, jo } = samAndJo();
     const { projectId, added } = await pageBy(sam, "Winter tyres", [["Ring the garage", "tick"]]);

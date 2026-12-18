@@ -559,6 +559,16 @@ describe("taking back an action on a page (Undo)", () => {
     expect(decide(takeBack(commandId(10)), sam.personId, withLine, now)).toEqual(changedSince);
   });
 
+  test("of making a Project whose only line was dropped hides it: a dropped line is off the page, so it doesn't count", () => {
+    const withIdea = homeWith({ ideas: [ideaBy(sam, 1)] });
+    const made = landed(withIdea, decide(makeProject(ideaBy(sam, 1), projectId(5), commandId(10)), sam.personId, withIdea, now));
+    const withLine = landed(made, decide(add("Milk", { projectId: projectId(5), id: commandId(11) }), jo.personId, made, now));
+    const lineMilk = withLine.lines[0]?.id as LineId;
+    const dropped = landed(withLine, decide({ type: "dropLine", id: commandId(12), circleId: home.id, projectId: projectId(5), lineId: lineMilk }, jo.personId, withLine, now));
+
+    expect(decide(takeBack(commandId(10)), sam.personId, dropped, now)).toMatchObject({ outcome: "accepted" });
+  });
+
   test("of an action on a line, once its Project is hidden, is notFound", () => {
     const { snapshot, activity } = ticking();
     const hidden = { ...snapshot, projects: [{ ...samsProject, removedAt: now }] };

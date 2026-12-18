@@ -33,7 +33,7 @@ ADR 0004 replaced Steps, the Briefing and KeyDates with a page of lines, and sai
 - Every `by`, `todo`, `agree` and `agreedBy` is a `personId`.
 
 ### D4. One way to remove each kind of record (tidies 0003 §1 and 0004)
-**A person's Delete of a line is `dropped`** (it stays struck through, with Bring back). **An Idea uses its `state`** (`deleted`, shown in the "Deleted" row). **Everything else uses `removedAt`**, including taking back the add of a line, which hides the line as if it was never added.
+**A person's Delete of a line is `dropped`** (it stays struck through, with Bring back). *Superseded for lines, 18 Dec 2026 (Scott: "deleted means deleted"):* a line's removal is no longer soft or taken back later. Drop and Still waiting? No take the line off everyone's page at once, with the toast's Undo for 30 seconds, and a nightly clean-up erases it with its earlier words, its actions and any Idea copy of its words ([MODEL](../MODEL.md) §7). Notes, Ideas and Projects are unchanged. **An Idea uses its `state`** (`deleted`, shown in the "Deleted" row). **Everything else uses `removedAt`**, including taking back the add of a line, which hides the line as if it was never added.
 - **Taking back any create sets `removedAt`, Ideas included.** A Delete of an Idea uses `state`. Every read filters `removedAt`.
 - For slice 1: Delete sets the Idea's `state` to `deleted`, and taking it back applies the activity's `before`, like every take-back. It doesn't hard-code `unsorted`, so Later (St2) fits the same pattern.
 - **Slice 1 offers no Undo of capturing an Idea** (Scott, 15 Dec). Delete of an Idea has Undo, so a mistaken capture is deleted, and that can be undone.

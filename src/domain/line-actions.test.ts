@@ -8,7 +8,7 @@ import { decide, type Accepted, type Command, type Decision } from "./decide";
 import { commandId, home, homeWith, jo, lineId, lineOn, now, nowMs, projectBy, sam } from "./fixtures";
 import { serverTime, type ActivityId } from "./ids";
 import { menuUndo } from "./menu-undo";
-import { dateWas, endedBy, ownUndo } from "./pages";
+import { dateWas, ownUndo } from "./pages";
 import type { CircleSnapshot, Line, PageActivity } from "./records";
 
 const samsProject = projectBy(sam, 1, "Dentist");
@@ -134,15 +134,6 @@ describe("the Undo on the line, only for whoever chased or changed the date, for
     // An edit of the words that keeps the date has its Undo in the menu, as before.
     const wordsOnly = landed(page([dentist]), { type: "changeLine", id: commandId(2, at), ...on, words: "Dentist, Oakfield Rd", date: day("2027-01-02") }, sam.personId, serverTime(at));
     expect(ownUndo(lineIn(wordsOnly) as Line, pageActions(wordsOnly), sam.personId, day("2026-12-30"), home.timeZone)).toBeUndefined();
-  });
-
-  test("Bring back on 'No longer waiting on Dan' takes back what ended it, the newest such action", () => {
-    const ended = landed(page([waiting]), { type: "stopWaiting", id: commandId(2, at), ...on }, sam.personId, serverTime(at));
-    expect(endedBy(lineIn(ended) as Line, pageActions(ended))?.id).toBe(commandId(2, at));
-    // Not whatever came after it on the line.
-    const later: PageActivity = { id: commandId(3, at + 1), by: jo.personId, at: serverTime(at + 1), verb: "line.dropped", ...on, before: {}, after: { dropped: { by: jo.personId, at: serverTime(at + 1) } } };
-    expect(endedBy(lineIn(ended) as Line, [later, ...pageActions(ended)])?.id).toBe(commandId(2, at));
-    expect(endedBy(waiting, [])).toBeUndefined();
   });
 });
 

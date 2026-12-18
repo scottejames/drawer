@@ -4,7 +4,7 @@ import { decide } from "./decide";
 import { commandId, home, homeWith, ideaBy, ideaId, izzy, jo, kit, lineId, lineOn, minutes, now, nowMs, personId, projectBy, sam } from "./fixtures";
 import { serverTime } from "./ids";
 import type { CircleSnapshot, IdeaState, Line, Member, PageActivity } from "./records";
-import { changedSinceBy, lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
+import { changedSinceBy, keepingOpen, lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects } from "./visibility";
 
 describe("the Ideas a person sees", () => {
   test("are only their own, in every state, newest first", () => {
@@ -141,11 +141,18 @@ describe("what a Member sees", () => {
     expect(visibleProjects(sam.personId, homeWith({ projects: [samsEarlier, sameMoment, josLater] }))).toEqual({ outcome: "found", projects: [josLater, sameMoment, samsEarlier].map(listed), ...namesFor(sam) });
   });
 
-  test("a page's lines in order, dropped ones included and removed ones left out", () => {
-    const dropped = tick(2, { dropped: done });
-    const lines = [tick(3), tick(1, { removedAt: now }), dropped, lineOn(samsProject, 0)];
+  // A dropped or ended line is off everyone's page at once, until the nightly clean-up erases it (MODEL §7).
+  test("a page's lines in order; removed, dropped and ended ones left out", () => {
+    const lines = [tick(3), tick(1, { removedAt: now }), tick(2, { dropped: done }), tick(4, { ended: done }), lineOn(samsProject, 0)];
 
-    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), dropped, tick(3)], activity: [], ...namesFor(jo) });
+    expect(projectPage(jo.personId, samsProject.id, page(lines))).toEqual({ outcome: "found", project: samsProject, lines: [lineOn(samsProject, 0), tick(3)], activity: [], ...namesFor(jo) });
+  });
+
+  test("the line Jo has open goes back in its place, as she opened it, when it's gone from the page; never twice", () => {
+    const opened = tick(2);
+    expect(keepingOpen([tick(1), tick(3)], opened)).toEqual([tick(1), opened, tick(3)]);
+    expect(keepingOpen([tick(1), tick(2, { done: done }), tick(3)], opened)).toEqual([tick(1), tick(2, { done: done }), tick(3)]);
+    expect(keepingOpen([tick(1)], undefined)).toEqual([tick(1)]);
   });
 
   test("a page brings the actions on it, newest first, for Undo on a line and who changed it since", () => {
