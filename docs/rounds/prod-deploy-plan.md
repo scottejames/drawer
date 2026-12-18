@@ -1,0 +1,39 @@
+# Production plan: Drawer for real use (proposal)
+
+**Status:** Proposed, 18 Dec 2026. The owner decided to go to production now, before slice 4 ("I need to use it for real"); the details below are for his decision. Nothing is created until he says go.
+**Builds on:** [`backend-deploy-plan.md`](backend-deploy-plan.md) (the sandbox and the test site), [ADR 0003 §4.3 and §7](../adr/0003-data-model-and-privacy.md) (the table and sign-in), P18 (the AWS way).
+**Order:** the line-model reset (#95) merges first, so production starts on the current model and no saved line ever needs migrating from 3a.
+
+## What gets created
+A permanent **Amplify branch deployment of `main`**, separate from the sandbox in every way:
+- **Its own Cognito user pool**, so real sign-ins never mix with test ones. Same settings as the sandbox: email code only, no self-sign-up, answers alike for unknown emails.
+- **Its own DynamoDB table**: on-demand, point-in-time recovery on (35 days), deletion protection on, kept if the stack is deleted (all already in `amplify/backend.ts`; a branch deploy, unlike a sandbox, honours "kept").
+- **Its own AppSync API and Lambda**, the same code as the test site.
+- **The web app**, served by Amplify Hosting from the same build, at **`app.drawer.<DOMAIN>`**. (`drawer.<DOMAIN>` itself already carries the test inbox's MX record, and a CNAME can't share a name with it.)
+- **Sign-in emails** from the already verified SES domain `drawer.<DOMAIN>`; SES production access is already on.
+- **The seed:** `amplify/seed-home.ts` run once against the new table, making Home with the owner as its first Member. Everyone else joins by invite, from the app.
+
+## How it's deployed
+- The Amplify app is linked to the GitHub repo, **building `main` only**. A merge to `main` is the owner's act, so **merging is the word to deploy**. Nothing else deploys to production: no sandbox command, no manual upload.
+- The sandbox and the test site carry on as now, for testing first. Claude may still deploy those freely; never production.
+
+## Defending the data (new rules, from the day it holds real data)
+Added to `docs/ENGINEERING.md` and the `reviewer`'s checklist:
+1. **Schema changes are additive.** New optional fields and new item kinds only. Nothing already stored is renamed, removed or reshaped by a deploy.
+2. **Anything that changes stored data is a migration**: a script in the repo, idempotent, with a test, run first on a copy (restored from point-in-time recovery into a scratch table), then on production with the owner's word. The PR says "migration needed" in its title.
+3. **Old items must still read.** Code that reads an item copes with every shape production has ever stored (a field missing means its old default), and a test shows it.
+4. **A second copy**: a weekly DynamoDB export to S3 (eu-west-2, versioned, private, 90-day expiry), on top of point-in-time recovery. A scheduled export, not our own code (P18).
+5. **Restore drill** once, before anyone else joins: restore production's table to a scratch table and read it with the app.
+6. **The sandbox's test data stays fake.** Nothing is copied from production to test.
+
+## Using it before slice 4
+Slice 4 brings privacy (Just me, Only for). Until then everyone in Home sees every Project, so: the owner and Jo, for things both can see. No presents or surprises until slice 4.
+
+## Cost
+At family scale, a few pounds a month at most (DynamoDB on-demand, Lambda, AppSync, Cognito Essentials for a handful of people, Amplify Hosting builds). The existing £10 budget alert covers the account.
+
+## Questions for the owner
+1. **Address:** `app.drawer.<DOMAIN>`? (Recommend yes.)
+2. **Deploy on merge to `main`** (merge is the word)? Or a manual "release" step after merging? (Recommend on merge: one rule, nothing to forget.)
+3. **Weekly export to S3** as the second copy, kept 90 days? (Recommend yes.)
+4. **Who first:** the owner alone for a few days, then Jo? (Recommend yes: the restore drill happens before Jo joins.)
