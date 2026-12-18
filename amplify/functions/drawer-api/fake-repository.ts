@@ -10,6 +10,7 @@
 //   `#earlier[n].#activityId` conditions behave as written here;
 // - two transactions on one Project at once: one is cancelled (ConditionalCheckFailed, or
 //   TransactionConflict), never both written;
+// - `SET #link = :link` replaces the whole stored map, so a new address leaves no old title or tries behind (#95);
 // - a paste's transaction, up to 53 items (50 lines, the Project, the action and the Member check), is written
 //   whole or not at all, as one transaction of any size here is, and well inside the function's 10 s (slice 2b).
 import { nameKey, sameFields, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
@@ -238,8 +239,9 @@ function write(circle: Stored, change: Change, activity: Activity, invites: Map<
   const reword = (record: Project | Line, field: "words" | "title", reworded: Reworded | undefined) => {
     if (reworded === undefined) return;
     Object.assign(record, { [field]: reworded.words, earlier: [...record.earlier, structuredClone(reworded.replaced)] });
-    // As table.ts: a line's date as typed and Waiting on name are set with its words, or removed.
-    if (field === "words") update(record, { dateText: "", waitOn: "" }, { dateText: reworded.dateText, waitOn: reworded.waitOn });
+    // As table.ts: a line's Waiting on name and link are replaced whole with its words, never removed (#95).
+    if (reworded.waitOn !== undefined) Object.assign(record, { waitOn: reworded.waitOn });
+    if (reworded.link !== undefined) Object.assign(record, { link: structuredClone(reworded.link) });
   };
   switch (change.kind) {
     case "createIdea":

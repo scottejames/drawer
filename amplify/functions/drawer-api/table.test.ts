@@ -480,26 +480,63 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     ]);
   });
 
+  const campsite = { url: "https://pitchup.com/x", title: "Pitchup" };
   test.each([
     [
-      "a later change needs `earlier` as the editor saw it: its length and its newest entry",
+      "a later change needs `earlier` as the menu saw it: its length and its newest entry",
       tick(1, { words: "Fit chains", earlier: [{ words: "Tick 1", activityId: commandId(7) }] }),
-      { lastChange: commandId(7), words: "Fit snow chains", kind: "tick" as const },
-      "SET #words = :words, #earlier = list_append(#earlier, :replaced) REMOVE #dateText, #waitOn",
+      { lastChange: commandId(7), words: "Fit snow chains" },
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced)",
       "attribute_exists(PK) AND size(#earlier) = :earlierLength AND #earlier[0].#activityId = :lastChange",
-      { "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn", "#activityId": "activityId" },
+      { "#words": "words", "#earlier": "earlier", "#activityId": "activityId" },
       { ":words": "Fit snow chains", ":replaced": [{ words: "Fit chains", activityId: commandId(1) }], ":earlierLength": 1, ":lastChange": commandId(7) },
     ],
     [
-      "the first change needs `earlier` still empty, and a kind change conditions the kind too",
+      "the first change needs `earlier` still empty, and a date added to a Tick needs it to have none yet",
       tick(1),
-      { words: "Tyres", kind: "heading" as const },
-      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced) REMOVE #dateText, #waitOn",
-      "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
-      { "#f0": "kind", "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn" },
-      { ":after0": "heading", ":before0": "tick", ":words": "Tyres", ":replaced": [{ words: "Tick 1", activityId: commandId(1) }], ":earlierLength": 0 },
+      { words: "Tick 1", date: "2027-01-09" as LocalDate },
+      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "attribute_exists(PK) AND attribute_not_exists(#f0) AND size(#earlier) = :earlierLength",
+      { "#f0": "date", "#words": "words", "#earlier": "earlier" },
+      { ":after0": "2027-01-09", ":words": "Tick 1", ":replaced": [{ words: "Tick 1", activityId: commandId(1) }], ":earlierLength": 0 },
     ],
-  ])("a change of words adds the old ones to `earlier` (ADR 0006 D2): %s", (_what, line, sent, update, condition, names, values) => {
+    [
+      "a Date's new day is a field, needing the old one still there, and its words are as they were (#95: no date in them)",
+      lineOn(project, 1, { kind: "date", words: "Dentist", date: "2027-01-02" as LocalDate }),
+      { words: "Dentist", date: "2027-01-09" as LocalDate },
+      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced)",
+      "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
+      { "#f0": "date", "#words": "words", "#earlier": "earlier" },
+      { ":after0": "2027-01-09", ":before0": "2027-01-02", ":words": "Dentist", ":replaced": [{ words: "Dentist", activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+    [
+      "a Waiting on's new name replaces the old one, which `earlier` keeps",
+      lineOn(project, 1, { kind: "waitingOn", words: "about the quote", waitOn: "Dan", since: "2026-12-10" as LocalDate }),
+      { words: "about the quote", waitOn: "Bob" },
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced), #waitOn = :waitOn",
+      "attribute_exists(PK) AND size(#earlier) = :earlierLength",
+      { "#words": "words", "#earlier": "earlier", "#waitOn": "waitOn" },
+      { ":words": "about the quote", ":waitOn": "Bob", ":replaced": [{ words: "about the quote", waitOn: "Dan", activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+    [
+      "a link's new address replaces the old link with no title, so it's fetched again; `earlier` keeps the old one, title and all",
+      tick(1, { kind: "plain", words: "Campsite", link: campsite }),
+      { words: "Campsite", url: "https://pitchup.com/y" },
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced), #link = :link",
+      "attribute_exists(PK) AND size(#earlier) = :earlierLength",
+      { "#words": "words", "#earlier": "earlier", "#link": "link" },
+      { ":words": "Campsite", ":link": { url: "https://pitchup.com/y" }, ":replaced": [{ words: "Campsite", link: campsite, activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+    [
+      "a link's new name keeps its address and title",
+      tick(1, { kind: "plain", words: "Campsite", link: campsite }),
+      { words: "Our campsite", url: campsite.url },
+      "SET #words = :words, #earlier = list_append(#earlier, :replaced), #link = :link",
+      "attribute_exists(PK) AND size(#earlier) = :earlierLength",
+      { "#words": "words", "#earlier": "earlier", "#link": "link" },
+      { ":words": "Our campsite", ":link": campsite, ":replaced": [{ words: "Campsite", link: campsite, activityId: commandId(1) }], ":earlierLength": 0 },
+    ],
+  ])("the menu's Save adds the old words to `earlier` (ADR 0006 D2), and never removes a Waiting on name or link (#95): %s", (_what, line, sent, update, condition, names, values) => {
     const command: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), ...sent };
     expect(items(decide(command, sam.personId, page([line]), now))[0]?.Update).toEqual({
       TableName: table,
@@ -511,36 +548,22 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     });
   });
 
-  test.each([
-    [
-      "Change date sets the date, and the words with the date as typed, and removes a Waiting on name it hasn't",
-      lineOn(project, 1, { kind: "date", words: "Dentist 2 Jan", date: "2027-01-02" as LocalDate, dateText: "2 Jan" }),
-      { type: "changeDate", from: "2027-01-02" as LocalDate, date: "2027-01-09" as LocalDate, dateText: "9 Jan" } as const,
-      "SET #f0 = :after0, #words = :words, #earlier = list_append(#earlier, :replaced), #dateText = :dateText REMOVE #waitOn",
-      "attribute_exists(PK) AND #f0 = :before0 AND size(#earlier) = :earlierLength",
-      { "#f0": "date", "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn" },
-      { ":after0": "2027-01-09", ":before0": "2027-01-02", ":words": "Dentist 9 Jan", ":dateText": "9 Jan", ":replaced": [{ words: "Dentist 2 Jan", dateText: "2 Jan", activityId: commandId(1) }], ":earlierLength": 0 },
-    ],
-    [
-      "a Waiting on's new name is set with its words, and a date as typed it hasn't is removed",
-      lineOn(project, 1, { kind: "waitingOn", words: "Dan", waitOn: "Dan", since: "2026-12-10" as LocalDate }),
-      { type: "changeLine", words: "Bob", kind: "waitingOn", waitOn: "Bob" } as const,
-      "SET #words = :words, #earlier = list_append(#earlier, :replaced), #waitOn = :waitOn REMOVE #dateText",
-      "attribute_exists(PK) AND size(#earlier) = :earlierLength",
-      { "#words": "words", "#earlier": "earlier", "#dateText": "dateText", "#waitOn": "waitOn" },
-      { ":words": "Bob", ":waitOn": "Bob", ":replaced": [{ words: "Dan", waitOn: "Dan", activityId: commandId(1) }], ":earlierLength": 0 },
-    ],
-  ])("%s, so Undo keeps them", (_what, line, sent, update, condition, names, values) => {
-    const command = { id: commandId(1), ...on, lineId: lineId(1), ...sent } as Command;
-    expect(items(decide(command, sam.personId, page([line]), now))[0]?.Update).toEqual({ TableName: table, Key: { PK: pk, SK: lineSK(1) }, UpdateExpression: update, ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values });
+  test("Undo of a new address puts the old link back, title and all, so it isn't fetched again", () => {
+    const changing: PageActivity = { id: commandId(7), circleId: home.id, by: sam.personId, at: now, verb: "line.changed", projectId: project.id, lineId: lineId(1), before: {}, after: {}, reworded: true };
+    const line = tick(1, { kind: "plain", words: "Campsite", link: { url: "https://pitchup.com/y" }, earlier: [{ words: "Campsite", link: campsite, activityId: changing.id }] });
+    const command: Command = { type: "takeBack", id: commandId(8), circleId: home.id, activityId: changing.id };
+    expect(items(decide(command, sam.personId, page([line], { activity: [changing] }), now))[0]?.Update).toMatchObject({
+      UpdateExpression: "SET #words = :words, #earlier = list_append(#earlier, :replaced), #link = :link",
+      ExpressionAttributeValues: { ":link": campsite, ":replaced": [{ words: "Campsite", link: { url: "https://pitchup.com/y" }, activityId: commandId(8) }] },
+    });
   });
 
   test("a line's slice 3 fields, and an action's, read back as written", async () => {
     const line = lineOn(project, 1, {
       kind: "waitingOn", words: "Dan", waitOn: "Dan", since: "2026-12-10" as LocalDate, chased: "2026-12-12" as LocalDate, ended: marked,
-      earlier: [{ words: "Dan 12 Jan", dateText: "12 Jan", waitOn: "Dan", activityId: commandId(7) }],
+      earlier: [{ words: "about the quote", waitOn: "Dan", activityId: commandId(7) }, { words: "Campsite", link: { url: "https://pitchup.com/x", title: "Pitchup", tries: 1 }, activityId: commandId(6) }],
     });
-    const dated = lineOn(project, 2, { kind: "tick", words: "@Jo van 9 Jan", todo: jo.personId, date: "2027-01-09" as LocalDate, dateText: "9 Jan" });
+    const dated = lineOn(project, 2, { kind: "tick", words: "Book a van Jo", todo: jo.personId, date: "2027-01-09" as LocalDate });
     const action: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.changed", projectId: project.id, lineId: line.id, before: { todo: jo.personId, date: "2027-01-09" as LocalDate }, after: { kind: "waitingOn", since: "2026-12-10" as LocalDate, chased: "2026-12-12" as LocalDate, ended: marked }, reworded: true };
     const stored: Record<string, object> = { [lineSK(1)]: line, [lineSK(2)]: dated, [`ACT#${action.id}`]: action };
     const { client } = clientAnswering((command) => ({ Item: stored[`${(command as GetCommand).input.Key?.["SK"]}`] }));
@@ -554,7 +577,8 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     ["a To do that isn't a person", { todo: "Jo" }],
     ["a Waiting on name that isn't words", { waitOn: 7 }],
     ["an end with no time", { ended: { by: jo.personId } }],
-    ["earlier words whose date as typed isn't words", { earlier: [{ words: "Tyres", dateText: 12, activityId: commandId(7) }] }],
+    ["earlier words whose Waiting on name isn't words", { earlier: [{ words: "Tyres", waitOn: 12, activityId: commandId(7) }] }],
+    ["earlier words whose link has no address", { earlier: [{ words: "Tyres", link: { title: "Pitchup" }, activityId: commandId(7) }] }],
   ])("refuses a stored line with %s", async (_what, fields) => {
     const { client } = clientAnswering(() => ({ Item: { PK: pk, SK: lineSK(1), ...tick(1), ...fields } }));
     await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
@@ -609,7 +633,7 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     const commands: Command[] = [
       { type: "makeProject", id: commandId(1), circleId: home.id, projectId: projectId(5), ideaId: samsIdea.id },
       { type: "addLine", id: commandId(1), ...on, lineId: lineId(2), words: "Milk", kind: "plain", position: positions[2] as Position },
-      { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Milk", kind: "plain", untick: true },
+      { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Milk" },
       { type: "dropLine", id: commandId(1), ...on, lineId: lineId(1) },
     ];
     for (const command of commands) {

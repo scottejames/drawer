@@ -1,5 +1,6 @@
 // Slice 3a on the server, against the in-memory store: dates, Waiting on and For Jo, with the
-// races and the clock moments the proposal names (rounds/slice-3-proposal.md, "Real moments").
+// races and the clock moments the proposal names (rounds/slice-3-proposal.md, "Real moments"),
+// as the line-model reset left them (#95): a date is only a field, and the menu's one Save changes it.
 import { describe, expect, test, vi } from "vitest";
 import { decide, serverTime, type Accepted, type Command, type Decision, type LocalDate, type Line, type Position, type ServerTime } from "../../../src/domain";
 import { commandId, home, homeWith, izzy, jo, kit, lineId, lineOn, now, nowMs, positions, projectBy, sam } from "../../../src/domain/fixtures";
@@ -19,10 +20,11 @@ const day = (date: string) => date as LocalDate;
 
 const samsProject = projectBy(sam, 1, "Christmas");
 const josProject = projectBy(jo, 2, "Garden");
-const dentist = lineOn(samsProject, 1, { kind: "date", words: "Dentist Sat 2 Jan", date: day("2027-01-02"), dateText: "Sat 2 Jan" });
-const waiting = lineOn(samsProject, 2, { kind: "waitingOn", words: "Dan about the quote", waitOn: "Dan", since: day("2026-12-10") });
-const forSam = lineOn(samsProject, 3, { kind: "tick", words: "@Sam ring the vet", todo: sam.personId });
-const page = (lines: Line[] = [dentist, waiting, forSam]) => homeWith({ projects: [samsProject, josProject], lines });
+const dentist = lineOn(samsProject, 1, { kind: "date", words: "Dentist", date: day("2027-01-02") });
+const waiting = lineOn(samsProject, 2, { kind: "waitingOn", words: "about the quote", waitOn: "Dan", since: day("2026-12-10") });
+const forSam = lineOn(samsProject, 3, { kind: "tick", words: "Ring the vet", todo: sam.personId });
+const campsite = lineOn(samsProject, 4, { kind: "plain", words: "", link: { url: "https://pitchup.com/x", title: "Pitchup" } });
+const page = (lines: Line[] = [dentist, waiting, forSam, campsite]) => homeWith({ projects: [samsProject, josProject], lines });
 const on = (line: Line) => ({ circleId: home.id, projectId: samsProject.id, lineId: line.id });
 
 const ask = (repository: FakeRepository, sub: string, fieldName: string, args: Record<string, unknown>, at: ServerTime = now) =>
@@ -34,8 +36,8 @@ const forYou = async (repository: FakeRepository, sub = "sub-sam") => {
   return Object.fromEntries(view.projects.map((project) => [project.title, project.forYou]));
 };
 
-/** From the Dentist's date when the menu opened, 2 Jan. */
-const changeDate = (id = commandId(1), date = "2027-01-09", dateText = "Sat 9 Jan"): Command => ({ type: "changeDate", id, ...on(dentist), from: day("2027-01-02"), date: day(date), dateText });
+/** The menu's one Save on the Dentist, opened with no change on it yet: its text and a new day. */
+const changeDate = (id = commandId(1), date = "2027-01-09"): Command => ({ type: "changeLine", id, ...on(dentist), words: "Dentist", date: day(date) });
 const chase = (id = commandId(2)): Command => ({ type: "chase", id, ...on(waiting) });
 const stopWaiting = (id = commandId(3)): Command => ({ type: "stopWaiting", id, ...on(waiting) });
 const takeBack = (activityId: Command["id"], id = commandId(20)): Command => ({ type: "takeBack", id, circleId: home.id, activityId });
@@ -53,7 +55,7 @@ describe("the reads bring what a phone needs to read a line as it's typed", () =
   test("the page has each line's fields, the Circle's time zone, and who has left", async () => {
     const repository = fakeRepository(people, [page()]);
     expect(await ask(repository, "sub-jo", "project", { circleId: home.id, projectId: samsProject.id })).toMatchObject({
-      lines: [dentist, waiting, forSam],
+      lines: [dentist, waiting, forSam, campsite],
       timeZone: "Europe/London",
       names: [{ name: "Sam" }, { name: "Jo" }, { name: "Izzy", leftAt: izzy.leftAt }],
     });
@@ -68,12 +70,63 @@ describe("the reads bring what a phone needs to read a line as it's typed", () =
 });
 
 describe("each new command is written, and its Undo too", () => {
-  test("Change date rewrites the date in the words; Undo puts them back", async () => {
+  test("the menu's Save moves a Date's day and leaves its words; Undo puts the day back", async () => {
     const repository = fakeRepository(people, [page()]);
     expect(await act(repository, "sub-jo", changeDate())).toEqual(accepted);
-    expect(lineNow(repository, dentist)).toMatchObject({ words: "Dentist Sat 9 Jan", date: "2027-01-09", dateText: "Sat 9 Jan" });
+    expect(lineNow(repository, dentist)).toMatchObject({ words: "Dentist", date: "2027-01-09" });
     expect(await act(repository, "sub-jo", takeBack(commandId(1)))).toEqual(accepted);
-    expect(lineNow(repository, dentist)).toMatchObject({ words: "Dentist Sat 2 Jan", date: "2027-01-02", dateText: "Sat 2 Jan" });
+    expect(lineNow(repository, dentist)).toMatchObject({ words: "Dentist", date: "2027-01-02" });
+  });
+
+  test("a Waiting on's new name replaces the old; Undo puts Dan back, and it's still waiting since the day it began", async () => {
+    const repository = fakeRepository(people, [page()]);
+    expect(await act(repository, "sub-jo", { type: "changeLine", id: commandId(1), ...on(waiting), words: "about the quote", waitOn: "the plumber" })).toEqual(accepted);
+    expect(lineNow(repository, waiting)).toMatchObject({ waitOn: "the plumber", since: "2026-12-10" });
+    expect(await act(repository, "sub-jo", takeBack(commandId(1)))).toEqual(accepted);
+    expect(lineNow(repository, waiting)).toMatchObject({ words: "about the quote", waitOn: "Dan", since: "2026-12-10" });
+  });
+
+  test("a bare link's mistyped address is changed: the new one has no title, so it's fetched again; Undo puts the old title back", async () => {
+    const repository = fakeRepository(people, [page()]);
+    expect(await act(repository, "sub-sam", { type: "changeLine", id: commandId(1), ...on(campsite), words: "", url: "https://pitchup.com/y" })).toEqual(accepted);
+    expect(lineNow(repository, campsite)?.link).toStrictEqual({ url: "https://pitchup.com/y" });
+    expect(await act(repository, "sub-sam", takeBack(commandId(1)))).toEqual(accepted);
+    expect(lineNow(repository, campsite)?.link).toStrictEqual({ url: "https://pitchup.com/x", title: "Pitchup" });
+  });
+
+  test("a link is never taken away by a Save: one with no address is refused, and the link stays", async () => {
+    const repository = fakeRepository(people, [page()]);
+    expect(await act(repository, "sub-sam", { type: "changeLine", id: commandId(1), ...on(campsite), words: "Campsite" })).toEqual(invalid);
+    expect(lineNow(repository, campsite)).toStrictEqual(campsite);
+  });
+});
+
+describe("Undo of your own Add, to type a line again as another kind (R4, decision 74)", () => {
+  const add = (id = commandId(1)): Command => ({ type: "addLine", id, circleId: home.id, projectId: samsProject.id, lineId: lineId(9), words: "Milk", kind: "tick", position: positions[0] as Position });
+  const added = lineOn(samsProject, 9);
+  const pageRead = async (repository: FakeRepository) => (await ask(repository, "sub-jo", "project", { circleId: home.id, projectId: samsProject.id })) as { lines: Line[] };
+
+  test("Sam takes back his own Add: the line is hidden, with no trace on the page", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    expect(await act(repository, "sub-sam", add())).toEqual(accepted);
+    expect(await act(repository, "sub-sam", takeBack(commandId(1)))).toEqual(accepted);
+    expect(lineNow(repository, added)).toMatchObject({ removedAt: now });
+    expect((await pageRead(repository)).lines).toEqual([]);
+  });
+
+  test("once Jo has changed it, Sam's take-back is changedSince and the line stays: he Drops it instead", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    expect(await act(repository, "sub-sam", add())).toEqual(accepted);
+    expect(await act(repository, "sub-jo", { type: "changeLine", id: commandId(2), circleId: home.id, projectId: samsProject.id, lineId: lineId(9), words: "Oat milk" })).toEqual(accepted);
+    expect(await act(repository, "sub-sam", takeBack(commandId(1)))).toEqual(changedSince);
+    expect(lineNow(repository, added)).not.toHaveProperty("removedAt");
+  });
+
+  test("Jo's take-back of Sam's Add is still accepted on the server, as decision 33 lets anyone undo anything; only the menu offers it to Sam alone", async () => {
+    const repository = fakeRepository(people, [page([])]);
+    expect(await act(repository, "sub-sam", add())).toEqual(accepted);
+    expect(await act(repository, "sub-jo", takeBack(commandId(1)))).toEqual(accepted);
+    expect(lineNow(repository, added)).toMatchObject({ removedAt: now });
   });
 
   test("I chased them, then Still waiting? No, then Bring back", async () => {
@@ -98,9 +151,9 @@ describe("two people at once", () => {
 
   test("Jo changes the date while Sam changes it too: Sam's is changedSince, and Jo's date stays", async () => {
     const repository = fakeRepository(people, [page()]);
-    landsFirst(repository, jo, changeDate(commandId(9), "2027-01-16", "Sat 16 Jan"));
+    landsFirst(repository, jo, changeDate(commandId(9), "2027-01-16"));
     expect(await act(repository, "sub-sam", changeDate())).toEqual(changedSince);
-    expect(lineNow(repository, dentist)).toMatchObject({ words: "Dentist Sat 16 Jan", date: "2027-01-16" });
+    expect(lineNow(repository, dentist)).toMatchObject({ words: "Dentist", date: "2027-01-16" });
   });
 
   test("Sam's Undo of a chase after Jo has chased them the next day is changedSince", async () => {
@@ -116,7 +169,8 @@ describe("two people at once", () => {
 
 describe("refusals have the usual shapes", () => {
   test.each([
-    ["a Change date to a day that isn't real", changeDate(commandId(1), "2027-02-30"), invalid],
+    ["a Save that takes the date off a Date", { type: "changeLine", id: commandId(1), ...on(dentist), words: "Dentist" } as Command, invalid],
+    ["a Save that gives a Date someone to do it", { ...changeDate(), todo: jo.personId } as Command, invalid],
     ["a chase of a line that isn't a Waiting on", { type: "chase", id: commandId(2), ...on(dentist) } as Command, changedSince],
     ["Still waiting? No on a line on another page", { ...stopWaiting(), projectId: josProject.id } as Command, notFound],
   ])("%s", async (_what, command, reason) => {
@@ -125,16 +179,20 @@ describe("refusals have the usual shapes", () => {
     expect(repository.writes).toBe(0);
   });
 
-  test("a Change date whose date isn't a day is refused at the boundary, before any read", async () => {
+  test.each([
+    ["whose date isn't a day", { ...changeDate(), date: "2027-02-30" }],
+    ["whose date is as typed, not a day", { ...changeDate(), date: "9 Jan" }],
+    ["that is Change date, which is gone (#95)", { type: "changeDate", id: commandId(1), ...on(dentist), from: "2027-01-02", date: "2027-01-09", dateText: "Sat 9 Jan" }],
+  ])("a Save %s is refused at the boundary, before any read", async (_what, sent) => {
     const repository = fakeRepository(people, [page()]);
-    expect(await act(repository, "sub-sam", { ...changeDate(), date: "9 Jan" } as unknown as Command)).toEqual(invalid);
+    expect(await act(repository, "sub-sam", sent as unknown as Command)).toEqual(invalid);
     expect(repository.reads).toEqual([]);
   });
 });
 
 describe("when storage fails, the answer is the one plain error, for each new command", () => {
   test.each([
-    ["changeDate", changeDate()],
+    ["changeLine", changeDate()],
     ["chase", chase()],
     ["stopWaiting", stopWaiting()],
   ])("%s", async (_type, command) => {
@@ -147,9 +205,9 @@ describe("when storage fails, the answer is the one plain error, for each new co
   });
 });
 
-test("a new line's fields reach storage as the label showed them, and a Waiting on's since is the server's", async () => {
+test("a new line's fields reach storage as the preview showed them, and a Waiting on's since is the server's", async () => {
   const repository = fakeRepository(people, [page([])]);
-  const add = { type: "addLine", id: commandId(1), circleId: home.id, projectId: samsProject.id, lineId: lineId(9), words: "Dan about the quote", kind: "waitingOn", waitOn: "Dan", position: positions[0] as Position } as const;
+  const add = { type: "addLine", id: commandId(1), circleId: home.id, projectId: samsProject.id, lineId: lineId(9), words: "about the quote", kind: "waitingOn", waitOn: "Dan", position: positions[0] as Position } as const;
   expect(await act(repository, "sub-sam", add)).toEqual(accepted);
   expect(lineNow(repository, lineOn(samsProject, 9))).toMatchObject({ kind: "waitingOn", waitOn: "Dan", since: "2026-12-15" });
 });

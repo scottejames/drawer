@@ -260,7 +260,7 @@ const putNew = (table: string) => (item: Item) => ({
   Put: { TableName: table, Item: item, ConditionExpression: "attribute_not_exists(PK)" },
 });
 
-/** What an update writes besides the fields: new words (ADR 0006 D2), and a Project's newest action. */
+/** What an update writes besides the fields: new words (ADR 0006 D2) and what goes with them, and a Project's newest action. */
 interface Besides {
   reworded?: { field: "words" | "title"; to: Reworded } | undefined;
   newest?: { activity: ActivityId; at: ServerTime; was: ActivityId };
@@ -290,16 +290,13 @@ function updateOf(was: IdeaFields | LineFields, now: IdeaFields | LineFields, { 
     Object.assign(values, { ":words": to.words, ":replaced": [to.replaced], ":earlierLength": to.earlierLength });
     sets.push(`#${wordsField} = :words`, "#earlier = list_append(#earlier, :replaced)");
     conditions.push("size(#earlier) = :earlierLength");
-    // A line's date as typed and Waiting on name go with its words: set if given, removed if not.
-    if (wordsField === "words") {
-      for (const name of ["dateText", "waitOn"] as const) {
-        names[`#${name}`] = name;
-        if (to[name] === undefined) removed.push(`#${name}`);
-        else {
-          values[`:${name}`] = to[name];
-          sets.push(`#${name} = :${name}`);
-        }
-      }
+    // A line's Waiting on name and link go with its words, replaced whole: a line never gains or loses either (#95),
+    // and a new address comes with no title, so it's fetched again.
+    for (const name of ["waitOn", "link"] as const) {
+      if (to[name] === undefined) continue;
+      names[`#${name}`] = name;
+      values[`:${name}`] = to[name];
+      sets.push(`#${name} = :${name}`);
     }
     if (to.lastChange !== undefined) {
       Object.assign(names, { "#activityId": "activityId" });
@@ -453,7 +450,7 @@ function lineFrom(item: Item): Line {
     words: field(item, "words", text),
     position: field(item, "position", positionFrom),
     earlier: field(item, "earlier", earlierWords),
-    ...present({ link: optional(item, "link", linkFrom), dateText: optional(item, "dateText", text), waitOn: optional(item, "waitOn", text) }),
+    ...present({ link: optional(item, "link", linkFrom), waitOn: optional(item, "waitOn", text) }),
     ...lineFields(item),
   };
 }
@@ -528,7 +525,7 @@ const earlierWords = (value: unknown): EarlierWords[] | undefined => {
   if (!Array.isArray(value)) return undefined;
   const read = (value as Item[]).map((entry) => {
     const kept = entry ?? {};
-    const besides = { dateText: text(kept["dateText"]), waitOn: text(kept["waitOn"]) };
+    const besides = { waitOn: text(kept["waitOn"]), link: kept["link"] === undefined ? undefined : linkFrom(kept["link"]) };
     const fits = Object.entries(besides).every(([name, each]) => kept[name] === undefined || each !== undefined);
     return fits ? { words: text(kept["words"]), ...present(besides), activityId: idFrom<ActivityId>(kept["activityId"]) } : { words: undefined };
   });
