@@ -8,6 +8,9 @@ Scott, from real use on a laptop: "lists should be compact" and "better use the 
 - **Every compact button is one row tall**, so with a mouse and no touch screen they're 32 px too: Bring back, Undo, Undo adding it, Change, Plain, No date, Try again, Ideas' Add again and Bring back, and Archive.
 - **Wider than a phone (700 px and up), the page is one column 760 px wide** (was 480), and the toast is as wide. A phone is unchanged. One column for now: the round-10 desk view's two panes aren't built yet.
 
+## Docs: fixes and features side by side (18 Dec 2026)
+- **ENGINEERING §8a:** `main` is always fit to deploy. A production fix is a small PR off `main` with a test, ahead of feature work; a feature slice merges only when finished and tested; one slice in progress at a time; reports name the site.
+
 ## Production setup (18 Dec 2026)
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.

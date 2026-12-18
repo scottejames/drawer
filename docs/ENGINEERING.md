@@ -108,6 +108,11 @@ Production holds real family data ([`rounds/prod-deploy-plan.md`](rounds/prod-de
 - **Changing stored data is a migration:** a script in the repo, idempotent, with a test, run first on a copy (a point-in-time restore into a scratch table), then on production with the owner's word. The PR title says "migration needed", and the PR merges only after the migration has run, or the code copes with both shapes.
 - **Nothing is copied from production to the sandbox or the test site.** Test data stays made up.
 - **Only a merge to `main` deploys production.** No sandbox command, manual upload or console edit touches it.
+- **`main` is always fit to deploy.** Fixes and features run side by side, by these rules:
+  - **A production bug fix** is a small PR straight off `main`, with a test that fails without it. It goes ahead of feature work.
+  - **A feature slice** is built on its own branch and worktree, and tried on the sandbox and test site. It merges only when the whole slice is finished and tested; there are no half-built features behind switches. `main` is merged into it as fixes land.
+  - **One feature slice in progress at a time.**
+  - **A report says which site it came from:** `drawer.<DOMAIN>` (production) or `test.drawer.<DOMAIN>` (the test site).
 
 ## 9. Pull requests and CI
 - **One vertical slice per PR, at most about 400 changed lines excluding tests.** Bigger means split.
