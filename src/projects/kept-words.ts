@@ -1,12 +1,12 @@
-import type { Command, LineId, ProjectId } from "../domain";
+import type { Command, ProjectId } from "../domain";
 
 /**
- * Words typed and not yet added or saved, kept on this phone, so leaving a page never asks and never loses them
- * (Scott, 16 Dec, review 7 #4): one for a page's add box, one for each line being changed.
+ * Words typed in a page's add box and not yet added, kept on this phone, so leaving a page never asks and never loses
+ * them. Only the add box's: a line's menu keeps nothing on the phone.
  */
-type Box = { circleId: Command["circleId"]; projectId: ProjectId; line?: LineId };
+type Box = { circleId: Command["circleId"]; projectId: ProjectId };
 
-const keyFor = ({ circleId, projectId, line }: Box) => `drawer.typed.${circleId}.${projectId}.${line ?? "add"}`;
+const keyFor = ({ circleId, projectId }: Box) => `drawer.typed.${circleId}.${projectId}.add`;
 
 export function keptWords(box: Box): string | undefined {
   try {

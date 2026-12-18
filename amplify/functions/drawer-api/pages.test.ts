@@ -74,7 +74,8 @@ describe("the project query", () => {
       lines: [lineOn(samsProject, 1), lineOn(samsProject, 2)],
       activity: [adding(jo, 1), fromIdea],
       reader: sam.personId,
-      names: [sam, jo, izzy].map(({ personId, name }) => ({ personId, name })),
+      names: [sam, jo, izzy].map(({ circleId: _circle, ...member }) => member),
+      timeZone: "Europe/London",
     });
   });
 
@@ -194,7 +195,7 @@ describe("acting on a page", () => {
   test("Jo ticks a line while Sam changes its words: both are kept", async () => {
     const repository = fakeRepository(people, [page([tick(1)])]);
     landsFirst(repository, jo, mark("tickLine", 1, commandId(2)));
-    const change: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Fit snow chains", kind: "tick" };
+    const change: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Fit snow chains" };
 
     expect(await act(repository, "sub-sam", change)).toEqual(accepted);
     expect(linesOf(repository)).toEqual([{ ...tick(1), words: "Fit snow chains", earlier: [{ words: "Tick 1", activityId: change.id }], done: { by: jo.personId, at: now } }]);
@@ -203,7 +204,7 @@ describe("acting on a page", () => {
   test("Sam drops a line Jo has open: her Save is changedSince, and the line keeps its words and the drop", async () => {
     const repository = fakeRepository(people, [page([tick(1)])]);
     landsFirst(repository, sam, mark("dropLine", 1, commandId(2)));
-    const save: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Fit chains", kind: "tick" };
+    const save: Command = { type: "changeLine", id: commandId(1), ...on, lineId: lineId(1), words: "Fit chains" };
 
     expect(await act(repository, "sub-jo", save)).toEqual(changedSince);
     expect(linesOf(repository)).toEqual([{ ...tick(1), dropped: { by: sam.personId, at: now } }]);
@@ -309,7 +310,7 @@ describe("the Idea side of Make a Project, raced", () => {
 });
 
 describe("the same reads for missing and not-yours", () => {
-  test("Jo's Undo of Sam's Make a Project (his Idea, not hers) reads exactly what an Undo of nothing reads, the page's lines included", async () => {
+  test("Jo's Undo of Sam's Make a Project (his Idea, not hers) reads exactly what an Undo of nothing reads, the page's lines and actions included", async () => {
     const idea = ideaBy(sam, 1);
     const repository = () => fakeRepository(people, [homeWith({ ideas: [idea] })]);
     const making: Command = { type: "makeProject", id: commandId(1, nowMs - minutes), circleId: home.id, ideaId: idea.id, projectId: projectId(5) };
@@ -320,8 +321,10 @@ describe("the same reads for missing and not-yours", () => {
 
     expect(await act(made, "sub-jo", takeBack(making.id))).toEqual(notFound);
     expect(await act(missing, "sub-jo", takeBack(commandId(9)))).toEqual(notFound);
-    expect(made.reads).toEqual(missing.reads);
-    expect(made.reads.map(([read]) => read)).toContain("lines");
+    // Every Undo reads its page's actions too: here Sam's page's, which Jo can open anyway, so only their count differs.
+    const counted = (reads: typeof made.reads) => reads.map(([read, count]) => (read === "activityOn" ? [read] : [read, count]));
+    expect(counted(made.reads)).toEqual(counted(missing.reads));
+    expect(made.reads.map(([read]) => read)).toEqual(expect.arrayContaining(["lines", "activityOn"]));
   });
 
   test("a command on a hidden Project reads what one on a missing Project reads", async () => {
@@ -380,14 +383,15 @@ describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
   // Review 5 finding 9, review 6 finding 4: whatever lands during the fetch, nothing is written over it.
   test.each([
     ["archived", (repository: FakeRepository) => repository.land(acceptedOf(decide({ type: "archiveProject", id: commandId(31), ...on }, jo.personId, repository.stored(home.id), now)))],
-    ["renamed", (repository: FakeRepository) => repository.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "Our campsite", kind: "plain" }, jo.personId, repository.stored(home.id), now)))],
+    ["renamed", (repository: FakeRepository) => repository.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "Our campsite", url }, jo.personId, repository.stored(home.id), now)))],
+    ["its address changed", (repository: FakeRepository) => repository.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "", url: "https://millbrookcamping.example.com" }, jo.personId, repository.stored(home.id), now)))],
     ["the asker left the Circle", (repository: FakeRepository) => repository.meanwhile(home.id, (stored) => void (stored.members = stored.members.map((member) => (member.personId === sam.personId ? { ...member, leftAt: now } : member))))],
     ["the line taken back", (repository: FakeRepository) => repository.meanwhile(home.id, (stored) => void (stored.lines = stored.lines.map((line) => ({ ...line, removedAt: now }))))],
   ])("%s while it was fetched: no title is written", async (_what, meanwhile) => {
     const repository = fakeRepository(people, [page([bare()])]);
     titleOf.mockImplementationOnce(async () => (meanwhile(repository), "Eastwick Farm Camping"));
     await name(repository, "sub-sam");
-    expect(linesOf(repository)[0]?.link).toStrictEqual({ url });
+    expect(linesOf(repository)[0]?.link).not.toHaveProperty("title");
   });
 
   test("never for a link with a name someone typed or renamed, nor fetched over one given meanwhile", async () => {
@@ -398,7 +402,7 @@ describe("a bare link's title, fetched once (Scott, 16 Dec)", () => {
 
     const renamed = fakeRepository(people, [page([bare()])]);
     titleOf.mockImplementationOnce(async () => {
-      renamed.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "Our campsite", kind: "plain" }, jo.personId, renamed.stored(home.id), now)));
+      renamed.land(acceptedOf(decide({ type: "changeLine", id: commandId(30), ...on, lineId: lineId(1), words: "Our campsite", url }, jo.personId, renamed.stored(home.id), now)));
       return "Eastwick Farm Camping";
     });
     await name(renamed, "sub-sam");

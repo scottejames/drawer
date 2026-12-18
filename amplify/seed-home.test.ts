@@ -17,7 +17,7 @@ describe("seeding Home", () => {
     const onlyIfNew = "attribute_not_exists(PK)";
     expect(seedHome(table, seed).TransactItems?.map((item) => item.Put)).toEqual([
       { TableName: table, ConditionExpression: onlyIfNew, Item: { PK: "SEED", SK: "HOME", circleId: home.id } },
-      { TableName: table, ConditionExpression: onlyIfNew, Item: { PK: `C#${home.id}`, SK: "CIRCLE", id: home.id, name: "Home" } },
+      { TableName: table, ConditionExpression: onlyIfNew, Item: { PK: `C#${home.id}`, SK: "CIRCLE", id: home.id, name: "Home", timeZone: "Europe/London" } },
       {
         TableName: table,
         ConditionExpression: onlyIfNew,

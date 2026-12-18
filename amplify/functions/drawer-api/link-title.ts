@@ -1,4 +1,4 @@
-// A bare link's title, fetched by the server, up to 3 tries (Scott, 16 Dec, Q11; review 6). Plain code, no AI. The safety rules: public
+// A bare link's title, fetched by the server, up to 3 tries. Plain code, no AI. The safety rules: public
 // http and https only, never a private, loopback or link-local address (typed, found by name, or redirected to), at
 // most 3 seconds in all (the name's lookup too), and only the start of the page.
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
@@ -56,7 +56,7 @@ interface Fetching {
 const everyAddress = (host: string) =>
   new Promise<string[]>((found, failed) => dnsLookup(host, { all: true }, (error, addresses) => (error ? failed(error) : found(addresses.map(({ address }) => address)))));
 
-/** A name's addresses, IPv4 first: a Lambda may have no IPv6 way out (review 5, finding 6). */
+/** A name's addresses, IPv4 first: a Lambda may have no IPv6 way out. */
 export function ipv4First(addresses: string[]): LookupAddress[] {
   return addresses.map((address) => ({ address, family: isIP(address) })).sort((a, b) => a.family - b.family);
 }

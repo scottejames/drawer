@@ -89,7 +89,7 @@ export function useIdeas(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved
     failing,
     problem,
     tryAgain: watcher.tryAgain,
-    /** Settles once every change made here has its answer: a Make waits for its Idea's capture (review A1). */
+    /** Settles once every change made here has its answer: a Make waits for its Idea's capture. */
     async idle() {
       await first.current;
       await watcher.idle();

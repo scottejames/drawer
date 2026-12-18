@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { decide, type Accepted, type CircleId, type Command, type Decision } from "../../../src/domain";
+import { decide, type Accepted, type CircleId, type Command, type Decision, type PageActivity } from "../../../src/domain";
 import {
   captureOf,
   commandId,
@@ -11,7 +11,9 @@ import {
   izzy,
   jo,
   kit,
+  lineId,
   now,
+  projectBy,
   sam,
   uuidv7At,
 } from "../../../src/domain/fixtures";
@@ -254,6 +256,22 @@ describe("the act mutation", () => {
     expect(await answer(request("act", "sub-jo", { command: undo(samsArchive.id) }), hidden, now, userPool)).toEqual(notFound);
     expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now, userPool)).toEqual(notFound);
     expect(hidden.reads).toEqual(missing.reads);
+  });
+
+  test("Undo of an Add on a hidden page makes the same reads as Undo of one that doesn't exist", async () => {
+    // Sam's page, hidden by a take-back: an Undo of an Add on it is notFound, like an Undo naming nothing.
+    const samsProject = { ...projectBy(sam, 1, "Christmas"), removedAt: now };
+    const samsAdd: PageActivity = { id: commandId(10), circleId: home.id, by: sam.personId, at: now, verb: "line.added", projectId: samsProject.id, lineId: lineId(1), after: { kind: "plain" } };
+    const snapshot = homeWith({ projects: [samsProject], activity: [samsAdd] });
+    const undo = (activityId: typeof samsAdd.id): Command => ({ type: "takeBack", id: commandId(5), circleId: home.id, activityId });
+    const hidden = fakeRepository(people, [snapshot]);
+    const missing = fakeRepository(people, [snapshot]);
+
+    expect(await answer(request("act", "sub-jo", { command: undo(samsAdd.id) }), hidden, now, userPool)).toEqual(notFound);
+    expect(await answer(request("act", "sub-jo", { command: undo(commandId(99)) }), missing, now, userPool)).toEqual(notFound);
+    // The same reads in the same order, the page's actions included. Their count is what Sam's page holds, so it differs.
+    const counted = (reads: typeof hidden.reads) => reads.map(([read, count]) => (read === "activityOn" ? [read] : [read, count]));
+    expect(counted(hidden.reads)).toEqual(counted(missing.reads));
   });
 
   test("a command under another Member's recent activity id does the same reads as under an unused id", async () => {

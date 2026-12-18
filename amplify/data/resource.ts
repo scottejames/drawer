@@ -20,7 +20,8 @@ export const schema = a.schema({
 
   // A Project's page (slice 2). Words are only on the Project and its lines, never on an action.
   Mark: a.customType({ by: a.id().required(), at: a.string().required() }),
-  EarlierWords: a.customType({ words: a.string().required(), activityId: a.id().required() }),
+  /** A line's earlier words keep its Waiting on name and link with them, so Undo puts back an old name or address. */
+  EarlierWords: a.customType({ words: a.string().required(), waitOn: a.string(), link: a.ref("Link"), activityId: a.id().required() }),
   Project: a.customType({
     id: a.id().required(),
     createdBy: a.id().required(),
@@ -32,6 +33,8 @@ export const schema = a.schema({
     lastActivityAt: a.string().required(),
     /** Who archived it, and when: it's then in the Archived row, read-only until brought back. */
     archived: a.ref("Mark"),
+    /** On the Projects list only: how many of the reader's open Ticks are here. */
+    forYou: a.integer(),
   }),
   Line: a.customType({
     id: a.id().required(),
@@ -46,11 +49,30 @@ export const schema = a.schema({
     done: a.ref("Mark"),
     dropped: a.ref("Mark"),
     link: a.ref("Link"),
+    // MODEL §3: ids and dates as fields; the Waiting on name is text, with the words. No date in the words.
+    todo: a.id(),
+    date: a.string(),
+    waitOn: a.string(),
+    since: a.string(),
+    chased: a.string(),
+    ended: a.ref("Mark"),
   }),
-  /** A web address on a line; its words are the name. `title` is fetched by the server (up to 3 tries) for a bare link (Scott, 16 Dec). */
+  /** A web address on a line; its words are the name. `title` is fetched by the server (up to 3 tries) for a bare link. */
   Link: a.customType({ url: a.string().required(), title: a.string() }),
   /** An action's before and after: a line's fields, or a Project's (`removedAt`, `archived`). */
-  LineFields: a.customType({ kind: a.string(), listItem: a.boolean(), done: a.ref("Mark"), dropped: a.ref("Mark"), removedAt: a.string(), archived: a.ref("Mark") }),
+  LineFields: a.customType({
+    kind: a.string(),
+    listItem: a.boolean(),
+    done: a.ref("Mark"),
+    dropped: a.ref("Mark"),
+    removedAt: a.string(),
+    archived: a.ref("Mark"),
+    todo: a.id(),
+    date: a.string(),
+    since: a.string(),
+    chased: a.string(),
+    ended: a.ref("Mark"),
+  }),
   IdeaFields: a.customType({ state: a.string().required(), archivedIn: a.id() }),
   /** The Idea an action sorted: sent only to that Idea's author. */
   SortedIdea: a.customType({ id: a.id().required(), before: a.ref("IdeaFields").required(), after: a.ref("IdeaFields").required() }),
@@ -70,13 +92,16 @@ export const schema = a.schema({
     undoes: a.id(),
   }),
   /** Who's who on screen: every Member's name, including ones who've left, whose lines stay theirs. */
-  MemberName: a.customType({ personId: a.id().required(), name: a.string().required() }),
+  /** `leftAt` set for a former Member, whose name a line typed now doesn't read (slice 3a). */
+  MemberName: a.customType({ personId: a.id().required(), name: a.string().required(), leftAt: a.string() }),
   ProjectsView: a.customType({
     outcome: a.string().required(),
     reason: a.string(),
     projects: a.ref("Project").required().array(),
     reader: a.id(),
     names: a.ref("MemberName").required().array(),
+    /** The Circle's, whose today a line typed is read against (Europe/London for Home). */
+    timeZone: a.string(),
   }),
   PageView: a.customType({
     outcome: a.string().required(),
@@ -86,6 +111,8 @@ export const schema = a.schema({
     activity: a.ref("PageActivity").required().array(),
     reader: a.id(),
     names: a.ref("MemberName").required().array(),
+    /** The Circle's, whose today a line typed is read against (Europe/London for Home). */
+    timeZone: a.string(),
   }),
 
   ideas: a
@@ -127,7 +154,7 @@ export const schema = a.schema({
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(drawerApi)),
   /**
-   * A bare link's title, fetched by the server (up to 3 tries) and stored (Scott, 16 Dec). The phone asks after the line's add
+   * A bare link's title, fetched by the server (up to 3 tries) and stored. The phone asks after the line's add
    * is answered, apart from its save queue. The title, or null.
    */
   linkTitle: a

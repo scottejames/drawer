@@ -33,7 +33,7 @@ import { freshId } from "./fresh-id";
 import { inviteHashOf } from "./invites/invite-link";
 
 export const fakeCode = "12345678";
-export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home" };
+export const fakeHome: Circle = { id: "01900000-0000-7000-8000-000000000001" as CircleId, name: "Home", timeZone: "Europe/London" };
 export const fakeSam = "01900000-0000-7000-8000-000000000002" as PersonId;
 /** Jo is in Home only when a test starts her there (`withJo`). */
 export const fakeJo = "01900000-0000-7000-8000-000000000004" as PersonId;
@@ -175,7 +175,7 @@ export function fakeBackend(
         return structuredClone(projectPage(reader, projectId, now().home));
       },
       act: async (command) => {
-        // Copied from the live site (household check, 16 Dec, the browser set offline): a write sent offline got no
+        // Copied from the live site, with the browser set offline: a write sent offline got no
         // answer the app could see, for 40 s and more, even once back online. A real phone in a dead spot is a guess:
         // a live check owed. `failNext` stays the clean "failed" answer.
         if (!navigator.onLine) return new Promise<never>(() => {});

@@ -11,8 +11,11 @@ import {
   ideaStates,
   inviteHashFrom,
   lineKinds,
+  localDateFrom,
   pageVerbs,
   positionFrom,
+  homeTimeZone,
+  timeZoneFrom,
   verbs,
   type Accepted,
   type Activity,
@@ -118,12 +121,23 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
         : await getEach(ids.map((id) => keys.idea(circleId, id)))
       ).map(ideaFrom),
     activity: async (circleId, ids) => (await getEach(ids.map((id) => keys.activity(circleId, id)))).map(activityFrom),
-    // "PROJECT#" finds every line too; only headers are kept. A measured slow list is the first index (ADR 0003 §7).
-    projects: async (circleId, ids) =>
-      (ids === "all"
-        ? (await query(`C#${circleId}`, "PROJECT#")).filter((item) => !`${item["SK"]}`.includes("#LINE#"))
-        : await getEach(ids.map((id) => keys.project(circleId, id)))
-      ).map(projectFrom),
+    projects: async (circleId, ids) => (await getEach(ids.map((id) => keys.project(circleId, id)))).map(projectFrom),
+    // "PROJECT#" finds every line too, which "for you" counts. A measured slow list is the first index (MODEL §8).
+    projectList: async (circleId) => {
+      const items = await query(`C#${circleId}`, "PROJECT#");
+      const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
+      // A line that can't be read is left out of the list and logged, so one bad item can't hide every Project; its
+      // page read still refuses it.
+      const readable = (item: Item): Line[] => {
+        try {
+          return [lineFrom(item)];
+        } catch (error) {
+          console.error(`Skipped ${String(item["SK"])} in the Projects list`, error);
+          return [];
+        }
+      };
+      return { projects: items.filter((item) => !isLine(item)).map(projectFrom), lines: items.filter(isLine).flatMap(readable) };
+    },
     lines: async (circleId, projectId, ids) =>
       (ids === "all"
         ? await query(`C#${circleId}`, `PROJECT#${projectId}#LINE#`)
@@ -246,7 +260,7 @@ const putNew = (table: string) => (item: Item) => ({
   Put: { TableName: table, Item: item, ConditionExpression: "attribute_not_exists(PK)" },
 });
 
-/** What an update writes besides the fields: new words (ADR 0006 D2), and a Project's newest action. */
+/** What an update writes besides the fields: new words (ADR 0006 D2) and what goes with them, and a Project's newest action. */
 interface Besides {
   reworded?: { field: "words" | "title"; to: Reworded } | undefined;
   newest?: { activity: ActivityId; at: ServerTime; was: ActivityId };
@@ -276,6 +290,14 @@ function updateOf(was: IdeaFields | LineFields, now: IdeaFields | LineFields, { 
     Object.assign(values, { ":words": to.words, ":replaced": [to.replaced], ":earlierLength": to.earlierLength });
     sets.push(`#${wordsField} = :words`, "#earlier = list_append(#earlier, :replaced)");
     conditions.push("size(#earlier) = :earlierLength");
+    // A line's Waiting on name and link go with its words, replaced whole: a line never gains or loses either,
+    // and a new address comes with no title, so it's fetched again.
+    for (const name of ["waitOn", "link"] as const) {
+      if (to[name] === undefined) continue;
+      names[`#${name}`] = name;
+      values[`:${name}`] = to[name];
+      sets.push(`#${name} = :${name}`);
+    }
     if (to.lastChange !== undefined) {
       Object.assign(names, { "#activityId": "activityId" });
       Object.assign(values, { ":lastChange": to.lastChange });
@@ -333,8 +355,9 @@ const fields = (value: unknown): IdeaFields | undefined => {
   return archive === undefined ? { state } : { state, archivedIn: archive };
 };
 
+/** Home was stored before Circles had a time zone, so one without is Home's: no migration. */
 function circleFrom(item: Item): Circle {
-  return { id: field(item, "id", idFrom<CircleId>), name: field(item, "name", text) };
+  return { id: field(item, "id", idFrom<CircleId>), name: field(item, "name", text), timeZone: optional(item, "timeZone", timeZoneFrom) ?? homeTimeZone };
 }
 
 function memberFrom(item: Item): Member {
@@ -427,7 +450,7 @@ function lineFrom(item: Item): Line {
     words: field(item, "words", text),
     position: field(item, "position", positionFrom),
     earlier: field(item, "earlier", earlierWords),
-    ...present({ link: optional(item, "link", linkFrom) }),
+    ...present({ link: optional(item, "link", linkFrom), waitOn: optional(item, "waitOn", text) }),
     ...lineFields(item),
   };
 }
@@ -484,6 +507,11 @@ const lineFields = (value: unknown): LineFields | undefined => {
     kind: optional(stored, "kind", oneOf(lineKinds)),
     listItem: optional(stored, "listItem", isTrue),
     done: optional(stored, "done", mark),
+    todo: optional(stored, "todo", idFrom<PersonId>),
+    date: optional(stored, "date", localDateFrom),
+    since: optional(stored, "since", localDateFrom),
+    chased: optional(stored, "chased", localDateFrom),
+    ended: optional(stored, "ended", mark),
     dropped: optional(stored, "dropped", mark),
     removedAt: optional(stored, "removedAt", time),
   });
@@ -495,7 +523,12 @@ const pageFields = (value: unknown): PageFields | undefined => {
 };
 const earlierWords = (value: unknown): EarlierWords[] | undefined => {
   if (!Array.isArray(value)) return undefined;
-  const read = (value as Item[]).map((entry) => ({ words: text(entry?.["words"]), activityId: idFrom<ActivityId>(entry?.["activityId"]) }));
+  const read = (value as Item[]).map((entry) => {
+    const kept = entry ?? {};
+    const besides = { waitOn: text(kept["waitOn"]), link: kept["link"] === undefined ? undefined : linkFrom(kept["link"]) };
+    const fits = Object.entries(besides).every(([name, each]) => kept[name] === undefined || each !== undefined);
+    return fits ? { words: text(kept["words"]), ...present(besides), activityId: idFrom<ActivityId>(kept["activityId"]) } : { words: undefined };
+  });
   return read.every((entry): entry is EarlierWords => entry.words !== undefined && entry.activityId !== undefined) ? read : undefined;
 };
 const sortedIdea = (value: unknown): PageActivity["idea"] | undefined => {

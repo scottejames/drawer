@@ -1,4 +1,4 @@
-// Where "+ Add a line" puts a line (round 10's Where), as position keys: plain code, so the order is exact.
+// Where "+ Add a line" puts a line (Where), as position keys: plain code, so the order is exact.
 import type { LineId } from "./ids";
 import { positionBetween, type Position } from "./position";
 import type { Line } from "./records";
@@ -23,7 +23,7 @@ export function placesFor(page: readonly Line[], where: Where, after?: LineId, c
 
 /**
  * The line the next one goes after (`after` if it's on the page, otherwise the end of `where`), and so where the add
- * box sits: the new line appears next to it, where it can be seen (Scott, 16 Dec). None at the top.
+ * box sits: the new line appears next to it, where it can be seen. None at the top.
  */
 export function goesAfter(page: readonly Line[], where: Where, after?: LineId): LineId | undefined {
   return page.some((line) => line.id === after) ? after : lastOf(page, where);
@@ -31,7 +31,7 @@ export function goesAfter(page: readonly Line[], where: Where, after?: LineId): 
 
 /**
  * The line the next one follows, for Where to say so ("After "Tent""), when that isn't what the choice alone says: the
- * line just added or changed, still on the page, other than the heading Where names (household check 7).
+ * line just added or changed, still on the page, other than the heading Where names.
  */
 export function following(page: readonly Line[], where: Where, after?: LineId): Line | undefined {
   return after === where ? undefined : page.find((line) => line.id === after);
@@ -39,8 +39,8 @@ export function following(page: readonly Line[], where: Where, after?: LineId): 
 
 /**
  * The line a new one at `where` goes after: none at the top; the heading itself under a heading, so the line lands
- * right under it, where it's seen, whether Where opened there or it was picked (re-check 8: picked, it meant the end
- * of the section); the last line at the end, or under a heading that isn't there any more.
+ * right under it, where it's seen, whether Where opened there or it was picked; the last line at the end, or under a
+ * heading that isn't there any more.
  */
 function lastOf(page: readonly Line[], where: Where): LineId | undefined {
   if (where === "top") return undefined;
@@ -53,13 +53,13 @@ function startsSection(line: Line): boolean {
 
 /**
  * Where the add box opens: the section of the line last added or changed on this page in this visit, right after
- * it; otherwise right under the first heading, or the top of a page with no headings (round 10). Never the end by default
- * (Scott, 16 Dec): a line added at the end of a long page is either out of sight, or seen only by a jump the person
+ * it; otherwise right under the first heading, or the top of a page with no headings. Never the end by default:
+ * a line added at the end of a long page is either out of sight, or seen only by a jump the person
  * didn't ask for (P20). Picking "At the end" in Where is asking.
  */
 export function whereAfter(page: readonly Line[], touched: LineId | undefined): { where: Where; after?: LineId } {
   const at = page.findIndex((line) => line.id === touched);
-  // Right under the first heading, not at the end of its section, which on a long page is out of sight (review 4, Q2).
+  // Right under the first heading, not at the end of its section, which on a long page is out of sight.
   const first = page.find(startsSection);
   if (touched === undefined || at === -1) return first ? { where: first.id, after: first.id } : { where: "top" };
   const heading = page.slice(0, at + 1).findLast(startsSection);

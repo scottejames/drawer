@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { goesAfter, lastActionOn, linkedPart, linkName, projectPage, whereAfter, type Inferred, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { dateWas, dayLabel, endedBy, goesAfter, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
-import { AddBox, type Adding } from "./AddBox";
+import { AddBox, type Adding, type Pasted } from "./AddBox";
 import { keepWords, keptWords } from "./kept-words";
 import { LineEditor } from "./LineEditor";
+import { LineShown, LinkTo, lineSays } from "./LineShown";
 import type { useUndoable } from "./undoable";
 import type { Projects } from "./use-projects";
-import { addedRuns, dayWord } from "./who-when";
+import { addedRuns, dayWord, dayWordOf } from "./who-when";
 
 /** One Project's page: its lines in order, with who added them, ticks, and a way back from every change (P16). */
 export function ProjectPage({
@@ -20,7 +21,7 @@ export function ProjectPage({
   projects: Projects;
   undoable: ReturnType<typeof useUndoable>;
   projectId: ProjectId;
-  /** A Project just made opens with the add box (Scott, 16 Dec). */
+  /** A Project just made opens with the add box. */
   adding?: true;
   onBack: () => void;
 }) {
@@ -34,8 +35,8 @@ export function ProjectPage({
   const [touched, setTouched] = useState<LineId>();
   const [editing, setEditing] = useState<LineId>();
   const [restored, setRestored] = useState(false);
-  const [takenPaste, setTakenPaste] = useState<readonly Inferred[]>();
-  /** The line whose editor just closed: the focus goes back to it, not to the page (ui test 2, N3). */
+  const [takenPaste, setTakenPaste] = useState<readonly Pasted[]>();
+  /** The line whose editor just closed: the focus goes back to it, not to the page. */
   const closedEditor = useRef<LineId>(undefined);
   useEffect(() => {
     if (editing !== undefined || closedEditor.current === undefined) return;
@@ -50,7 +51,7 @@ export function ProjectPage({
     typed("add", typing);
     return () => typed("add", false);
   }, [typed, typing]);
-  // Kept on this phone while the box is open, so leaving never asks and never loses them (Scott, 16 Dec).
+  // Kept on this phone while the box is open, so leaving never asks and never loses them.
   const addText = adding?.text;
   useEffect(() => {
     if (addText !== undefined) keepWords({ circleId, projectId }, typing ? addText : undefined);
@@ -70,26 +71,48 @@ export function ProjectPage({
   const status = projects.pages[projectId] ?? "loading";
   const page = projects.reader && projectPage(projects.reader, projectId, projects.snapshot);
   const reader = projects.reader;
+  const { timeZone } = projects.snapshot.circle;
+  // What a typed line is read against: today in the Circle's time zone, and its current Members (ADR 0005).
+  const members = projects.snapshot.members.filter((member) => member.leftAt === undefined);
+  const today = todayIn(timeZone, now.getTime());
+  const reading = { today, members };
+  const forName = (person: PersonId) => (person === reader ? "For you" : `For ${projects.nameOf(person)}`);
+  /** Who a Tick can be for in its menu: the current Members, and whoever has left that it's still for. */
+  const forList = (line: Line) => [
+    ...members.map((member) => ({ personId: member.personId, name: member.personId === reader ? "You" : member.name })),
+    ...(line.todo !== undefined && !members.some((member) => member.personId === line.todo) ? [{ personId: line.todo, name: `${projects.nameOf(line.todo)} (left)` }] : []),
+  ];
+  // The menu's Undo, for anyone: as the server would decide a take-back sent now.
+  const menuUndoOf = (line: Line) => {
+    const id = freshId<ActivityId>();
+    return reader && menuUndo(reader, line, projects.snapshot, { id, now: serverTime(timeOf(id)) });
+  };
+  const takeBack = (text: string, activityId: ActivityId, undoing = false) => void perform(text, { type: "takeBack", id: freshId(), circleId, activityId }, undoing);
   const who = (person: PersonId) => (person === reader ? "you" : projects.nameOf(person));
   const runs = page?.outcome === "found" && reader ? addedRuns(page.lines, reader) : new Map<string, number>();
   const lines = page?.outcome === "found" ? page.lines : [];
-  /** An archived Project is read-only, with one button, Bring back (Scott, 16 Dec). */
+  /** An archived Project is read-only, with one button, Bring back. */
   const archived = page?.outcome === "found" ? page.project.archived : undefined;
   const editable = status === "ready" && page?.outcome === "found" && archived === undefined;
   const title = page?.outcome === "found" ? page.project.title.trim() : "";
-  // A refusal, or a note, is said where it happened: by its line, or under the title (ui and household checks, 16 Dec).
+  // A refusal, or a note, is said where it happened: by its line, or under the title.
   const notice = projects.notice?.projectId === projectId ? projects.notice : undefined;
   const byLine = notice?.lineId !== undefined && lines.some((line) => line.id === notice.lineId);
-  // Coming back, words kept from last time are back in their box, open: the add box's, or else a line's. Set as the
-  // page is first shown, so it never shows without them.
+  // Coming back, words kept from last time are back in the add box, open. Set as the page is first shown, so it
+  // never shows without them.
   if (!restored && editable) {
     setRestored(true);
     const kept = keptWords({ circleId, projectId });
-    const changing = lines.find((line) => line.dropped === undefined && keptWords({ circleId, projectId, line: line.id }) !== undefined);
     if (kept !== undefined) setAdding((open) => open ?? { ...whereAfter(lines, undefined), text: kept });
-    else if (changing) setEditing(changing.id);
   }
-  // A refused paste is shown again to add (Scott, 16 Dec), here or on coming back, once no other paste is shown.
+  // A refused Save opens its menu again with what was typed, here or on coming back, once no other menu is open.
+  const refusedSave = editable && editing === undefined ? lines.find((line) => projects.refusedSaves[line.id] !== undefined) : undefined;
+  if (refusedSave) setEditing(refusedSave.id);
+  const { saveShown } = projects;
+  useEffect(() => {
+    if (editing !== undefined) saveShown(editing);
+  }, [saveShown, editing]);
+  // A refused paste is shown again to add, here or on coming back, once no other paste is shown.
   const refusedPaste = projects.refusedPastes[projectId];
   if (refusedPaste !== undefined && refusedPaste !== takenPaste && editable && adding?.pasted === undefined) {
     setTakenPaste(refusedPaste);
@@ -100,7 +123,7 @@ export function ProjectPage({
     if (takenPaste !== undefined) pasteShown(projectId, takenPaste);
   }, [pasteShown, projectId, takenPaste]);
   const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
-  // The box sits where the next line goes, so it's added next to the box, in sight (Scott, 16 Dec).
+  // The box sits under the line the next one goes after, so the new line appears next to it, in sight.
   const anchor = adding && goesAfter(lines, adding.where, adding.after);
   const addBox = adding && (
     <AddBox
@@ -116,10 +139,12 @@ export function ProjectPage({
       }}
       onClose={() => setAdding(undefined)}
       ids={{ circleId, projectId }}
+      reading={reading}
+      forName={forName}
     />
   );
   return (
-    // Room below while adding, so the page can scroll to keep the box under the finger (ui check, 16 Dec).
+    // Room below while adding, so the page can scroll to keep the box under the finger.
     <section aria-labelledby="project-title-shown" className={adding ? "adding" : undefined}>
       <button type="button" className="link back" onClick={onBack}>
         ‹ Projects
@@ -142,8 +167,8 @@ export function ProjectPage({
           + Add a line
         </button>
       )}
-      {/* The box at the top sits in the card too, so the first line doesn't move it (ui test 2, N5); with no lines
-          and no box, there's no card (N6). */}
+      {/* The box at the top sits in the card too, so the first line doesn't move it; with no lines and no box,
+          there's no card. */}
       {status === "ready" && page?.outcome === "found" && (lines.length > 0 || (editable && addBox)) && (
         <ul className="page" aria-label="Lines">
           {editable && anchor === undefined && addBox && (
@@ -153,34 +178,45 @@ export function ProjectPage({
           )}
           {page.lines.map((line) => {
             const run = runs.get(line.id);
+            const { chased, ended } = line;
+            const was = dateWas(line, page.activity, today, timeZone);
+            // Your own chase or change of date has its Undo on the line; anyone's is in the line's menu.
+            const undo = reader && ownUndo(line, page.activity, reader, today, timeZone);
+            const ender = ended && endedBy(line, page.activity);
+            // Said against the Circle's today: a changed date, and a Waiting on's since and last chase.
             const meta = [
+              line.todo && forName(line.todo),
+              was && `was ${dayLabel(was, today)}`,
+              line.since && `since ${dayWordOf(line.since, today)}`,
+              chased && `chased ${dayWordOf(chased, today)}`,
               line.done && `done by ${who(line.done.by)}, ${dayWord(line.done.at, now)}`,
               run && `added by ${who(line.createdBy)}, ${dayWord(line.createdAt, now)}${run > 1 ? ` (${run} lines)` : ""}`,
               projects.unsaved[line.id] && "Not saved yet",
-            ].filter(Boolean);
+            ].filter((each) => typeof each === "string");
             const name = linkName(line);
+            const says = lineSays(line, today);
+            const shown = <LineShown line={line} link={line.link} today={today} meta={meta} />;
             const openEditor = () => setEditing(line.id);
             return [
-              <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}${line.words === "" && line.link === undefined ? " blank" : ""}`}>
+              <li key={line.id} data-line={line.id} className={`line ${line.kind}${line.dropped ? " dropped" : ""}`}>
                 {archived ? (
                   <span className="words">
                     {line.kind === "tick" && <span aria-hidden="true">{line.done ? "✓" : "○"}</span>}
-                    {line.listItem && <span aria-hidden="true">• </span>}
-                    {line.dropped ? <s>{name}</s> : name}
-                    {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
+                    {line.dropped ? <s>{says}</s> : shown}
                   </span>
                 ) : editing === line.id ? (
                   <LineEditor
                     line={line}
-                    lastAction={lastActionOn([line.id], page.activity)}
+                    undoable={menuUndoOf(line)}
                     ids={{ circleId, projectId }}
                     who={who}
                     when={(at) => dayWord(at, now)}
-                    send={projects.act}
                     perform={perform}
-                    toast={(text, id) => undoable.offer({ text, undo: id })}
-                    typed={typed}
+                    onRefused={(draft) => projects.saveRefused(line.id, draft)}
+                    held={projects.refusedSaves[line.id]}
+                    typing={typed}
                     said={byLine && notice?.lineId === line.id ? said : undefined}
+                    members={forList(line)}
                     onClose={(saved) => {
                       closedEditor.current = line.id;
                       setEditing(undefined);
@@ -190,11 +226,27 @@ export function ProjectPage({
                 ) : line.dropped ? (
                   <>
                     <span className="words">
-                      <s>{name}</s> <span className="quiet">Dropped</span>
+                      <s>{says}</s> <span className="quiet">Dropped</span>
                     </span>
                     <button type="button" className="btn btn-secondary btn-compact" onClick={() => mark(line, "bringBackLine", "Brought back.")}>
                       Bring back
                     </button>
+                  </>
+                ) : ended ? (
+                  // A Waiting on that's over stays as a trace; Bring back takes back what ended it.
+                  <>
+                    <span className="words">
+                      <s>
+                        No longer waiting on {line.waitOn}
+                        {name && ` ${name}`}
+                      </s>
+                      {(projects.unsaved[line.id] ?? 0) > 0 && <span className="meta">Not saved yet</span>}
+                    </span>
+                    {ender && (
+                      <button type="button" className="btn btn-secondary btn-compact" onClick={() => takeBack("Brought back.", ender.id)}>
+                        Bring back
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -203,20 +255,16 @@ export function ProjectPage({
                         type="button"
                         className="tick-box"
                         aria-pressed={line.done !== undefined}
-                        aria-label={`${line.done ? "Untick" : "Tick"} ${name}`}
+                        aria-label={`${line.done ? "Untick" : "Tick"} ${says}`}
                         onClick={() => (line.done ? mark(line, "untickLine", "Unticked.") : mark(line, "tickLine", "Ticked."))}
                       >
                         {line.done ? "✓" : ""}
                       </button>
                     )}
                     {line.link ? (
-                      // A link opens its page; Change opens the editor (Scott, 16 Dec). A heading's stays a heading.
+                      // A link opens its page; Change opens the menu. A heading's stays a heading.
                       <>
-                        <span className="words linked">
-                          {line.listItem && <span aria-hidden="true">• </span>}
-                          {line.kind === "heading" ? <h3>{linkTo(line.link.url, name)}</h3> : linkTo(line.link.url, name)}
-                          {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
-                        </span>
+                        <span className="words linked">{line.kind === "heading" ? <h3><LinkTo url={line.link.url} name={name} /></h3> : shown}</span>
                         <button type="button" className="btn btn-secondary btn-compact" aria-label={`Change ${name}`} onClick={openEditor}>
                           Change
                         </button>
@@ -228,11 +276,13 @@ export function ProjectPage({
                         </button>
                       </h3>
                     ) : (
-                      // A blank line is a small gap, opened like any line by a tap anywhere on it (Scott, 16 Dec, Q15).
-                      <button type="button" className="words" aria-label={line.words === "" ? "A blank line" : undefined} onClick={openEditor}>
-                        {line.listItem && <span aria-hidden="true">• </span>}
-                        {line.words}
-                        {meta.length > 0 && <span className="meta">{meta.join(" · ")}</span>}
+                      <button type="button" className="words" onClick={openEditor}>
+                        {shown}
+                      </button>
+                    )}
+                    {undo && (
+                      <button type="button" className="btn btn-secondary btn-compact" onClick={() => takeBack("Undone.", undo, true)}>
+                        Undo
                       </button>
                     )}
                   </>
@@ -257,14 +307,3 @@ export function ProjectPage({
   );
 }
 
-function linkTo(url: string, name: string) {
-  const { linked, rest } = linkedPart(name);
-  return (
-    <>
-      <a className="link-name" href={url} target="_blank" rel="noopener noreferrer">
-        {linked}
-      </a>
-      {rest && ` ${rest}`}
-    </>
-  );
-}

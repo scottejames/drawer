@@ -24,13 +24,16 @@ export type IdeaShown = Pick<Idea, "id" | "text" | "state" | "archivedIn">;
 
 export type Failed = { outcome: "failed" };
 
+/** A Circle as these reads name it: by name only. */
+export type CircleNamed = Pick<Circle, "id" | "name">;
+
 /** A join names its invite by the link's token, or by a Circle from `invitedTo`. */
 export type JoinBy = { token: string } | { circleId: Circle["id"] };
 
 /** drawer-api's operations (ADR 0003 §4.3). */
 export interface DrawerApi {
   /** The Circles you're a current Member of; none means "Ask someone for an invite". */
-  circles(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
+  circles(): Promise<{ outcome: "found"; circles: CircleNamed[] } | Failed>;
   /** Your own Ideas in this Circle, in every state, newest first. */
   ideas(circleId: Circle["id"]): Promise<{ outcome: "found"; ideas: readonly IdeaShown[] } | { outcome: "refused"; reason: "notFound" } | Failed>;
   /** The Circle's Projects, the one with the newest action first, and who's who. */
@@ -38,7 +41,7 @@ export interface DrawerApi {
   /** One Project's page: its lines in order and the actions on them, newest first. */
   project(circleId: Circle["id"], projectId: ProjectId): Promise<PageView | Failed>;
   /** The Circles your verified email has a working invite to, by name only. */
-  invitedTo(): Promise<{ outcome: "found"; circles: Circle[] } | Failed>;
+  invitedTo(): Promise<{ outcome: "found"; circles: CircleNamed[] } | Failed>;
   /** The Join step's check of an invite link, before a name is asked for. */
   checkInvite(token: string): Promise<JoinCheck>;
   act(command: Command): Promise<ActAnswer>;
@@ -51,5 +54,5 @@ export interface DrawerApi {
 /** `unchanged`: already as asked (a tick on a line someone has just ticked). Nothing was written, so there's nothing to Undo. */
 export type ActAnswer = { outcome: "accepted" } | { outcome: "unchanged" } | { outcome: "refused"; reason: Reason } | Failed;
 /** `alreadyMember`: a link you've used, opened again. Only a link that lets you in names its Circle. */
-export type JoinCheck = { outcome: "works" | "alreadyMember"; circle: Circle } | { outcome: "doesntWork" } | Failed;
+export type JoinCheck = { outcome: "works" | "alreadyMember"; circle: CircleNamed } | { outcome: "doesntWork" } | Failed;
 export type JoinAnswer = { outcome: "accepted" } | { outcome: "refused"; reason: JoinRefusal } | Failed;

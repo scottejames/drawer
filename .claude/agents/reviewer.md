@@ -29,6 +29,12 @@ Check in this order:
 - **Scope trace:** list every scope item in the slice proposal and name the PR (merged, open or this one) that delivers each one, the UI as well as the rules. Flag any item with no owner, or one that only has its rules built. Read the decisions in the latest round file too (`docs/rounds/round-<N>.md` and any later decision file), not only the proposal: each decision said to be built in this slice is a scope item.
 - **Layout matches the round-10 prototype** (where the tabs, header and add box sit); any difference is listed as deliberate in the PR.
 
+- **After a failure, the next change:** a save that failed offline: does coming back online send it, is "Not saved yet" with Try again in view where the person is scrolled, and does a later change queue behind it or go through? Test "offline, then online, scrolled down", not only Try again.
+- **Undo from the menu when the newest action isn't the one to undo:** chase, then another change taken back: is the chase still offered?
+- **Tap the other button:** on any screen with more than one form or field, change one, then tap each button that isn't its own (pick a date, tap Save; edit the words, tap the date's button). Does every button keep everything changed on the screen, or say what it won't? Nothing may be dropped without a word.
+- **Every way to the same change looks the same:** when one change can be made two ways (a picker, or typing it in the words), do both leave the same trace on screen ("was …") and the same Undo?
+- **What the toast says while it isn't saved:** with "Not saved yet" on screen, does any toast still say the change is done?
+
 ## Missed findings
 When a later review (Copilot, the owner, a sim-user, production) finds something you should have caught, add one line here and a checklist item above, so it's caught next time.
 - 16 Dec 2026, slice 2 (the owner, on the test site): the Idea → Project UI was in the proposal but split between a domain-only PR and a phone PR that excluded it, and no review checked scope across PRs.
@@ -38,6 +44,8 @@ When a later review (Copilot, the owner, a sim-user, production) finds something
 - 15 Dec 2026, live try of PR #11 (the owner): signing in with an email that has no account showed "Check your connection", because real Cognito answers with a choice of sign-in, which the fake never did. And an invitee who signed in without the link was stuck at "Ask someone for an invite". Both reviews passed them.
 - 16 Dec 2026, household live check: for an email with no account, a wrong code said "Something went wrong" where a real account's says "That code isn't right", which is untrue and tells which emails have accounts. PR #12 fixed `sendCode` for Cognito's choice-of-sign-in answer but no review asked what the *next* step (`confirmCode`) does in that state. For every state a fix handles, follow it to the step after.
 - 16 Dec 2026, Scott on the test site: round 10's decision L1 (links shown as a readable name) said "Built in slice 2", but it wasn't in the slice proposal, so no scope trace listed it and nothing built it.
+- 16 Dec 2026, slice 3a (household live check): an offline chase never resent when back online and blocked later saves, with "Not saved yet" out of view; and the line's menu offered Undo of only the newest action, so someone else's chase couldn't be undone. Neither the reviewer nor the tests tried "offline then back online, scrolled down" or an older action.
+- 17 Dec 2026, slice 3a (Scott on the test site, household live check, consistency agent): a line's menu had two forms, the date picker with its own Change date button and the words with Save; picking a date then tapping Save did nothing (#25), and editing the words then tapping Change date lost them (#26). No review asked "what if I tap the other button?". In the same check, a date changed by editing the words showed no "was" (#27: two ways to one change, only one tested), and offline the toast said "Chased." beside "Not saved yet" (#28: no review read the toast with the save failing).
 - 15 Dec 2026, PR #5: Copilot found a resend race, a write that didn't re-check membership, a misleading answer after retries ran out, a timing difference on Undo, and one loader that read before checking membership.
 
 Say plainly if there's nothing serious. Don't pad with style nits; list at most five nits at the end.

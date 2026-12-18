@@ -71,9 +71,9 @@ New wording for 0001: "Claude API for research, answering Asks and Suggestions. 
 | §4.5 | Replaced by D1. |
 | §5 since-lines | Replaced by D8. |
 | §6 history | Extended by D2. Verb names live in the domain core, not in the ADR. |
-| §7 keys and access | `PROJECT#{pid}#STEP#`, `#DATE#` and `#FACT#` become **`PROJECT#{pid}#LINE#{id}`**; the position is an attribute, so every key still ends in the id. `ASIDE#` uses `lineId`. Remove the since-lines row. |
+| §7 keys and access | `PROJECT#{pid}#STEP#`, `#DATE#` and `#FACT#` become **`PROJECT#{pid}#LINE#{id}`**; the position is an attribute, so every key still ends in the id. `ASIDE#` uses `lineId` (since withdrawn with Hide till tomorrow, 17 Dec 2026, #37). Remove the since-lines row. |
 | §8 doors | One-way: a line's kind and fields are stored and never re-derived (0005); a line keeps its earlier words (D2). Two-way: "`stepOrder` vs rank strings" becomes "position keys on lines"; since-line grouping goes. |
-| §9 domain core | `nextStep`, `sinceLines` and `give` go. `forYou` counts open Ticks whose `todo` is you, that aren't set aside; Dates never count. Add `infer`, `pin`, `takeOff` and `newSince`. |
+| §9 domain core | `nextStep`, `sinceLines` and `give` go. `forYou` counts open Ticks whose `todo` is you, that aren't set aside (set-asides withdrawn 17 Dec 2026, #37); Dates never count. Add `infer`, `pin`, `takeOff` and `newSince`. |
 
 ### D10. Gaps in ADR 0005
 - **Whose "today".** Inference is a pure function in `src/domain/` that takes `today`: the date in the **Circle's time zone** (0003 §7), not the device's. **Today isn't past**, so "Dentist 15 Dec" typed on 15 Dec is a Date.
