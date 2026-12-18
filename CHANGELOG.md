@@ -2,6 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## A list carries on (18 Dec 2026)
+Scott, after the first live use ("a plain line after a list is another list item"); an amendment to R1 of the line-model reset.
+- **A line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list.** A line after a Tick, a Date, a Heading or a Waiting on is still Plain.
+- **The preview shows it first:** the bullet and "After a list item"; Plain keeps the line plain, as typed. A paste reads each line against the one before it; a blank line in it ends the list ("- flour", "- eggs", a blank, "Mix it all together." leaves the last Plain).
+- **No schema change:** a list item is stored as before (`listItem` on a Plain line), and stored lines are untouched.
+
 ## Compact lines, wider on a laptop (18 Dec 2026)
 Scott, from real use on a laptop: "lists should be compact" and "better use the screen estate when we are not on mobile". Layout only; nothing behaves differently.
 - **A Project's lines sit one row apart**, with no gap between them: 44 px a line on a touch screen (was 54), still a full tap; 32 px with a mouse and no touch screen. A touch screen laptop keeps 44 px. A heading has a little room above it. A tick box is drawn smaller inside its tap, lined up with the text, so two Ticks in a row don't touch.

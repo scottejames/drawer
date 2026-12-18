@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { dateWas, dayLabel, endedBy, goesAfter, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { dateWas, dayLabel, endedBy, goesAfter, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, type Pasted, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
-import { AddBox, type Adding, type Pasted } from "./AddBox";
+import { AddBox, type Adding } from "./AddBox";
 import { keepWords, keptWords } from "./kept-words";
 import { LineEditor } from "./LineEditor";
 import { LineShown, LinkTo, lineSays } from "./LineShown";

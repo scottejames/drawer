@@ -130,7 +130,7 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     expect(preview().textContent).toBe("Ring Jo:For JoPlain");
   });
 
-  test("a line with no marker is read on its own words, never like the line above (R1)", async () => {
+  test("after a Tick, a line with no marker is Plain: only a list item carries on", async () => {
     const { sam } = samAndJo();
     await pageBy(sam, "Shopping", [["- eggs", "plain", { listItem: true }], ["Ring the shop", "tick"]]);
     await open(sam, "Shopping");
@@ -141,6 +141,69 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     add();
     await vi.waitFor(() => expect(sam.stored().lines.at(-1)).toMatchObject({ kind: "plain", words: "butter" }));
     expect(sam.stored().lines.at(-1)?.listItem).toBeUndefined();
+  });
+
+  test("straight after a list item, a line with no marker is a list item, said in the preview; it carries on, and Plain keeps it plain (Scott, 18 Dec)", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Shopping", [["eggs", "plain", { listItem: true }]]);
+    await open(sam, "Shopping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    // At the top, nothing is before it.
+    type("butter");
+    expect(preview().textContent).toBe("butter");
+    fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
+    expect(preview().textContent).toBe("• butterPlainAfter a list item");
+    add();
+    // After the list item just added, too; a cue of its own still wins.
+    type("Dentist 12 Jan");
+    expect(preview().textContent).toBe("Dentist · Tue 12 JanPlain");
+    type("jam");
+    expect(preview().textContent).toBe("• jamPlainAfter a list item");
+    fireEvent.click(plain());
+    expect(preview().textContent).toBe("jamPlain");
+    add();
+    // After a Plain line, Plain.
+    type("tea");
+    expect(preview().textContent).toBe("tea");
+    add();
+    await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(4));
+    expect(sam.stored().lines.map(({ kind, words, listItem }) => [kind, words, listItem])).toEqual([
+      ["plain", "eggs", true],
+      ["plain", "butter", true],
+      ["plain", "jam", undefined],
+      ["plain", "tea", undefined],
+    ]);
+    expect(lines().slice(0, 4)).toEqual(["• eggs", "• butter", "jam", "tea"]);
+  });
+
+  test("a paste after a list item: each line against the one before it, as it will be saved", async () => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Shopping", [["eggs", "plain", { listItem: true }]]);
+    await open(sam, "Shopping");
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    fireEvent.change(screen.getByLabelText("Where"), { target: { value: "end" } });
+    fireEvent.paste(box(), { clipboardData: { getData: () => "butter\nbread\n-- Ring the shop\njam" } });
+    expect(pastedShown()).toEqual(["• butterPlainAfter a list item", "• breadPlainAfter a list item", "Ring the shopPlain", "jam"]);
+    fireEvent.click(screen.getByRole("button", { name: "Plain: butter" }));
+    expect(pastedShown()).toEqual(["butterPlain", "bread", "Ring the shopPlain", "jam"]);
+    fireEvent.click(screen.getByRole("button", { name: "Plain: butter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 4 lines" }));
+    await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(5));
+    expect(sam.stored().lines.slice(1).map(({ kind, words, listItem }) => [kind, words, listItem])).toEqual([
+      ["plain", "butter", true],
+      ["plain", "bread", true],
+      ["tick", "Ring the shop", undefined],
+      ["plain", "jam", undefined],
+    ]);
+  });
+
+  test("a paste: a blank line ends the list, so the line after it is Plain (Scott, 18 Dec)", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    fireEvent.paste(box(), { clipboardData: { getData: () => "- flour\n- eggs\n\nMix it all together." } });
+    expect(pastedShown()).toEqual(["• flourPlain", "• eggsPlain", "Mix it all together."]);
+    fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+    await vi.waitFor(() => expect(sam.stored().lines.map(({ words, listItem }) => [words, listItem])).toEqual([["flour", true], ["eggs", true], ["Mix it all together.", undefined]]));
   });
 
   test("there's no blank line: an empty box adds nothing, by Add or by Enter", async () => {
