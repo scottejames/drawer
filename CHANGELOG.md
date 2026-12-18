@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Docs: P16 and P21 for Drop (18 Dec 2026)
+- **P16** is now "Every action can be taken back, and a Drop for 30 seconds": deleted means deleted. **P21**'s examples no longer include a dropped line, which leaves the page and is erased.
+
 ## Production setup (18 Dec 2026)
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.
