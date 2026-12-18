@@ -43,19 +43,23 @@ function everyPolicy(): unknown[] {
   );
 }
 
-/** Every action any policy, managed policy or role's inline policy allows, in every stack. */
-function everyAction(): string[] {
+type Statement = { Action: string | string[]; Resource: unknown };
+
+/** Every statement in any policy, managed policy or role's inline policy, in every stack. */
+function everyStatement(): Statement[] {
   const inline = resourcesOf("AWS::IAM::Role").flatMap((found) =>
-    Object.values(found).flatMap((role) => (role.Properties?.["Policies"] ?? []) as { PolicyDocument: unknown }[]),
+    Object.values(found).flatMap((role) => (role.Properties?.["Policies"] ?? []) as unknown[]),
   );
-  const documents = [...everyPolicy(), ...inline].map((policy) => JSON.stringify(policy));
-  return documents.flatMap((json) => [...json.matchAll(/"Action":(\[[^\]]*\]|"[^"]*")/g)].flatMap((match) => {
-    const action: unknown = JSON.parse(match[1] ?? "[]");
-    return Array.isArray(action) ? (action as string[]) : [action as string];
-  }));
+  return [...everyPolicy(), ...inline].flatMap((policy) => {
+    const holder = policy as { Properties?: { PolicyDocument?: { Statement?: Statement[] } }; PolicyDocument?: { Statement?: Statement[] } };
+    return (holder.Properties?.PolicyDocument ?? holder.PolicyDocument)?.Statement ?? [];
+  });
 }
 
-type Statement = { Action: string | string[]; Resource: unknown };
+/** Every action any statement allows, in every stack. */
+function everyAction(): string[] {
+  return everyStatement().flatMap((statement) => [statement.Action].flat());
+}
 
 /** Every statement in the drawer-api stack's policies attached to one role. */
 function statementsFor(roleId: string): Statement[] {
@@ -268,6 +272,20 @@ describe("the drawer-api Lambda", () => {
     });
     expect(everyAction().filter((action) => action.startsWith("cognito-idp:"))).toEqual(["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"]);
   });
+
+  test("no other role anywhere is granted anything on DynamoDB but the weekly export", () => {
+    expect(everyAction().filter((action) => action.startsWith("dynamodb:")).toSorted()).toEqual(
+      [
+        "dynamodb:GetItem",
+        "dynamodb:Query",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:ExportTableToPointInTime",
+      ].toSorted(),
+    );
+  });
 });
 
 describe("the weekly export to S3, production's second copy", () => {
@@ -277,7 +295,7 @@ describe("the weekly export to S3, production's second copy", () => {
     return entries[0] as [string, T];
   }
 
-  test("goes into a private, SSL-only, S3-encrypted, versioned bucket, kept if the stack goes, emptied after 90 days", () => {
+  test("goes into a private, SSL-only, S3-encrypted, versioned bucket, kept if the stack goes, each file gone about 91 days after it's written", () => {
     api.hasResource("AWS::S3::Bucket", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
     api.hasResourceProperties("AWS::S3::Bucket", {
       PublicAccessBlockConfiguration: {
@@ -289,7 +307,7 @@ describe("the weekly export to S3, production's second copy", () => {
       BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] },
       VersioningConfiguration: { Status: "Enabled" },
       LifecycleConfiguration: {
-        Rules: [Match.objectLike({ Status: "Enabled", ExpirationInDays: 90, NoncurrentVersionExpiration: { NoncurrentDays: 90 } })],
+        Rules: [Match.objectLike({ Status: "Enabled", ExpirationInDays: 90, NoncurrentVersionExpiration: { NoncurrentDays: 1 } })],
       },
     });
     api.hasResourceProperties("AWS::S3::BucketPolicy", {
@@ -349,9 +367,22 @@ describe("the weekly export to S3, production's second copy", () => {
     ]);
   });
 
-  test("the bucket's name is in amplify_outputs.json, for the restore drill", () => {
-    root.hasOutput("customOutputs", {
-      Value: { "Fn::Join": ["", Match.arrayWith([Match.stringLikeRegexp('"drawerExportBucket":"$'), Match.objectLike({ "Fn::GetAtt": Match.arrayWith([Match.stringLikeRegexp("ExportBucket")]) })])] },
-    });
+  test("nothing else may touch the bucket's files, and nothing anywhere may read every bucket", () => {
+    const [bucket] = Object.keys(api.findResources("AWS::S3::Bucket"));
+    const naming = everyPolicy().filter((policy) => JSON.stringify(policy).includes("ExportBucket"));
+    expect(naming).toHaveLength(1);
+    expect(JSON.stringify(naming)).toContain('"ExportRole');
+    expect(JSON.stringify(naming)).not.toMatch(/"s3:(Get|List|Delete)/);
+    expect(bucket).toMatch(/^ExportBucket/);
+    const readsEverything = everyStatement().filter(
+      (statement) =>
+        statement.Resource === "*" && [statement.Action].flat().some((action) => /^(s3:(Get|\*)|\*$)/.test(action)),
+    );
+    expect(readsEverything).toEqual([]);
+  });
+
+  test("the bucket's name is a stack output for the restore drill, and isn't in amplify_outputs.json", () => {
+    root.hasOutput("DrawerExportBucket", { Value: Match.objectLike({ "Fn::GetAtt": Match.arrayWith([Match.stringLikeRegexp("ExportBucket")]) }) });
+    expect(JSON.stringify(root.findOutputs("customOutputs"))).not.toMatch(/ExportBucket/);
   });
 });

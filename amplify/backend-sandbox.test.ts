@@ -10,11 +10,11 @@ process.env["CDK_CONTEXT_JSON"] = JSON.stringify({
 });
 process.env["DRAWER_MAIL_FROM"] = "sign-in@example.org";
 
-test("a sandbox has no export bucket, schedule or output, and the same table", async () => {
+test("a sandbox makes no weekly export (no bucket, schedule or bucket output) and keeps the table's protections", async () => {
   const { backend } = await import("./backend");
   const stacks = backend.stack.node.findAll().filter(Stack.isStack).map((stack) => Template.fromStack(stack));
   expect(stacks.flatMap((template) => Object.keys(template.findResources("AWS::Scheduler::Schedule")))).toEqual([]);
-  expect(JSON.stringify(Template.fromStack(backend.stack).toJSON())).not.toContain("drawerExportBucket");
+  expect(Object.keys(Template.fromStack(backend.stack).findOutputs("DrawerExportBucket"))).toEqual([]);
   // Amplify keeps its own buckets elsewhere; the export bucket would sit beside the table.
   const api = Template.fromStack(Stack.of(backend.drawerApi.resources.lambda));
   api.resourceCountIs("AWS::S3::Bucket", 0);

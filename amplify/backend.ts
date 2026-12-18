@@ -1,5 +1,5 @@
 import { defineBackend } from "@aws-amplify/backend";
-import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
+import { CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { AttributeType, BillingMode, Table, TableEncryption } from "aws-cdk-lib/aws-dynamodb";
 import { PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
@@ -78,7 +78,12 @@ if (backend.stack.node.getContext("amplify-backend-type") === "branch") {
     encryption: BucketEncryption.S3_MANAGED,
     versioned: true,
     lifecycleRules: [
-      { expiration: Duration.days(90), noncurrentVersionExpiration: Duration.days(90), abortIncompleteMultipartUploadAfter: Duration.days(7) },
+      {
+        expiration: Duration.days(90),
+        // Versioning keeps a file a day after it expires or is deleted, then it's gone.
+        noncurrentVersionExpiration: Duration.days(1),
+        abortIncompleteMultipartUploadAfter: Duration.days(7),
+      },
     ],
     removalPolicy: RemovalPolicy.RETAIN,
   });
@@ -104,6 +109,6 @@ if (backend.stack.node.getContext("amplify-backend-type") === "branch") {
       input: tableStack.toJsonString({ TableArn: table.tableArn, S3Bucket: exportBucket.bucketName, ExportFormat: "DYNAMODB_JSON" }),
     },
   });
-  // For the restore drill to find the exports. The name grants nothing.
-  backend.addOutput({ custom: { drawerExportBucket: exportBucket.bucketName } });
+  // A stack output, not in amplify_outputs.json, so the web app never carries it.
+  void new CfnOutput(backend.stack, "DrawerExportBucket", { value: exportBucket.bucketName });
 }
