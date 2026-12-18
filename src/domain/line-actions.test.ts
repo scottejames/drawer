@@ -209,9 +209,53 @@ describe("the Undo in the line's menu, for anyone: the newest change or chase th
       expect(offered(undone, sam.personId)).toBeUndefined();
     });
 
-    test("isn't offered for a paste: one line's menu never takes back other lines", () => {
-      const pasted = step(page([]), { type: "addLines", id: commandId(0), circleId: home.id, projectId: samsProject.id, lines: [{ lineId: lineId(1), words: "Milk", kind: "plain", position: dentist.position }] }, 1);
-      expect(offered(pasted, sam.personId)).toBeUndefined();
+    test.each([
+      ["ticked, then unticked", [{ type: "tickLine" }, { type: "untickLine" }]],
+      ["chased", [{ type: "chase" }]],
+      ["chased, then the chase undone", [{ type: "chase" }, "undo"]],
+      ["ended (Still waiting? No)", [{ type: "stopWaiting" }]],
+      ["ended, then brought back", [{ type: "stopWaiting" }, "undo"]],
+    ] as const)("isn't offered, and its Undo is changedSince, once the line has been %s", (_what, actions) => {
+      const kind = actions.some((each) => each !== "undo" && each.type.includes("tick")) ? "tick" : "waitingOn";
+      let snapshot = step(page([]), { ...adding, kind, date: undefined, ...(kind === "waitingOn" && { waitOn: "Dan" }) }, 1);
+      actions.forEach((action, n) => {
+        const command = action === "undo" ? takeBack(commandId(n + 1, at + n + 1), commandId(0)) : ({ ...action, id: commandId(0), ...on } as Command);
+        snapshot = step(snapshot, command, n + 2, jo.personId);
+      });
+      expect(offered(snapshot, sam.personId)).not.toBe(commandId(1, at + 1));
+      expect(decide(takeBack(commandId(1, at + 1), commandId(9, at + 9)), sam.personId, snapshot, serverTime(at + 9))).toEqual(changedSince);
+    });
+  });
+
+  describe("the author's own paste: 'Undo adding these 2 lines' from any of its lines' menus", () => {
+    const pasting: Command = {
+      type: "addLines",
+      id: commandId(0),
+      circleId: home.id,
+      projectId: samsProject.id,
+      lines: [
+        { lineId: lineId(1), words: "Milk", kind: "plain", position: dentist.position },
+        { lineId: lineId(2), words: "Ring the vet", kind: "tick", position: dentist.position },
+      ],
+    };
+    const pasted = step(page([]), pasting, 1);
+    const offeredOn = (snapshot: CircleSnapshot, n: number, by = sam.personId) => menuUndo(by, lineIn(snapshot, n) as Line, snapshot, { id: commandId(50, at + 50), now: serverTime(at + 50) })?.id;
+
+    test("is offered on each of its lines to whoever pasted it, and its Undo removes them all", () => {
+      expect([offeredOn(pasted, 1), offeredOn(pasted, 2)]).toEqual([commandId(1, at + 1), commandId(1, at + 1)]);
+      const undone = step(pasted, takeBack(commandId(1, at + 1), commandId(0)), 2);
+      expect([lineIn(undone, 1)?.removedAt, lineIn(undone, 2)?.removedAt]).toEqual([expect.any(String), expect.any(String)]);
+    });
+
+    test("isn't offered to anyone else", () => {
+      expect(offeredOn(pasted, 1, jo.personId)).toBeUndefined();
+    });
+
+    test("isn't offered on any of its lines once one has had any action since, even one taken back", () => {
+      const ticked = step(pasted, { type: "tickLine", id: commandId(0), ...on, lineId: lineId(2) }, 2, jo.personId);
+      const unticked = step(ticked, { type: "untickLine", id: commandId(0), ...on, lineId: lineId(2) }, 3, jo.personId);
+      expect([offeredOn(unticked, 1), offeredOn(unticked, 2)]).toEqual([undefined, undefined]);
+      expect(decide(takeBack(commandId(1, at + 1), commandId(9, at + 9)), sam.personId, unticked, serverTime(at + 9))).toEqual(changedSince);
     });
   });
 });

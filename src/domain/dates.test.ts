@@ -175,6 +175,10 @@ describe("at the boundary", () => {
     ["2027-01-12", "2027-01-12"],
     ["2028-02-29", "2028-02-29"],
     ["2027-02-29", undefined],
+    // A year half typed in a phone's date field.
+    ["0002-01-09", undefined],
+    ["0999-01-09", undefined],
+    ["1000-01-09", "1000-01-09"],
     ["2027-1-12", undefined],
     ["12 Jan", undefined],
     [20270112, undefined],

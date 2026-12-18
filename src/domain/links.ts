@@ -81,12 +81,6 @@ export function linkName(line: Pick<Line, "words" | "link">): string {
   return line.link === undefined ? line.words : line.words || line.link.title || siteName(line.link.url);
 }
 
-/** A link's name split where another address starts: only the words before it are the link, the rest plain. */
-export function linkedPart(name: string): { linked: string; rest: string } {
-  const at = name.search(/https?:\/\//iu);
-  return at <= 0 ? { linked: name, rest: "" } : { linked: name.slice(0, at).trimEnd(), rest: name.slice(at) };
-}
-
 /** Whether the server should fetch this line's title: a bare link (no name typed) whose title was never fetched. */
 export function needsTitle(line: Pick<Line, "words" | "link">): boolean {
   return line.link !== undefined && line.words === "" && line.link.title === undefined;

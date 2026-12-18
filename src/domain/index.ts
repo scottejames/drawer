@@ -6,12 +6,12 @@ export { following, goesAfter, placedAt, placesFor, whereAfter, type Where } fro
 export { applyAccepted } from "./applying";
 export { dayLabel, homeTimeZone, localDateFrom, timeZoneFrom, todayIn, type LocalDate } from "./dates";
 export { checkIdeaWords } from "./words";
-export { linkedPart, linkName, needsTitle, siteName, urlWorks, type Link } from "./links";
+export { linkName, needsTitle, siteName, urlWorks, type Link } from "./links";
 export { idFrom, inviteHashFrom, newId, serverTime, timeOf, type ActivityId, type CircleId, type IdeaId, type InviteHash, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
-export { pastedLines, readAsPlain, readLine, type Reading, type TypedLine } from "./inference/read-line";
+export { readAsPlain, readLine, type Reading, type TypedLine } from "./inference/read-line";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, joinStep, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinStep, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
 export { menuUndo } from "./menu-undo";
-export { dateWas, endedBy, ownUndo, pasteLimit, type AddLine, type AddLines, type ArchiveProject, type ChangeLine, type MakeProject, type MarkLine, type PageCommand, type PastedLine, type RenameProject, type WaitingOnAction } from "./pages";
+export { dateWas, endedBy, lineProblem, ownUndo, pasteLimit, type AddLine, type AddLines, type ArchiveProject, type ChangeLine, type LineProblem, type MakeProject, type MarkLine, type PageCommand, type PastedLine, type RenameProject, type WaitingOnAction } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";
 export { ideaStates, lineKinds, linesOf, pageVerbs, present, sameFields, verbs } from "./records";
 export type { Activity, Circle, CircleSnapshot, EarlierWords, Idea, IdeaActivity, IdeaFields, IdeaState, Invite, Line, LineFields, LineKind, Mark, Member, MemberActivity, PageActivity, PageFields, Project, ProjectFields, Verb } from "./records";

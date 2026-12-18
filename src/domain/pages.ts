@@ -17,8 +17,8 @@ interface Sent {
 }
 
 /** A line's kind, text and fields as the preview showed them (`readLine`): the server never reads words (ADR 0006 D10). */
-interface Shown extends Pick<Line, "words" | "kind" | "listItem" | "todo" | "date" | "waitOn"> {
-  /** The first web address typed, taken out of the words, which are its name (Scott, 16 Dec). */
+export interface Shown extends Pick<Line, "words" | "kind" | "listItem" | "todo" | "date" | "waitOn"> {
+  /** The first web address typed, taken out of the words, which are its name. */
   url?: string;
 }
 
@@ -121,21 +121,31 @@ export function decidePage(command: PageCommand, recorded: Recorded, snapshot: C
   }
 }
 
+/** Why a line's text and fields don't fit its kind: the app says it before sending, and the server refuses it. */
+export type LineProblem = "noWords" | "tooLong" | "noDay" | "notADay" | "noName" | "badAddress" | "invalid";
+
 /**
- * A line's text and fields fit its kind (MODEL §3). The server checks their shape and never reads the words: one line
- * of text, which may be empty only when the line shows something else (a date, a name or a link: there's no blank line
- * any more, #95); a date, a real day, on a Date (always) or a Tick; a To do, a current Member's, on a Tick; a name on a
- * Waiting on (always); a list mark on Plain; a link that works. A past date is fine.
+ * What's wrong with a line's text and fields for its kind (MODEL §3), if anything, checking their shape and never
+ * reading the words: one line of text, which may be blank only when the line shows something else (a day, a name or a
+ * link); a real day on a Date (always) or a Tick; a name on a Waiting on (always); a To do only on a Tick; a list mark
+ * only on Plain; an address that works. A past date is fine. `date` is any text, as a phone's date field holds it.
+ * Who a Tick is for is checked against the Members apart (`lineWorks`).
  */
-function lineWorks({ kind, listItem, todo, date, waitOn, words, url }: Shown, snapshot: CircleSnapshot): boolean {
-  const shows = date !== undefined || waitOn !== undefined || url !== undefined;
-  const text = (words === "" ? shows : checkIdeaWords(words) === "ok") && !/[\r\n]/.test(words);
-  const dated = date === undefined ? kind !== "date" : (kind === "date" || kind === "tick") && localDateFrom(date) !== undefined;
-  const forSomeone = todo === undefined || (kind === "tick" && isCurrentMember(todo, snapshot));
-  const waiting = waitOn === undefined ? kind !== "waitingOn" : kind === "waitingOn" && !isBlank(waitOn) && !/[\r\n]/.test(waitOn);
-  const link = url === undefined || urlWorks(url);
+export function lineProblem({ kind, listItem, todo, date, waitOn, words, url }: Omit<Shown, "date"> & { date?: string }): LineProblem | undefined {
+  if (checkIdeaWords(words) === "tooLong") return "tooLong";
+  if (kind === "date" && date === undefined) return "noDay";
+  if (date !== undefined && localDateFrom(date) === undefined) return "notADay";
+  if (kind === "waitingOn" && (waitOn === undefined || isBlank(waitOn))) return "noName";
+  if (url !== undefined && !urlWorks(url)) return "badAddress";
+  if (isBlank(words) && date === undefined && waitOn === undefined && url === undefined) return "noWords";
   const fits = utf8Bytes(words) + utf8Bytes(url ?? "") + utf8Bytes(waitOn ?? "") <= lineBytes;
-  return text && dated && forSomeone && waiting && link && fits && (listItem === undefined || kind === "plain");
+  const shaped = (date === undefined || kind === "date" || kind === "tick") && (todo === undefined || kind === "tick") && (waitOn === undefined || kind === "waitingOn") && (listItem === undefined || kind === "plain");
+  return shaped && fits && !/[\r\n]/.test(words + (waitOn ?? "")) ? undefined : "invalid";
+}
+
+/** A line that fits its kind, for a current Member if it's for anyone, or for the one it's already for (`kept`), who may have left. */
+function lineWorks(line: Shown, snapshot: CircleSnapshot, kept?: PersonId): boolean {
+  return lineProblem(line) === undefined && (line.todo === undefined || line.todo === kept || isCurrentMember(line.todo, snapshot));
 }
 
 /**
@@ -246,12 +256,11 @@ function changeLine(command: ChangeLine, recorded: Recorded, snapshot: CircleSna
   const { line, project } = found;
   if (project.archived !== undefined || line.dropped !== undefined || line.ended !== undefined || line.earlier.at(-1)?.activityId !== command.lastChange) return refused("changedSince");
   const { words, todo, date, waitOn, url } = command;
-  const shown: Shown = { kind: line.kind, ...(line.listItem && { listItem: line.listItem }), words, todo, date, waitOn, url };
-  if (!lineWorks(shown, snapshot) || (url === undefined) !== (line.link === undefined)) return refused("invalid");
-  const next = present({ words, waitOn, link: url === undefined || url === line.link?.url ? line.link : { url } });
+  if (!lineWorks({ kind: line.kind, words, todo, date, waitOn, url }, snapshot, line.todo) || (url === undefined) !== (line.link === undefined)) return refused("invalid");
+  const next = present({ words, waitOn, link: url === line.link?.url ? line.link : url === undefined ? undefined : { url } });
   const { before, after } = differences(line, { todo, date });
-  const sameWords = next.words === line.words && next.waitOn === line.waitOn && next.link?.url === line.link?.url;
-  if (sameWords && fieldNames(before, after).length === 0) return refused("invalid");
+  const unchanged = next.words === line.words && next.waitOn === line.waitOn && next.link === line.link && fieldNames(before, after).length === 0;
+  if (unchanged) return refused("invalid");
   if (!fitsInStorage(line, next)) return refused("tooManyChanges");
   return accepted(
     [{ kind: "updateLine", projectId: project.id, lineId: line.id, before, after, reworded: rewording(line, next, recorded.id) }, touched(project)],
@@ -378,7 +387,7 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
 
   const records: (Project | Line)[] = lines.length > 0 ? lines : [project];
   const stillThere =
-    records.every((record) => (earlier.before === undefined ? asCreated(record, earlier.after, snapshot) : sameFields(record, earlier.before, earlier.after))) &&
+    records.every((record) => (earlier.before === undefined ? asCreated(record, earlier, snapshot) : sameFields(record, earlier.before, earlier.after))) &&
     (!earlier.reworded || records[0]?.earlier.at(-1)?.activityId === earlier.id) &&
     (idea === undefined || earlier.idea === undefined || sameFields(idea, earlier.idea.before, earlier.idea.after));
   if (!stillThere) return refused("changedSince");
@@ -412,11 +421,14 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   });
 }
 
-/** A record as its create left it: not hidden, never changed, not ticked or dropped, and a Project with no lines. */
-function asCreated(record: Project | Line, after: LineFields, snapshot: CircleSnapshot): boolean {
-  if (record.removedAt !== undefined || record.earlier.length > 0) return false;
-  if (!("words" in record)) return !snapshot.lines.some((line) => line.projectId === record.id && line.removedAt === undefined);
-  return sameFields(record, {}, after) && record.done === undefined && record.dropped === undefined;
+/**
+ * A record as its create left it, not hidden: a line whose newest action is still its add, so nothing has happened to
+ * it since, even something taken back (a tick then untick, a chase); a Project never renamed and with no lines.
+ */
+function asCreated(record: Project | Line, created: PageActivity, snapshot: CircleSnapshot): boolean {
+  if (record.removedAt !== undefined) return false;
+  if ("words" in record) return lastActionOn([record.id], snapshot.activity)?.id === created.id;
+  return record.earlier.length === 0 && !snapshot.lines.some((line) => line.projectId === record.id && line.removedAt === undefined);
 }
 
 /**

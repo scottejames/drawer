@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import type { LocalDate } from "../dates";
 import { izzy, jo, personId, sam } from "../fixtures";
 import type { Member } from "../records";
-import { pastedLines, readAsPlain, readLine, type Reading, type TypedLine } from "./read-line";
+import { readAsPlain, readLine, type Reading, type TypedLine } from "./read-line";
 
 const theo: Member = { circleId: jo.circleId, personId: personId(5), name: "Theo" };
 const on = (members: readonly Member[] = [sam, jo, izzy, theo]): Reading => ({ today: "2026-12-16" as LocalDate, members });
@@ -54,8 +54,12 @@ describe("1. a marker at the start: '-- ' or a long dash a Tick, '- ' a list ite
     expect(readLine("waiting on Jo T about the car", on([sam, joT]))).toEqual(line({ kind: "waitingOn", waitOn: "Jo T", words: "about the car" }));
   });
 
-  test.each(["waiting on", "waiting on , Dan", "waiting room 4", "I'm waiting on Dan"])("%j isn't a Waiting on", (typed) => {
+  test.each(["waiting on", "waiting on , Dan", "waiting room 4", "I'm waiting on Dan", "waiting on the", "waiting on The.", "waiting on \u200b"])("%j isn't a Waiting on", (typed) => {
     expect(read(typed)).toEqual(line({ kind: "plain", words: typed }));
+  });
+
+  test("an address is no one to wait on: the line is Plain, and the address is still its link", () => {
+    expect(read("waiting on https://dan.example.com")).toEqual(line({ kind: "plain", words: "waiting on", url: "https://dan.example.com" }));
   });
 
   describe("inside a Tick, a date is its date and '@Name' who it's for: only the date and the '@' come out", () => {
@@ -198,17 +202,13 @@ describe("one tap in the preview: Plain, with every word as typed (the only esca
   });
 });
 
-describe("a paste: each line read alone, never like the line above", () => {
-  test("empty lines go; the rest are the lines as typed, each read on its own words", () => {
-    const pasted = pastedLines("\r\nDentist 12 Jan\n\n-- Ring the garage\r\nbutter\n- milk\neggs\n  \n");
-    expect(pasted).toEqual(["Dentist 12 Jan", "-- Ring the garage", "butter", "- milk", "eggs"]);
-    expect(pasted.map((typed) => read(typed)).map(({ kind, listItem }) => [kind, listItem])).toEqual([
-      ["date", undefined],
-      ["tick", undefined],
-      // A line after a Tick or a list item is Plain: R1, no "like the line above".
-      ["plain", undefined],
-      ["plain", true],
-      ["plain", undefined],
-    ]);
-  });
+test("a paste: each line read alone, never like the line above: a line after a Tick or a list item is Plain", () => {
+  const pasted = ["Dentist 12 Jan", "-- Ring the garage", "butter", "- milk", "eggs"].map((typed) => read(typed));
+  expect(pasted.map(({ kind, listItem }) => [kind, listItem])).toEqual([
+    ["date", undefined],
+    ["tick", undefined],
+    ["plain", undefined],
+    ["plain", true],
+    ["plain", undefined],
+  ]);
 });

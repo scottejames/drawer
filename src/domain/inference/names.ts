@@ -1,6 +1,7 @@
 // The names in a line as it's typed (#95): who a Tick is for, and who a line is waiting on. Read once, on Add.
 import type { PersonId } from "../ids";
 import type { Member } from "../records";
+import { isBlank } from "../words";
 
 export type Named = Pick<Member, "personId" | "name" | "leftAt">;
 
@@ -48,6 +49,7 @@ export function waitingOnIn(words: string, members: readonly Named[]): { waitOn:
   const rest = words.slice(marker[0].length);
   const member = memberAtStart(rest, members);
   const waitOn = member ? rest.slice(0, member.name.length) : (/^(?:the\s+)?[^\s,;:.!?]+/iu.exec(rest)?.[0] ?? "");
-  if (waitOn === "") return undefined;
+  // No name: none typed, "the" alone, nothing visible, or a web address, which stays the line's link.
+  if (isBlank(waitOn) || /^the$/iu.test(waitOn) || /^https?:\/\//iu.test(rest)) return undefined;
   return { waitOn, words: rest.slice(waitOn.length).replace(/^[,;:.!?]+/u, "").trim() };
 }

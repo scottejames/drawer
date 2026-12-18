@@ -7,7 +7,7 @@ import { decide, type Accepted, type Command, type Decision } from "./decide";
 import type { LocalDate } from "./dates";
 import { commandId, home, homeWith, izzy, jo, kit, lineId, lineOn, now, positions, projectBy, sam } from "./fixtures";
 import { serverTime, type ActivityId } from "./ids";
-import type { AddLine, ChangeLine, PastedLine } from "./pages";
+import { lineProblem, type AddLine, type ChangeLine, type PastedLine } from "./pages";
 import type { Position } from "./position";
 import type { CircleSnapshot, Line } from "./records";
 
@@ -130,6 +130,29 @@ describe("adding a line with its fields", () => {
   });
 });
 
+describe("what's wrong with a line, said the same in the app as the server answers it (lineProblem)", () => {
+  test.each([
+    ["no text and nothing else", { kind: "tick", words: "" }, "noWords"],
+    // A Tick typed "-- " and a zero-width space: as blank as the server finds it.
+    ["only invisible characters", { kind: "tick", words: "\u200b" }, "noWords"],
+    ["over 1,000 characters", { kind: "plain", words: "a".repeat(1001) }, "tooLong"],
+    ["a Date with no day", { kind: "date", words: "Dentist" }, "noDay"],
+    ["a day that isn't one: a year half typed", { kind: "tick", words: "Book", date: "0002-01-09" }, "notADay"],
+    ["a Waiting on with no one to wait on", { kind: "waitingOn", words: "about the quote", waitOn: " " }, "noName"],
+    ["an address that isn't one", { kind: "plain", words: "Farm", url: "https://" }, "badAddress"],
+    ["a To do on a Date", { kind: "date", words: "Dentist", date: "2027-01-12", todo: jo.personId }, "invalid"],
+  ] as const)("%s: %s", (_what, line, problem) => {
+    expect(lineProblem(line)).toBe(problem);
+  });
+
+  test.each([
+    ["a Date with only its day", { kind: "date", words: "", date: "2027-01-12" }],
+    ["a Tick with a text", { kind: "tick", words: "Book a van", todo: kit }],
+  ] as const)("none for %s: who a Tick is for is the server's to check against its Members", (_what, line) => {
+    expect(lineProblem(line)).toBeUndefined();
+  });
+});
+
 describe("changing a line: its text and its kind's own fields, never its kind; Undo puts them back", () => {
   const plain = lineOn(samsProject, 1, { words: "Kwik Fit is cheapest" });
   const item = lineOn(samsProject, 1, { listItem: true, words: "Milk" });
@@ -176,6 +199,12 @@ describe("changing a line: its text and its kind's own fields, never its kind; U
     const done = { by: jo.personId, at: now };
     expect(lineIn(landed(page([item]), change(item, { words: "Oat milk" })))).toMatchObject({ kind: "plain", listItem: true, words: "Oat milk" });
     expect(lineIn(landed(page([{ ...tick, done }]), change({ ...tick, done }, { words: "Book a big van", date: day("2027-01-09") })))).toMatchObject({ kind: "tick", done, date: "2027-01-09" });
+  });
+
+  test("Izzy has left: Sam's Save of a Tick still For Izzy keeps it, and changes its text; giving one to Izzy is invalid", () => {
+    const izzys = lineOn(samsProject, 1, { kind: "tick", words: "Feed the cat", todo: izzy.personId });
+    expect(lineIn(landed(page([izzys]), change(izzys, { words: "Feed the cat at six" })))).toMatchObject({ words: "Feed the cat at six", todo: izzy.personId });
+    expect(decide(change(tick, { todo: izzy.personId }), sam.personId, page([tick]), now)).toEqual(invalid);
   });
 
   test("a Waiting on given a new name is still since the day it became one, and keeps its last chase", () => {

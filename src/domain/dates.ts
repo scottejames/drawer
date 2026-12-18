@@ -75,8 +75,7 @@ function joined(before: string, after: string): string {
  * 29 Feb is the next leap year's, at most eight years on (1900 and 2100 aren't leap years).
  */
 function dayOf(day: number, month: number, year: number | undefined, today: LocalDate): LocalDate | undefined {
-  // Years 1000 to 9999 only: "0999" is no year a `LocalDate` can hold (review 2, finding 3).
-  if (year !== undefined) return year >= 1000 && realDay(year, month, day) ? localDate(year, month, day) : undefined;
+  if (year !== undefined) return realDay(year, month, day) ? localDate(year, month, day) : undefined;
   const thisYear = Number(today.slice(0, 4));
   for (let each = thisYear; each <= thisYear + 8; each += 1) {
     if (realDay(each, month, day) && localDate(each, month, day) >= today) return localDate(each, month, day);
@@ -84,7 +83,9 @@ function dayOf(day: number, month: number, year: number | undefined, today: Loca
   return undefined;
 }
 
+/** Years 1000 to 9999 only: four digits, and never a year half typed in a phone's date field ("0002"). */
 function realDay(year: number, month: number, day: number): boolean {
+  if (year < 1000) return false;
   const date = new Date(Date.UTC(year, month, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === day;
 }
@@ -93,18 +94,13 @@ function localDate(year: number, month: number, day: number): LocalDate {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` as LocalDate;
 }
 
-/** The day after: for how long "was 12 Jan" shows. */
-function dayAfter(date: LocalDate): LocalDate {
-  const next = new Date(Date.parse(date) + 24 * 60 * 60_000);
-  return localDate(next.getUTCFullYear(), next.getUTCMonth(), next.getUTCDate());
-}
-
 /**
  * Whether `today` is still the day of `at` or the day after, in the Circle's time zone: how long "was 12 Jan" and the
- * doer's own Undo on the line show (Scott, 16 Dec). The one place that window is worked out.
+ * doer's own Undo on the line show. The one place that window is worked out.
  */
 export function withinNextDay(at: string, today: LocalDate, timeZone: string): boolean {
-  return today <= dayAfter(todayIn(timeZone, Date.parse(at)));
+  const next = new Date(Date.parse(todayIn(timeZone, Date.parse(at))) + 24 * 60 * 60_000);
+  return today <= localDate(next.getUTCFullYear(), next.getUTCMonth(), next.getUTCDate());
 }
 
 /** A date as a label shows it: "Tue 12 Jan", with the year if it's more than six months from today. */
