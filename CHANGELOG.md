@@ -2,6 +2,9 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Docs: P16 and P21 for Drop (18 Dec 2026)
+- **P16** is now "Every action can be taken back, and a Drop for 30 seconds": deleted means deleted. **P21**'s examples no longer include a dropped line, which leaves the page and is erased.
+
 ## A list carries on (18 Dec 2026)
 Scott, after the first live use ("a plain line after a list is another list item"); an amendment to R1 of the line-model reset.
 - **A line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list.** A line after a Tick, a Date, a Heading or a Waiting on is still Plain.
