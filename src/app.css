@@ -23,6 +23,10 @@ main { max-width: 480px; margin: 0 auto; padding: 0 16px 80px; }
 @media (pointer: fine) {
   :root { --row-tap: 32px; }
 }
+/* Unless there's a touch screen too (a touch screen laptop): then a row is a finger tall again. */
+@media (any-pointer: coarse) {
+  :root { --row-tap: 44px; }
+}
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #9fb8ae; outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -91,7 +95,6 @@ input:focus { border-color: var(--spruce); outline: none; }
 .line h3 { font-size: 18px; margin: 12px 0 0; }
 .line:first-child h3 { margin-top: 0; }
 .line h3 .words { font-weight: 700; }
-/* A link on a line: its name, one tap target tall. */
 /* A link line is as tall as any other: its words and Change fill the row, with no padding round them. */
 .line .words.linked { padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
 /* Its note under the name, as on other lines, not run on from it. */
@@ -101,7 +104,8 @@ input:focus { border-color: var(--spruce); outline: none; }
 .meta { display: block; font-size: 13px; color: var(--muted); }
 .line.dropped { color: var(--muted); }
 /* The whole row's height is the tap; the box drawn inside it is smaller, so two Ticks in a row don't touch. */
-.tick-box { flex: none; width: var(--row-tap); height: var(--row-tap); padding: 0; border: calc(var(--row-tap) / 8) solid transparent; border-radius: calc(var(--row-tap) / 8 + 6px); background: var(--card) padding-box; box-shadow: inset 0 0 0 2px var(--spruce); color: #fff; font-weight: 700; }
+/* Pulled left by its clear edge, so the box drawn lines up with the text of the lines around it. */
+.tick-box { flex: none; width: var(--row-tap); height: var(--row-tap); margin-left: calc(var(--row-tap) / -8); padding: 0; border: calc(var(--row-tap) / 8) solid transparent; border-radius: calc(var(--row-tap) / 8 + 6px); background: var(--card) padding-box; box-shadow: inset 0 0 0 2px var(--spruce); color: #fff; font-weight: 700; }
 .tick-box[aria-pressed="true"] { background: var(--spruce) padding-box; }
 .tick-box[aria-pressed="true"] + .words { color: var(--muted); }
 .add-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0; }

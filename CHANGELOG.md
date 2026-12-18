@@ -4,8 +4,9 @@ What changed in Drawer, newest first. Each prototype round has a report in [`doc
 
 ## Compact lines, wider on a laptop (18 Dec 2026)
 Scott, from real use on a laptop: "lists should be compact" and "better use the screen estate when we are not on mobile". Layout only; nothing behaves differently.
-- **A Project's lines sit one tap apart**, with no gap between them: 44 px a line on a phone (was 54), still a full tap; 32 px with a mouse, where a row needn't be a finger tall. A heading has a little room above it. A tick box is drawn smaller inside its tap, so two Ticks in a row don't touch.
-- **Wider than a phone (700 px and up), the page is one column 760 px wide** (was 480), and the toast is as wide. A phone is unchanged.
+- **A Project's lines sit one row apart**, with no gap between them: 44 px a line on a touch screen (was 54), still a full tap; 32 px with a mouse and no touch screen. A touch screen laptop keeps 44 px. A heading has a little room above it. A tick box is drawn smaller inside its tap, lined up with the text, so two Ticks in a row don't touch.
+- **Every compact button is one row tall**, so with a mouse and no touch screen they're 32 px too: Bring back, Undo, Undo adding it, Change, Plain, No date, Try again, Ideas' Add again and Bring back, and Archive.
+- **Wider than a phone (700 px and up), the page is one column 760 px wide** (was 480), and the toast is as wide. A phone is unchanged. One column for now: the round-10 desk view's two panes aren't built yet.
 
 ## Production setup (18 Dec 2026)
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
