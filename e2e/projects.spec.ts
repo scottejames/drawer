@@ -143,6 +143,37 @@ test("a page of 30 lines, then a paste of 10 under it: every line in order, and 
   expect(errors).toEqual([]);
 });
 
+test("with the keyboard up, the box low on the page: typing brings the preview, its reason and Where into sight (live check, 18 Dec)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Moving house");
+  await paste(page, Array.from({ length: 30 }, (_, n) => `Box ${n + 1}`).join("\n"));
+  await expect(lines(page)).toHaveCount(30);
+  // The keyboard takes the bottom 344 px of the phone's 844.
+  await page.setViewportSize({ width: 390, height: 500 });
+  const box = page.getByLabel("Add a line");
+  const boxAt = (top: number) => box.evaluate((input, wanted) => input.ownerDocument.defaultView?.scrollBy(0, input.getBoundingClientRect().top - wanted), top);
+
+  // High on the page, the preview in sight as it comes: nothing moves.
+  await boxAt(80);
+  const still = await page.evaluate("scrollY");
+  await box.fill("Book the van");
+  await expect(page.getByRole("group", { name: "Preview" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate("scrollY")).toBe(still);
+
+  // Low on the page: the page scrolls up just enough, and the box stays in sight.
+  await box.fill("");
+  await boxAt(452);
+  await box.fill("-- Book the van 9 Jan @Kit");
+  await expect(page.getByRole("group", { name: "Preview" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Kit isn't a Member, kept as words")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Where")).toBeInViewport({ ratio: 1 });
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await expect(box).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test("fast taps on Add: the box and its Add button stay under the finger, inside their card, clear of the toast", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");

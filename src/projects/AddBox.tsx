@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type MouseEvent } from "react";
 import { following, lineProblem, pasteLimit, placedAt, placesFor, readAsPlain, readLine, type Command, type Line, type LineId, type LocalDate, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
 import { freshId } from "../fresh-id";
+import { scrollToShow, visibleArea } from "./in-view";
 import { LineShown, lineSays } from "./LineShown";
 
 /** One line of a paste as typed, and whether its preview's Plain is pressed. */
@@ -54,6 +55,7 @@ export function AddBox({
   forName: (person: PersonId) => string;
 }) {
   const box = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const read = ({ typed, plain }: Pasted) => (plain ? readAsPlain(typed) : readLine(typed, reading));
   const shown = read({ typed: adding.text, ...(adding.plain && { plain: adding.plain }) });
   // Blank as the server finds it: nothing, or only invisible characters after a marker.
@@ -62,6 +64,8 @@ export function AddBox({
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
   // Kept from the first render: the effect below runs once, as the box is made.
   const heldAt = useRef(adding.heldAt);
+  // How far down the screen the box is held, while it's open.
+  const held = useRef(0);
 
   // The box follows what's added: it's made again under the new line, with the focus. Made after an Add, or a choice
   // in Where (which is asking), the page scrolls by as much as the box moved, so the box stays under the finger and
@@ -74,10 +78,10 @@ export function AddBox({
     input.focus({ preventScroll: true });
     const topNow = () => input.getBoundingClientRect().top;
     if (heldAt.current === undefined) input.scrollIntoView({ block: "nearest" });
-    let held = heldAt.current ?? topNow();
-    const keep = () => window.scrollBy(0, topNow() - held);
+    held.current = heldAt.current ?? topNow();
+    const keep = () => window.scrollBy(0, topNow() - held.current);
     keep();
-    const scrolled = () => (held = topNow());
+    const scrolled = () => (held.current = topNow());
     addEventListener("scroll", scrolled, { passive: true });
     const resized = new ResizeObserver(keep);
     resized.observe(input.closest("section") ?? document.body);
@@ -86,6 +90,22 @@ export function AddBox({
       resized.disconnect();
     };
   }, []);
+
+  // While typing, what will be saved stays in sight: with the keyboard up, a box low on the page has its preview, its
+  // reasons and Where under the keyboard, so the page scrolls up just enough to show them, the box staying in sight.
+  // Nothing moves while they're in sight already, or as the box is made: it's held under the finger then (P20).
+  const typedBefore = useRef(JSON.stringify([adding.text, adding.plain]));
+  useLayoutEffect(() => {
+    const [input, shape, typed] = [box.current, form.current, JSON.stringify([adding.text, adding.plain])];
+    if (typed === typedBefore.current) return;
+    typedBefore.current = typed;
+    if (input === null || shape === null || document.activeElement !== input) return;
+    const by = scrollToShow(input.getBoundingClientRect().top, shape.getBoundingClientRect().bottom, visibleArea());
+    if (by === 0) return;
+    window.scrollBy(0, by);
+    // Held where it is now, so the box isn't put back under the keyboard.
+    held.current = input.getBoundingClientRect().top;
+  }, [adding.text, adding.plain]);
 
   /** Where the first of these lines went, said truly or not at all. */
   function placeText(position: Line["position"]): string {
@@ -173,7 +193,7 @@ export function AddBox({
   }
 
   return (
-    <form className="add-box" onSubmit={add}>
+    <form ref={form} className="add-box" onSubmit={add}>
       <div className="field-row">
         <label className="visually-hidden" htmlFor="add-line">
           Add a line

@@ -15,6 +15,7 @@ Scott's decisions A to F on the review ([#95](https://github.com/scottejames/dra
 - **A refused Save shows what the line now says:** "Jo has changed this to "Book the van Friday" since, so nothing was changed." (decision G), as the row shows it: a Date's day, "Waiting on Dana …", a link's name.
 - **Every Undo reads its page's actions**, a refused one included, so a refusal costs the same reads whatever it found.
 - **A range isn't a date:** "Camp 12-14 Jan" (or "12–14 Jan", "Mon 12-Wed 14 Jan") stays as words, and the preview says "12-14 Jan is a range, kept as words". It used to read 14 Jan, leaving "Camp 12-".
+- **With the keyboard up, the preview stays in sight while you type:** a box low on the page used to have its preview, reasons and Where under the keyboard, so Add was tapped unseen. The page now scrolls up just enough, the box staying in sight; nothing moves when they're in sight already, or as the box opens.
 - **Code:** comments say the rule, not who decided it or when (slop rule 15); one `lineProblem` for the phone and the server; `readLine` on one path.
 
 ## The line-model reset (built 18 Dec 2026, not yet deployed)

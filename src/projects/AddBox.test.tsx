@@ -542,6 +542,54 @@ test("adding keeps the box where the finger is: the page scrolls by as much as t
   vi.restoreAllMocks();
 });
 
+describe("with the keyboard up, the preview stays in sight while typing (P19: seen before Add)", () => {
+  /** The keyboard leaves 500 px; the box is `boxTop` down it, and the add box ends `below` px under the box. */
+  async function typing(boxTop: number, below: number) {
+    const { sam } = samAndJo();
+    await adding(sam);
+    vi.stubGlobal("visualViewport", { offsetTop: 0, height: 500 });
+    let scrolledBy = 0;
+    const scrolled = vi.spyOn(window, "scrollBy").mockImplementation((_x, y) => void (scrolledBy += Number(y)));
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const top = boxTop - scrolledBy;
+      return (this.matches("form.add-box") ? { top, bottom: top + below } : { top, bottom: top + 44 }) as DOMRect;
+    });
+    return scrolled;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("the box low on the page: typing scrolls the page up until the add box's foot is in sight", async () => {
+    const scrolled = await typing(452, 240);
+    type("-- Book the van 9 Jan @Jo");
+    expect(scrolled).toHaveBeenCalledWith(0, 192);
+  });
+
+  test("the box high on the page, the preview already in sight: nothing moves", async () => {
+    const scrolled = await typing(80, 240);
+    type("-- Book the van 9 Jan @Jo");
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  test("not as the box is made: opened again with its words kept, it stays where it is", async () => {
+    const scrolled = await typing(452, 240);
+    // Typed with the keyboard down, so nothing scrolls yet.
+    vi.stubGlobal("visualViewport", { offsetTop: 0, height: 844 });
+    type("Book the van");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    vi.stubGlobal("visualViewport", { offsetTop: 0, height: 500 });
+    scrolled.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+    expect(box().value).toBe("Book the van");
+    expect(scrolled.mock.calls.filter(([, y]) => y !== 0)).toEqual([]);
+  });
+
+  test("no further than keeps the box in sight", async () => {
+    const scrolled = await typing(300, 900);
+    type("Book the van");
+    expect(scrolled).toHaveBeenCalledWith(0, 300);
+  });
+});
+
 test("Where always shows its choice, on a page with no headings too", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Packing", [["Passports", "plain"]]);
