@@ -83,6 +83,13 @@ describe("an erasure's writes", () => {
     expect(turns.flatMap((turn) => turn.TransactItems ?? []).slice(3)).toEqual(long.actions.map((id) => ({ Delete: { TableName: table, Key: keys.activity(home.id, id) } })));
   });
 
+  test("two writes to one item in a turn, which DynamoDB refuses, are never sent: the plan is wrong, and the Circle is skipped", () => {
+    const twice = { ...erasure, actions: [commandId(1)] };
+    expect(() => erasureTurns(table, home.id, twice)).toThrow("Two writes to one item in a turn of the clean-up");
+    const sameIdea = { ...erasure, ideas: [ideaId(7), ideaId(7)] };
+    expect(() => erasureTurns(table, home.id, sameIdea)).toThrow("Two writes to one item in a turn of the clean-up");
+  });
+
   test("history left by a run that stopped has no line to erase", () => {
     const [first] = erasureTurns(table, home.id, { unname: [], ideas: [], actions: [commandId(2)] });
     expect(first?.TransactItems).toEqual([{ Delete: { TableName: table, Key: keys.activity(home.id, commandId(2)) } }]);
@@ -122,6 +129,7 @@ describe("the table's sweep store", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(first?.input).toMatchObject({
       TableName: table,
+      Select: "SPECIFIC_ATTRIBUTES",
       FilterExpression: "SK = :circle",
       ExpressionAttributeValues: { ":circle": "CIRCLE" },
       ProjectionExpression: "id",

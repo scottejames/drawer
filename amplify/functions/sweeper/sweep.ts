@@ -20,7 +20,7 @@ export interface SweepStore {
 
 /** What a run did, logged as counts only: never an id of a line, never words. */
 interface Tally {
-  /** Circles finished, or left after `triesPerCircle` conflicts. */
+  /** Circles finished, or left after `triesPerCircle` conflicts (each also logged as failed). */
   circles: number;
   lines: number;
   actions: number;
@@ -42,8 +42,7 @@ export async function sweep(store: SweepStore, clock: () => number, deadline: nu
       tally.circles += 1;
     } catch (error) {
       tally.failed += 1;
-      // The message names a key or a reason, never what's stored.
-      console.error(`Clean-up skipped Circle ${circleId}: ${error instanceof Error ? `${error.name}: ${error.message}` : "unknown error"}`);
+      failed(circleId, error instanceof Error ? error.name : "unknown error");
     }
   }
   return tally;
@@ -55,6 +54,7 @@ export async function sweep(store: SweepStore, clock: () => number, deadline: nu
       if (outcome !== "conflict") return outcome;
       tally.conflicts += 1;
     }
+    failed(circleId, `still changing after ${triesPerCircle} tries`);
     return "done";
   }
 
@@ -69,4 +69,12 @@ export async function sweep(store: SweepStore, clock: () => number, deadline: nu
     }
     return "done";
   }
+}
+
+/**
+ * One error line per Circle left undone, starting with the same words every time so a log alarm can match it. Only
+ * the Circle's id and the error's name: an error's message can name a stored key.
+ */
+function failed(circleId: CircleId, why: string) {
+  console.error(`clean-up failed for a Circle: ${circleId} (${why})`);
 }

@@ -40,7 +40,13 @@ export function erasureTurns(table: string, circleId: CircleId, { line, unname, 
     })),
     ...actions.map((activityId) => ({ Delete: { TableName: table, Key: keys.activity(circleId, activityId) } })),
   ];
-  return Array.from({ length: Math.ceil(items.length / turnItems) }, (_, n) => ({ TransactItems: items.slice(n * turnItems, (n + 1) * turnItems) }));
+  const turns = Array.from({ length: Math.ceil(items.length / turnItems) }, (_, n) => items.slice(n * turnItems, (n + 1) * turnItems));
+  // DynamoDB refuses a transaction that writes one item twice; a plan that asks for it is wrong, so nothing is sent.
+  for (const turn of turns) {
+    const written = turn.map((item) => JSON.stringify((item.Delete ?? item.Update)?.Key));
+    if (new Set(written).size < written.length) throw new Error("Two writes to one item in a turn of the clean-up");
+  }
+  return turns.map((turn) => ({ TransactItems: turn }));
 }
 
 function lineDelete(table: string, circleId: CircleId, line: NonNullable<Erasure["line"]>): TransactItem {
@@ -71,6 +77,8 @@ export function tableSweepStore(client: DynamoDBDocumentClient, table: string): 
             TableName: table,
             FilterExpression: "SK = :circle",
             ExpressionAttributeValues: { ":circle": "CIRCLE" },
+            // The role may read only these attributes (backend.ts).
+            Select: "SPECIFIC_ATTRIBUTES",
             ProjectionExpression: "id",
             ConsistentRead: true,
             ExclusiveStartKey: from,

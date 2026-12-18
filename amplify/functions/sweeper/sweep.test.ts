@@ -171,18 +171,20 @@ describe("the sweep's own limits", () => {
     expect(words(repository)).toEqual([]);
   });
 
-  test("a conflict every time gives up on that Circle after three tries, and goes on to the next", async () => {
+  test("a conflict every time gives up on that Circle after three tries, logged as failed, and goes on to the next", async () => {
     const repository = fakeRepository(people, [homeWith({ projects: [tyres] }), { ...homeWith(), circle: runners }]);
     const store = fakeSweepStore(repository, [home.id, runners.id]);
     await act(repository, "sub-sam", add(1, "Check the tyres"));
     await act(repository, "sub-sam", on("dropLine", 1));
     const erase = store.erase;
     store.erase = async (circleId, erasure) => (circleId === home.id ? "conflict" : erase(circleId, erasure));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     expect(await run(store)).toEqual({ ...nothing, circles: 2, conflicts: 3 });
+    expect(logged.mock.calls).toEqual([[`clean-up failed for a Circle: ${home.id} (still changing after 3 tries)`]]);
   });
 
-  test("a Circle that can't be read is logged by id and skipped; the others are swept; no words are ever logged", async () => {
+  test("a Circle that can't be read is logged as failed, by id and the error's name only, and skipped; the others are swept", async () => {
     const repository = fakeRepository(people, [{ ...homeWith(), circle: runners }, homeWith({ projects: [tyres] })]);
     const store = fakeSweepStore(repository, [runners.id, home.id]);
     await act(repository, "sub-sam", add(1, "Ring Smiths Garage"));
@@ -192,8 +194,7 @@ describe("the sweep's own limits", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     expect(await run(store)).toEqual({ ...nothing, lines: 1, actions: 2, failed: 1 });
-    expect(logged).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(logged.mock.calls)).toContain(runners.id);
-    expect(JSON.stringify(logged.mock.calls)).not.toMatch(/Smiths|Garage/u);
+    // One line with a phrase to alarm on, the Circle's id and the error's name: never a key or the words stored.
+    expect(logged.mock.calls).toEqual([[`clean-up failed for a Circle: ${runners.id} (Error)`]]);
   });
 });
