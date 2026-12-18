@@ -2,7 +2,7 @@ import type { Command, ProjectId } from "../domain";
 
 /**
  * Words typed in a page's add box and not yet added, kept on this phone, so leaving a page never asks and never loses
- * them (Scott, 16 Dec, review 7 #4). Only the add box's: a line's menu keeps nothing on the phone (#95, Q4).
+ * them. Only the add box's: a line's menu keeps nothing on the phone.
  */
 type Box = { circleId: Command["circleId"]; projectId: ProjectId };
 

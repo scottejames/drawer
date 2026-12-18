@@ -2,8 +2,8 @@
 // fields; one Save, "Saved."; Drop; Close. Today is Wed 16 Dec 2026 in London.
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { fakeHome, fakeJo, fakeSam, type FakeBackend } from "../fake-backend";
-import type { ActivityId, LineId, LineKind, LocalDate, PastedLine, ProjectId } from "../domain";
+import { fakeBackend, fakeHome, fakeJo, fakeSam, type FakeBackend } from "../fake-backend";
+import { positionBetween, type ActivityId, type LineId, type LineKind, type LocalDate, type PastedLine, type ProjectId } from "../domain";
 import { freshId as id } from "../fresh-id";
 import { open, pageBy, samAndJo } from "./test-support";
 
@@ -58,18 +58,6 @@ describe("the text: words only, never read again (P19)", () => {
     await vi.waitFor(() => expect(stored(sam)).toMatchObject({ kind: "tick", words: "- Ring @Jo 12 Jan:" }));
     expect(stored(sam)?.todo).toBeUndefined();
     expect(stored(sam)?.date).toBeUndefined();
-  });
-
-  test("Save with no words is refused here, and Drop is how a line goes (#88)", async () => {
-    const { sam } = samAndJo();
-    const { page } = await samsPage(sam, ["Pressure 32 psi", "plain"]);
-    const sent = vi.spyOn(sam.api, "act");
-    fireEvent.click(page.getByRole("button", { name: "Pressure 32 psi" }));
-    change("Words only", "  ");
-    save();
-    expect(screen.getByRole("alert").textContent).toBe("Type some words, or Drop the line.");
-    expect(sent).not.toHaveBeenCalled();
-    expect(words().value).toBe("  ");
   });
 
   test("Save with nothing changed sends nothing", async () => {
@@ -156,18 +144,51 @@ describe("a kind's own fields, and only those", () => {
     expect(stored(sam)?.todo).toBeUndefined();
   });
 
-  test("a Date's day can be changed but not taken away", async () => {
+  test("a Tick still For Jo after she has left: the menu shows 'Jo (left)', and Sam's new words save with it still hers", async () => {
+    const server = new Map<string, string>();
+    const storage = { getItem: (key: string) => server.get(key) ?? null, setItem: (key: string, value: string) => void server.set(key, value) };
+    const sam = fakeBackend({ signedInAs: "sam@example.com", withJo: true }, storage);
+    await pageBy(sam, "Winter tyres", [["Feed the cat", "tick", { todo: fakeJo }]]);
+    // Jo leaves Home: there's no leaving on the phone yet, so the server's record says so.
+    const state = JSON.parse(server.get("drawer-fake") ?? "{}") as { home: { members: { personId: string; leftAt?: string }[] } };
+    state.home.members = state.home.members.map((member) => (member.personId === fakeJo ? { ...member, leftAt: "2026-12-15T09:00:00.000Z" } : member));
+    server.set("drawer-fake", JSON.stringify(state));
+    const page = await open(sam, "Winter tyres");
+
+    fireEvent.click(page.getByRole("button", { name: /^Feed the cat/u }));
+    const options = [...(field("For") as HTMLSelectElement).options];
+    expect(options.map((option) => option.textContent)).toEqual(["No one", "You", "Jo (left)"]);
+    expect(field("For").value).toBe(fakeJo);
+    change("Words only", "Feed the cat at six");
+    save();
+    await vi.waitFor(() => expect(stored(sam)).toMatchObject({ words: "Feed the cat at six", todo: fakeJo }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a Date opens with the keyboard down, as it's tapped for its day, and its day can't be taken away", async () => {
     const { sam } = samAndJo();
     const { page } = await samsPage(sam, ["Dentist", "date", { date: "2027-01-12" as LocalDate }]);
-    const sent = vi.spyOn(sam.api, "act");
     fireEvent.click(page.getByRole("button", { name: /^Dentist/u }));
-    // Tapped for its date, so the keyboard stays down (ui check, 16 Dec).
     expect(document.activeElement).not.toBe(words());
     expect(screen.queryByRole("button", { name: "No date" })).toBeNull();
-    change("Date", "");
+  });
+
+  test.each<[string, Seed, string, string, string]>([
+    ["Plain, its words taken away (Drop is how a line goes)", ["Pressure 32 psi", "plain"], "Words only", "  ", "Type some words, or Drop the line."],
+    ["a Date, its day taken away", ["Dentist", "date", { date: "2027-01-12" as LocalDate }], "Date", "", "A Date needs its day."],
+    ["a Tick, its date's year half typed", ["Book a van", "tick", { date: "2027-01-09" as LocalDate }], "Date", "0002-01-09", "Type the whole date, year and all."],
+    ["a Waiting on, its name taken away", ["about the quote", "waitingOn", { waitOn: "Dan" }], "Waiting on", " ", "Say who it's waiting on."],
+    ["a link, an address that isn't one", ["Campsite", "plain", { url: "https://pitchup.com/sites/123" }], "Link address", "northgatefarm", "Type the whole address, starting https://"],
+  ])("%s: Save says why, in the menu, sends nothing, and keeps what was typed", async (_what, seed, name, value, message) => {
+    const { sam } = samAndJo();
+    await samsPage(sam, seed);
+    const sent = vi.spyOn(sam.api, "act");
+    fireEvent.click(document.querySelector("li[data-line] button.words, li[data-line] button[aria-label^='Change']") as HTMLElement);
+    change(name, value);
     save();
-    expect(screen.getByRole("alert").textContent).toBe("A Date needs its day.");
+    expect(screen.getByRole("alert").textContent).toBe(message);
     expect(sent).not.toHaveBeenCalled();
+    expect(field(name).value).toBe(value);
   });
 
   test("a Waiting on's name is its own field; the text is what's left", async () => {
@@ -180,11 +201,6 @@ describe("a kind's own fields, and only those", () => {
     save();
     await vi.waitFor(() => expect(stored(sam)).toMatchObject({ waitOn: "Dan Smith", words: "about the quote" }));
     expect(rows()[0]).toMatch(/^Waiting on Dan Smith about the quote/u);
-
-    fireEvent.click(page.getByRole("button", { name: /^Waiting on Dan Smith/u }));
-    change("Waiting on", " ");
-    save();
-    expect(screen.getByRole("alert").textContent).toBe("Say who it's waiting on.");
   });
 
   test("a link's name and address can both be changed; a new name keeps the address", async () => {
@@ -202,11 +218,6 @@ describe("a kind's own fields, and only those", () => {
     change("Link address", "https://northgatefarm.example.com");
     save();
     await vi.waitFor(() => expect(stored(sam)).toMatchObject({ words: "Eastwick Farm campsite", link: { url: "https://northgatefarm.example.com" } }));
-
-    fireEvent.click(page.getByRole("button", { name: "Change Eastwick Farm campsite" }));
-    change("Link address", "northgatefarm");
-    save();
-    expect(screen.getByRole("alert").textContent).toBe("Type the whole address, starting https://");
   });
 });
 
@@ -259,6 +270,32 @@ describe("Undo and Drop", () => {
   });
 });
 
+test("Sam's own paste: each of its lines' menus offers to undo adding all of it, until anything happens to one of them", async () => {
+  const { sam, jo } = samAndJo();
+  const { projectId } = await pageBy(sam, "Winter tyres", []);
+  const first = positionBetween(undefined, undefined);
+  const lines = [
+    { lineId: id<LineId>(), words: "Pressure 32 psi", kind: "tick" as const, position: first },
+    { lineId: id<LineId>(), words: "Spare wheel", kind: "tick" as const, position: positionBetween(first, undefined) },
+  ];
+  expect(await sam.api.act({ type: "addLines", id: id(), circleId: fakeHome.id, projectId, lines })).toEqual({ outcome: "accepted" });
+  const page = await open(sam, "Winter tyres");
+  fireEvent.click(page.getByRole("button", { name: "Spare wheel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Undo adding these 2 lines" }));
+  await vi.waitFor(() => expect(rows()).toEqual([]));
+  expect(screen.getByRole("status").textContent).toBe("Undone.Redo");
+  fireEvent.click(toast().getByRole("button", { name: "Redo" }));
+  await vi.waitFor(() => expect(rows()).toEqual(["Pressure 32 psi", "Spare wheel"]));
+
+  vi.setSystemTime(Date.now() + 60_000);
+  await jo.api.act({ type: "tickLine", id: id(), circleId: fakeHome.id, projectId, lineId: lines[1]?.lineId as LineId });
+  await jo.api.act({ type: "untickLine", id: id(), circleId: fakeHome.id, projectId, lineId: lines[1]?.lineId as LineId });
+  cleanup();
+  const again = await open(sam, "Winter tyres");
+  fireEvent.click(again.getByRole("button", { name: "Pressure 32 psi" }));
+  expect(screen.queryByRole("button", { name: /^Undo adding/u })).toBeNull();
+});
+
 describe("two people, one line", () => {
   test("Jo changes the words while Sam has the menu open: Sam's Save says so, and the menu opens again with what he typed; Save again uses it", async () => {
     const { sam, jo } = samAndJo();
@@ -278,7 +315,6 @@ describe("two people, one line", () => {
     expect(words().closest("form")?.contains(refused)).toBe(true);
     expect(refused.compareDocumentPosition(screen.getByRole("button", { name: "Save" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(words().value).toBe("Ring Smiths Garage");
-    expect(screen.getByText(/^It's now:/u).textContent).toBe("It's now: Ring the garage before 5");
     save();
     await vi.waitFor(() => expect(stored(sam)?.words).toBe("Ring Smiths Garage"));
   });
@@ -293,7 +329,6 @@ describe("two people, one line", () => {
     expect(await screen.findByText("Jo has changed this since, so nothing was changed.")).toBeDefined();
     expect(stored(sam)?.date).toBe("2027-01-14");
     expect(field("Date").value).toBe("2027-01-09");
-    expect(screen.getByText(/^It's now:/u).textContent).toBe("It's now: Dentist · Thu 14 Jan");
   });
 
   test("refused after Sam has left the page: coming back, the menu is open with what he typed", async () => {
@@ -330,7 +365,6 @@ describe("two people, one line", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
     expect(words().value).toBe("Ring Smiths Garage");
-    expect(screen.getByText(/^It's now:/u).textContent).toBe("It's now: Ring the garage at 10");
   });
 
   test("a line Jo added and nobody changed: Sam's own change elsewhere is his, not Jo's (re-check 8, F1)", async () => {
@@ -346,17 +380,20 @@ describe("two people, one line", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
   });
 
-  test("with nothing typed, a line changed since is shown in the menu as it is now (sim Jo #1)", async () => {
+  test("the menu stays as it opened while Jo changes the line; with nothing typed, Save sends nothing and the row shows Jo's change", async () => {
     const { sam, jo } = samAndJo();
     const { page, projectId, lineId } = await samsPage(sam, ["Ring the garage", "tick"]);
     fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
-    await jo.api.act(changeLine(projectId, lineId, { words: "Ring the garage before 5", date: "2027-01-12" as LocalDate }));
+    await jo.api.act(changeLine(projectId, lineId, { words: "Ring the garage before 5" }));
     // Back to the app: the page is read again.
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
-
-    await vi.waitFor(() => expect(words().value).toBe("Ring the garage before 5"));
-    expect(field("Date").value).toBe("2027-01-12");
-    expect(screen.queryByText(/^It's now/u)).toBeNull();
+    // Time for the page to be read again: the old menu took Jo's words in here.
+    await act(() => new Promise((settle) => setTimeout(settle, 100)));
+    expect(words().value).toBe("Ring the garage");
+    const sent = vi.spyOn(sam.api, "act");
+    save();
+    expect(sent).not.toHaveBeenCalled();
+    expect(await page.findByRole("button", { name: "Ring the garage before 5" })).toBeDefined();
   });
 
   test("Jo drops the line Sam has open: Sam's Save says it was dropped, and his words aren't lost", async () => {

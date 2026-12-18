@@ -10,14 +10,14 @@ export interface Undoable {
   undo: ActivityId;
   /** Set on a toast for an Undo, whose button is Redo; a Redo's toast offers Undo again. */
   undone?: true;
-  /** A Project made once Sam had moved on: the toast offers to open it (review 4, Q3). */
+  /** A Project made once Sam had moved on: the toast offers to open it. */
   open?: ProjectId;
   /** The Project a Make it a project made: kept on its Undo's and Redo's toasts, so each knows where to go. */
   made?: ProjectId;
 }
 
 /**
- * A toast whose change hasn't been saved yet, beside "Not saved yet", never says it's done (#28, 17 Dec): the menu's
+ * A toast whose change hasn't been saved yet, beside "Not saved yet", never says it's done: the menu's
  * "Saved." isn't said at all until it is.
  */
 export const untilSaved = (text: string) => `${text === "Saved." ? "" : `${text} `}It'll save when you're back online.`;
@@ -45,7 +45,7 @@ export function useUndoable(act: (command: Command) => Promise<Saved>, circleId:
 
   /**
    * Taking back is itself an action, so "Undone." offers Redo, which takes the Undo back, and "Redone." offers Undo
-   * again (decisions 29 and 31; ui check, 16 Dec: "Undone. Undo" read as nonsense).
+   * again (decisions 29 and 31), never "Undone. Undo".
    */
   function undo(activityId: ActivityId): Promise<Saved> | undefined {
     if (undone.current.has(activityId)) return;

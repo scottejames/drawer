@@ -2,6 +2,17 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## The line-model reset: fix round (18 Dec 2026, not yet deployed)
+Scott's decisions A to F on the review ([#95](https://github.com/scottejames/drawer/issues/95)), the reviewer's bugs, and the slop-hunter's cuts. No schema change.
+- **A Tick still for someone who has left** can be saved with new words or a new date: the menu's For list shows them as "Izzy (left)", and Save no longer refuses it. Giving a line to someone who has left is still refused.
+- **Undo adding these 3 lines:** the menu of any line of your own paste offers to take back the whole paste, as one line's own Add does.
+- **"Undo adding it" is offered only while nothing has happened to the line since**: not after a tick then an untick, a chase (even one undone), or Still waiting? No. The server reads the page's actions to decide the same.
+- **A link's name shows as it is:** a second web address in it stays part of the name, with no split.
+- **The line's menu no longer changes under you** while someone else edits the line: it stays as it opened, and a Save that would overwrite their change is refused, keeping what you typed.
+- **A year half typed in the Date field** ("0002") isn't a day: the menu says "Type the whole date, year and all." The server refuses it too.
+- **Blank as the server finds it:** a line of only invisible characters (or "-- " and one) shows no preview and can't be added; a paste leaves it out. "waiting on the" and "waiting on https://…" aren't a Waiting on (the address stays the line's link).
+- **Code:** comments say the rule, not who decided it or when (slop rule 15); one `lineProblem` for the phone and the server; `readLine` on one path.
+
 ## The line-model reset (built 18 Dec 2026, not yet deployed)
 Scott's reset ([#95](https://github.com/scottejames/drawer/issues/95), [`docs/rounds/line-model-reset-proposal.md`](docs/rounds/line-model-reset-proposal.md), ADR 0005 amended). A line's typed words are read once, on Add, into its kind, text and fields, then disregarded. **The GraphQL schema changed (`dateText` gone, `earlier` carries the link): the sandbox needs a redeploy; old test data isn't migrated (the test Circle starts empty).**
 - **Reading on Add, explicit cues only, in one order:** a marker at the start ("-- " Tick, "- " list item, "waiting on Dan"), else ":" at the end a Heading, else one plain date a Date, else "@Jo" a Tick for Jo, else Plain. Inside a Tick the date and @Name are its fields. The date as typed and the "@" come out of the text; nothing else is tidied. Gone: "like the line above", the blank line, a date ending "?", "Jo to …", the label's taps.

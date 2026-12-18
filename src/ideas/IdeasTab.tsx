@@ -123,7 +123,7 @@ export function IdeasTab({
               New idea
             </label>
             <input id="idea-text" ref={box} autoComplete="off" placeholder="+ New idea…" onChange={(event) => (setTooLong(false), setBlank(checkIdeaWords(event.target.value) === "blank"))} />
-            {/* Off with no words, as in a page's add box (household check 7). */}
+            {/* Off with no words, as in a page's add box. */}
             <button type="submit" className="btn btn-secondary" disabled={blank}>
               Add
             </button>

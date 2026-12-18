@@ -13,7 +13,7 @@ export type Tab = "ideas" | "projects";
 
 /**
  * A Circle's two tabs, Ideas and Projects, opening on Projects (spec §5; Ask comes with AI). Every Project
- * comes from an Idea (Scott, 16 Dec): Make it a project, on the Ideas tab, lands on the new page.
+ * comes from an Idea: Make it a project, on the Ideas tab, lands on the new page.
  */
 export function CircleTabs({
   api,
@@ -49,7 +49,7 @@ export function CircleTabs({
   const shownNow = useRef({ tab, open: undefined as OpenPage | undefined });
   /** Ideas being made into a Project, by their words, until the server answers. */
   const [waiting, setWaiting] = useState(new Map<IdeaId, string>());
-  /** How far down the list was when a page opened: coming back keeps it (ui check, 16 Dec). */
+  /** How far down the list was when a page opened: coming back keeps it. */
   const listScroll = useRef(0);
   const { clearProblem, readList } = projects;
 
@@ -66,7 +66,7 @@ export function CircleTabs({
     [clearProblem, readList],
   );
 
-  // A page is a step in the browser's history, so its Back goes back to the list (ui check, 16 Dec). Plain History
+  // A page is a step in the browser's history, so its Back goes back to the list. Plain History
   // API: one step, no router. A reload opens on the list, so a step left from before it is forgotten.
   useEffect(() => {
     if (history.state?.drawer === "page") history.replaceState(null, "");
@@ -77,7 +77,7 @@ export function CircleTabs({
   useEffect(() => {
     shownNow.current = { tab, open };
   });
-  // Coming back to the app, or a pull down, reads what's shown (review A5: Ideas read the Projects list).
+  // Coming back to the app, or a pull down, reads what's shown, Ideas too.
   useRefresh(() => (tab === "ideas" ? setIdeasShown((count) => count + 1) : void (open ? projects.readPage(open.projectId) : readList())));
   // Braces: Chrome's scrollTo now returns a promise, which React would take for a cleanup.
   useLayoutEffect(() => {
@@ -99,17 +99,17 @@ export function CircleTabs({
   }
 
   function show(next: Tab) {
-    // On a project page, its own tab goes back to the list, as "‹ Projects" does (ui re-check 5).
+    // On a project page, its own tab goes back to the list, as "‹ Projects" does.
     if (next === "projects" && tab === "projects" && open !== undefined) return closePage();
     onTab(next);
     if (next === "ideas") setIdeasShown((count) => count + 1);
-    // Like coming back to the app: the list is read again (household check, 16 Dec).
+    // Like coming back to the app: the list is read again.
     else if (open === undefined) void projects.readList();
   }
 
   /**
-   * Sent once the Idea's own capture is saved (`ideaSaved`), and the page opens once the server has made it
-   * (review A1, A3): a refused Make leaves Sam on Ideas, told why, and Ideas is read again.
+   * Sent once the Idea's own capture is saved (`ideaSaved`), and the page opens once the server has made it: a
+   * refused Make leaves Sam on Ideas, told why, and Ideas is read again.
    */
   async function make(idea: IdeaShown, ideaSaved: Promise<void>) {
     const words = idea.text.trim();
@@ -123,8 +123,8 @@ export function CircleTabs({
     const saved = await projects.act({ type: "makeProject", id, circleId, ideaId: idea.id, projectId });
     setWaiting((now) => (now.delete(idea.id), new Map(now)));
     if (saved.outcome !== "accepted") return setIdeasShown((count) => count + 1);
-    // The page opens only if Sam hasn't moved on meanwhile; otherwise the toast offers it (review 4, Q3: a slow Make
-    // took him to Projects mid-word).
+    // The page opens only if Sam hasn't moved on meanwhile; otherwise the toast offers it, so a slow
+    // Make never takes him to Projects mid-word.
     const { tab: tabNow, open: openNow } = shownNow.current;
     const stayed = typedCount.current === typedBefore && tabNow === "ideas" && openNow === undefined;
     undoable.offer({ text: `Made ${words} a project.`, undo: id, made: projectId, ...(!stayed && { open: projectId }) });
@@ -138,8 +138,8 @@ export function CircleTabs({
 
   /**
    * Undo of a Make it a project goes back to Ideas, where the Idea is again, once the server has taken it back; its
-   * Redo opens the page again, unless Sam has moved on meanwhile, as for a slow Make (live check, 16 Dec). Any Undo
-   * or Redo may change an Idea (a Redo of a Make sorts it again: ui test 2, N1), so Ideas, once shown, is read again.
+   * Redo opens the page again, unless Sam has moved on meanwhile, as for a slow Make. Any Undo or Redo may
+   * change an Idea (a Redo of a Make sorts it again), so Ideas, once shown, is read again.
    */
   function undo(activityId: ActivityId) {
     const { made, undone: redoing } = undoable.toast ?? {};
@@ -179,7 +179,7 @@ export function CircleTabs({
         </p>
       ))}
       {/* On either tab: a Make waits here too. */}
-      {/* Kept in sight: Jo, scrolled down to her line, never saw it (household check, 16 Dec). */}
+      {/* Kept in sight, however far down the page someone has scrolled. */}
       {projects.failing && (
         <RetryAlert onRetry={projects.tryAgain} stays>
           Not saved yet. Check your connection.

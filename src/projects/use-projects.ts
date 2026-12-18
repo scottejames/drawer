@@ -21,7 +21,7 @@ import {
 } from "../domain";
 import { saveWatcher, type Saved } from "../ideas/save-watcher";
 import type { Pasted } from "./AddBox";
-import type { Draft } from "./LineEditor";
+import type { Typed } from "./LineEditor";
 import { whyRefused } from "../refusals";
 
 export type Loading = "loading" | "failed" | "notFound";
@@ -49,8 +49,8 @@ export interface Held {
   unsaved: Partial<Record<LineId, number>>;
   /** Pastes the server refused, waiting to be shown again on their page. */
   refusedPastes: Partial<Record<ProjectId, readonly Pasted[]>>;
-  /** What was typed in a line's menu whose Save the server refused, held in memory until its menu opens again (R5). */
-  refusedSaves: Partial<Record<LineId, Draft>>;
+  /** What was typed in a line's menu whose Save the server refused, held in memory until its menu opens again. */
+  refusedSaves: Partial<Record<LineId, Typed>>;
   /** Each Project's open Ticks for you, as the list last read it ("2 for you"). */
   forYou: Partial<Record<ProjectId, number>>;
 }
@@ -170,7 +170,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // A read-only page: whatever was asked, it was archived since (decision 55).
     const archived = command.type !== "bringBackProject" && snapshot.projects.find((project) => project.id === on.projectId)?.archived;
     if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
-    // Only what this phone hadn't seen when the command was made counts (sim Jo and re-check 8, 16 Dec).
+    // Only what this phone hadn't seen when the command was made counts.
     const knew = command.type === "changeLine" || command.type === "renameProject" ? { change: command.lastChange } : undefined;
     const since = changedSinceBy({ projectId: on.projectId, lines: on.lines }, snapshot.activity, reader, seen, knew);
     if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
@@ -179,8 +179,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
   }
 
   /**
-   * Someone else got there first: the line or Project is as Sam wanted, and he's told whose it is (household checks,
-   * 16 Dec): a tick, or an Archive or Bring back of the same Project at the same time.
+   * Someone else got there first: the line or Project is as Sam wanted, and he's told whose it is: a tick, or an Archive or Bring back of the same Project at the same time.
    */
   function alreadyDone(command: Command, at: Omit<Notice, "text">): Notice | undefined {
     const { snapshot, reader } = held;
@@ -198,7 +197,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
   }
 
   /**
-   * A bare link's title, apart from the save queue (Scott, 16 Dec): asked for once its add is answered, and when a
+   * A bare link's title, apart from the save queue: asked for once its add is answered, and when a
    * page read finds one still without it. Once each while the app is open; the server stops after 3 tries.
    */
   async function titleFor(projectId: ProjectId, lineId: LineId) {
@@ -297,7 +296,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     /** Only that paste: one refused since is still to be shown. */
     pasteShown: (projectId: ProjectId, lines: readonly Pasted[]) =>
       change((now) => (now.refusedPastes[projectId] === lines ? { ...now, refusedPastes: { ...now.refusedPastes, [projectId]: undefined } } : now)),
-    saveRefused: (lineId: LineId, draft: Draft) => change((now) => ({ ...now, refusedSaves: { ...now.refusedSaves, [lineId]: draft } })),
+    saveRefused: (lineId: LineId, typed: Typed) => change((now) => ({ ...now, refusedSaves: { ...now.refusedSaves, [lineId]: typed } })),
     /** The line's menu is open, with what was held, if anything. */
     saveShown: (lineId: LineId) => change((now) => (now.refusedSaves[lineId] === undefined ? now : { ...now, refusedSaves: { ...now.refusedSaves, [lineId]: undefined } })),
   };

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Saved } from "../ideas/save-watcher";
-import { checkIdeaWords, linkName, localDateFrom, urlWorks, type ActivityId, type Command, type Line, type LocalDate, type PageActivity, type PersonId, type ProjectId } from "../domain";
+import { lineProblem, linesOf, linkName, localDateFrom, type ActivityId, type Command, type Line, type LineProblem, type PageActivity, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
-import { LineShown } from "./LineShown";
 
-/** The menu's boxes as typed, "" for none: the line's text and its kind's fields (#95). The kind isn't here. */
+/** The menu's boxes as typed, "" for none: the line's text and its kind's fields. The kind isn't here. */
 export interface Typed {
   words: string;
   date: string;
@@ -13,38 +12,36 @@ export interface Typed {
   url: string;
 }
 
-/** What was typed in a menu whose Save the server refused: held in memory until it's shown again (R5). */
-export interface Draft {
-  /** The boxes as the menu opened, so it can tell what's been changed since. */
-  opened: Typed;
-  typed: Typed;
-}
-
 const typedOf = (line: Line): Typed => ({ words: line.words, date: line.date ?? "", todo: line.todo ?? "", waitOn: line.waitOn ?? "", url: line.link?.url ?? "" });
 const same = (a: Typed, b: Typed) => a.words === b.words && a.date === b.date && a.todo === b.todo && a.waitOn === b.waitOn && a.url === b.url;
 /** As Save sends them: trimmed. */
 const trimmed = ({ words, waitOn, url, ...rest }: Typed): Typed => ({ ...rest, words: words.trim(), waitOn: waitOn.trim(), url: url.trim() });
 
-/** What the line's menu names its newest action by ("Chased by Sam, Mon"), for the Undo it offers. */
-const doneAs: Partial<Record<string, string>> = { "line.changed": "Changed", "line.chased": "Chased", "line.added": "Added" };
+/** What the menu says of the action its Undo takes back ("Chased by Sam, Mon"), and its button. */
+const undoes: Partial<Record<PageActivity["verb"], { did: string; button: (action: PageActivity) => string }>> = {
+  "line.changed": { did: "Changed", button: () => "Undo that change" },
+  "line.chased": { did: "Chased", button: () => "Undo that change" },
+  "line.added": { did: "Added", button: () => "Undo adding it" },
+  "lines.added": { did: "Added", button: (action) => `Undo adding these ${linesOf(action).length} lines` },
+};
 
-/** Why Save can't send what's typed, said in the menu; none if it can. */
-function whyNot(line: Line, typed: Typed): string | undefined {
-  if (checkIdeaWords(typed.words) === "tooLong") return "A line can be up to 1,000 characters.";
-  if (line.kind === "date" && typed.date === "") return "A Date needs its day.";
-  if (line.kind === "waitingOn" && typed.waitOn === "") return "Say who it's waiting on.";
-  if (line.link && !urlWorks(typed.url)) return "Type the whole address, starting https://";
-  // Words may be empty only where the row still says something: a day, a name or a link (#88).
-  if (typed.words === "" && typed.date === "" && typed.waitOn === "" && typed.url === "") return "Type some words, or Drop the line.";
-  return undefined;
-}
+/** Why Save can't send what's typed, said in the menu. */
+const problems: Record<LineProblem, string> = {
+  tooLong: "A line can be up to 1,000 characters.",
+  noDay: "A Date needs its day.",
+  notADay: "Type the whole date, year and all.",
+  noName: "Say who it's waiting on.",
+  badAddress: "Type the whole address, starting https://",
+  noWords: "Type some words, or Drop the line.",
+  invalid: "That can't be saved.",
+};
 
 /**
- * The line's menu edits the line in its own terms (#95): its text, words only (nothing typed here is read), and only
- * the fields its kind has: a Tick's date and who it's for, a Date's day, a Waiting on's name with I chased them and
+ * The line's menu edits the line in its own terms: its text, words only (nothing typed here is read), and only the
+ * fields its kind has: a Tick's date and who it's for, a Date's day, a Waiting on's name with I chased them and
  * Still waiting? No, a link's name and address. The kind never changes. One Save, "Saved."; Drop; the Undo of its
- * newest change, or of your own Add; Close. Save closes the menu at once, with or without signal; a refused Save
- * opens it again with what was typed (`held`), which is never kept on the phone (Q4).
+ * newest change, or of your own Add or paste; Close. Save closes the menu at once, with or without signal; a refused
+ * Save opens it again with what was typed (`held`), which is never kept on the phone.
  */
 export function LineEditor({
   line,
@@ -55,9 +52,8 @@ export function LineEditor({
   perform,
   onRefused,
   held,
-  typed: typing,
+  typing,
   said,
-  today,
   members,
   onClose,
 }: {
@@ -70,39 +66,31 @@ export function LineEditor({
   /** Sends it with a toast, and settles with the server's answer; an Undo's toast (`undoing`) offers Redo. */
   perform: (text: string, command: Command, undoing?: boolean) => Promise<Saved>;
   /** Holds what was typed, after the server refused its Save, to open this menu again with it. */
-  onRefused: (draft: Draft) => void;
+  onRefused: (typed: Typed) => void;
   /** What was typed before a refused Save, to start from. */
-  held?: Draft;
+  held?: Typed;
   /** Tells the page there are words here a reload would lose. */
-  typed: (box: "edit", words: boolean) => void;
+  typing: (box: "edit", words: boolean) => void;
   /** Why the last Save didn't happen: said by the words, above the buttons, so it's on screen on a phone. */
   said?: ReactNode;
-  today: LocalDate;
-  /** Who a Tick can be for: the current Members, "You" for the reader. */
+  /** Who a Tick can be for: the current Members, "You" for the reader, and anyone who has left it's still for. */
   members: readonly { personId: PersonId; name: string }[];
   onClose: (saved?: boolean) => void;
 }) {
-  const [opened, setOpened] = useState(() => held?.opened ?? typedOf(line));
-  const [draft, setDraft] = useState(() => held?.typed ?? opened);
+  /** The boxes as the menu opened: Save with nothing changed sends nothing. */
+  const [opened] = useState(() => typedOf(line));
+  const [draft, setDraft] = useState(() => held ?? opened);
   /** The line's last change when the menu opened: Save names it, so anyone's change since is never overwritten. */
-  const [seen, setSeen] = useState(() => line.earlier.at(-1)?.activityId);
+  const [seen] = useState(() => line.earlier.at(-1)?.activityId);
   const [problem, setProblem] = useState<string>();
   const edited = !same(draft, opened);
-  const changedSince = !same(typedOf(line), opened);
   useEffect(() => {
     typing("edit", edited);
     return () => typing("edit", false);
   }, [typing, edited]);
-  // The line changed under the menu, by someone else or on another device (sim Jo, 16 Dec): with nothing typed, the
-  // menu shows it as it is now; what was typed stays, and the line as it is now shows under it.
-  if (changedSince && !edited) {
-    setOpened(typedOf(line));
-    setDraft(typedOf(line));
-    setSeen(line.earlier.at(-1)?.activityId);
-  }
   const input = useRef<HTMLInputElement>(null);
   // A Date or a Waiting on is usually tapped for its buttons or its day, so the keyboard stays down; any other line
-  // is ready to type (ui check, 16 Dec).
+  // is ready to type.
   const forButtons = line.kind === "date" || line.kind === "waitingOn";
   useEffect(() => {
     if (!forButtons) input.current?.focus();
@@ -116,18 +104,18 @@ export function LineEditor({
   function save(event: FormEvent) {
     event.preventDefault();
     const sending = trimmed(draft);
-    const why = whyNot(line, sending);
-    if (why) return setProblem(why);
-    if (same(sending, opened)) return onClose();
     const { words, date, todo, waitOn, url } = sending;
-    const day = localDateFrom(date);
-    const fields = { words, ...(day && { date: day }), ...(todo && { todo: todo as PersonId }), ...(waitOn && { waitOn }), ...(url && { url }) };
-    const kept: Draft = { opened, typed: draft };
+    const fields = { words, ...(todo && { todo: todo as PersonId }), ...(line.kind === "waitingOn" && { waitOn }), ...(line.link && { url }) };
+    const why = lineProblem({ kind: line.kind, ...fields, ...(date && { date }) });
+    if (why) return setProblem(problems[why]);
+    if (same(sending, opened)) return onClose();
     onClose(true);
-    void perform("Saved.", { type: "changeLine", ...onLine, ...fields, ...(seen && { lastChange: seen }) }).then((saved) => saved.outcome === "refused" && onRefused(kept));
+    const day = localDateFrom(date);
+    const command: Command = { type: "changeLine", ...onLine, ...fields, ...(day && { date: day }), ...(seen && { lastChange: seen }) };
+    void perform("Saved.", command).then((saved) => saved.outcome === "refused" && onRefused(draft));
   }
 
-  const undoneAs = undoable && doneAs[undoable.verb];
+  const undo = undoable && undoes[undoable.verb];
   const named = line.link !== undefined;
   return (
     // Our own words say what Save needs, not the browser's bubble over the address box.
@@ -153,7 +141,7 @@ export function LineEditor({
         <div className="field-row">
           <label htmlFor="line-date">Date</label>
           <input id="line-date" type="date" value={draft.date} onChange={(event) => set({ date: event.target.value })} />
-          {/* A Tick's date can be taken away; a Date is its day (#95). */}
+          {/* A Tick's date can be taken away; a Date is its day. */}
           {line.kind === "tick" && draft.date && (
             <button type="button" className="btn btn-secondary btn-compact" onClick={() => set({ date: "" })}>
               No date
@@ -191,18 +179,13 @@ export function LineEditor({
           </div>
         </>
       )}
-      {changedSince && edited && (
-        <p className="meta">
-          It's now: <LineShown line={line} today={today} meta={[]} linked={false} />
-        </p>
-      )}
       {problem && <p role="alert">{problem}</p>}
       {said}
-      {undoneAs && undoable && (
+      {undo && undoable && (
         <p className="meta">
-          {undoneAs} by {who(undoable.by)}, {when(undoable.at)}
+          {undo.did} by {who(undoable.by)}, {when(undoable.at)}
           <button type="button" className="btn btn-secondary btn-compact" onClick={() => (void perform("Undone.", { type: "takeBack", id: freshId(), ...ids, activityId: undoable.id }, true), onClose())}>
-            {undoable.verb === "line.added" ? "Undo adding it" : "Undo that change"}
+            {undo.button(undoable)}
           </button>
         </p>
       )}

@@ -66,6 +66,21 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     expect(screen.queryByRole("group", { name: "Preview" })).toBeNull();
   });
 
+  test.each(["\u200b", "-- \u200b", "\u200b:"])("%j is as blank as the server finds it: no preview, and Add is off", async (typed) => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    type(typed);
+    expect(screen.queryByRole("group", { name: "Preview" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+  });
+
+  test("a paste leaves out a line as blank as the server finds it", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    fireEvent.paste(box(), { clipboardData: { getData: () => "Milk\n-- \u200b\nEggs" } });
+    expect(pastedShown()).toEqual(["Milk", "Eggs"]);
+  });
+
   test("Add saves what the preview shows: the text, the kind and its fields", async () => {
     const { sam } = samAndJo();
     await adding(sam);
@@ -538,8 +553,8 @@ test("a link: the other words are its name, a bare link shows its site, and eith
   // The site name at once; then the page's title, which the server fetches once (the fake makes one up: a guess).
   expect(screen.getByRole("link", { name: "eastwickfarm.example.com" }).getAttribute("href")).toBe("https://www.eastwickfarm.example.com/camping");
 
-  // The second address stays plain words after the link (ui test 4).
-  const named = await screen.findByRole("link", { name: "Book the campsite and" });
+  // The link's name is shown as it is, a second address and all.
+  const named = await screen.findByRole("link", { name: "Book the campsite and https://example.com/b" });
   expect(named.getAttribute("href")).toBe("https://pitchup.com/sites/123");
   expect(named.getAttribute("target")).toBe("_blank");
   expect(named.getAttribute("rel")).toBe("noopener noreferrer");
@@ -599,7 +614,7 @@ test.each([
   expect(sam.stored().lines[0]?.earlier).toEqual([]);
 });
 
-test("with two addresses, the second stays plain words after the link's name, not inside it (ui test 4, #6)", async () => {
+test("with two addresses, the link's name is shown as it is, the second address in it", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Reading", []);
   await open(sam, "Reading");
@@ -607,9 +622,8 @@ test("with two addresses, the second stays plain words after the link's name, no
   type("Two https://example.com/1 and https://example.com/2");
   add();
 
-  const link = await screen.findByRole("link", { name: "Two and" });
+  const link = await screen.findByRole("link", { name: "Two and https://example.com/2" });
   expect(link.getAttribute("href")).toBe("https://example.com/1");
-  expect(link.parentElement?.textContent).toContain("Two and https://example.com/2");
 });
 
 test("leaving never asks: words typed and not added are kept on this phone, and come back in the open box (Scott, 16 Dec, review 7 #4)", async () => {

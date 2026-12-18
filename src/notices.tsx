@@ -31,7 +31,7 @@ export function useTapsWatched() {
 
 /**
  * As in the round-10 prototype: at the bottom, unless an open form (the add box, a line's editor) or the line just
- * tapped is in the lower half of the screen; then at the top, under the tabs (ui check, 16 Dec).
+ * tapped is in the lower half of the screen; then at the top, under the tabs.
  */
 function belongsAtTop(): boolean {
   const kept = [...document.querySelectorAll(".add-box, .line-editor"), lastTapped?.closest("li, .row")];
@@ -78,8 +78,7 @@ export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: stri
 }
 
 /**
- * Something that couldn't load: Try again, and it reads again by itself on coming back online or back to the app
- * (live check, 16 Dec: the error stayed until Try again was tapped).
+ * Something that couldn't load: Try again, and it reads again by itself on coming back online or back to the app.
  */
 export function LoadFailed({
   children,

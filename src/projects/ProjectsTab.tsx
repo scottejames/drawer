@@ -66,7 +66,7 @@ export function ProjectsTab({
                   <li key={project.id}>
                     <button type="button" className="row" onClick={() => onOpen({ projectId: project.id })}>
                       {project.title}
-                      {/* Your open Ticks there; no other count (Scott, 16 Dec). */}
+                      {/* Your open Ticks there; no other count. */}
                       {forYou > 0 && (
                         <>
                           {" "}
@@ -79,7 +79,7 @@ export function ProjectsTab({
               })}
             </ul>
           )}
-          {/* Quiet, at the bottom: archived Projects keep everything (Scott, 16 Dec). */}
+          {/* Quiet, at the bottom: archived Projects keep everything. */}
           {archived.length > 0 && (
             <>
               <button type="button" className="fold" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
@@ -93,7 +93,7 @@ export function ProjectsTab({
                         {project.title}
                         {project.archived && <span className="meta">archived by {who(project.archived.by)}, {dayWord(project.archived.at, now)}</span>}
                       </button>
-                      {/* On the row, as for Ideas (ui test 4). */}
+                      {/* On the row, as for Ideas. */}
                       <button
                         type="button"
                         className="btn btn-secondary btn-compact"

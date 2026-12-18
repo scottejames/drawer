@@ -927,3 +927,34 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
   await expect(page.getByRole("button", { name: "Winter tyres 1 for you" })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("a line typed as the wrong kind: Sam undoes adding it from its menu, and types it again; a paste is undone whole the same way", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Shopping");
+  const addBox = page.getByLabel("Add a line");
+  await addBox.fill("-- milk");
+  await addBox.press("Enter");
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "milk", exact: true }).click();
+  await expect(page.getByText(/^Added by you, today/u)).toBeVisible();
+  await page.getByRole("button", { name: "Undo adding it" }).click();
+  await expect(page.getByRole("status")).toHaveText("Undone.Redo");
+  await expect(page.getByRole("list", { name: "Lines", exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await storedLines(page)).length).toBe(0);
+
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  await addBox.fill("- milk");
+  await addBox.press("Enter");
+  await pasteOnly(page, "- eggs\n- bread");
+  await page.getByRole("button", { name: "Add 2 lines" }).click();
+  await expect(lines(page)).toHaveText(["• milk", "• eggs", "• bread"]);
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "bread" }).click();
+  await page.getByRole("button", { name: "Undo adding these 2 lines" }).click();
+  await expect(lines(page)).toHaveText(["• milk"]);
+  await expect.poll(async () => (await storedLines(page)).map(({ kind, words }) => `${kind} ${words}`)).toEqual(["plain milk"]);
+  expect(errors).toEqual([]);
+});

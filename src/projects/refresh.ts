@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent } from "react";
 const pullDistance = 80;
 
 /**
- * Others' changes arrive only when asked for (Scott's answer 5): on coming back to the app, and on a pull down
+ * Others' changes arrive only when asked for: on coming back to the app, and on a pull down
  * from the top of the screen. Never while someone is looking, so nothing moves under them (P20).
  */
 export function useRefresh(refresh: () => void) {
