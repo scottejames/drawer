@@ -57,11 +57,9 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
   const lineId = idFrom<LineId>(sent["lineId"]);
   const ideaId = idFrom<IdeaId>(sent["ideaId"]);
   const title = sent["title"];
-  const shown = shownFrom(sent);
   // Optional, so left out is fine; anything else sent (null included) must read, or the command is refused.
   const lastChange = idFrom<ActivityId>(sent["lastChange"]);
   const seen = sent["lastChange"] === undefined || lastChange !== undefined;
-  const untick = sent["untick"] === undefined || sent["untick"] === true;
   switch (sent["type"]) {
     case "renameProject":
       return typeof title === "string" && seen ? { type: "renameProject", ...page, title, ...(lastChange && { lastChange }) } : undefined;
@@ -76,15 +74,10 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
       const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? pastedLineFrom(each as Sent) : undefined));
       return lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
     }
-    case "changeLine":
-      return lineId && shown && seen && untick
-        ? { type: "changeLine", ...page, lineId, ...shown, ...(lastChange && { lastChange }), ...(sent["untick"] === true ? { untick: true as const } : {}) }
-        : undefined;
-    case "changeDate": {
-      const from = localDateFrom(sent["from"]);
-      const date = localDateFrom(sent["date"]);
-      const dateText = sent["dateText"];
-      return lineId && from && date && typeof dateText === "string" ? { type: "changeDate", ...page, lineId, from, date, dateText } : undefined;
+    case "changeLine": {
+      // The menu's one Save: never the kind (#95).
+      const fields = fieldsFrom(sent);
+      return lineId && fields && seen ? { type: "changeLine", ...page, lineId, ...fields, ...(lastChange && { lastChange }) } : undefined;
     }
     case "tickLine":
     case "untickLine":
@@ -103,34 +96,34 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
   }
 }
 
-/** A new line, alone or in a paste: its id, place, words and kind as the label showed, and its link. */
+/**
+ * A new line, alone or in a paste, as the preview showed it (`readLine`): its id, place, kind and list mark, and its
+ * text and fields. `listItem` is true or left out, as the core stores it.
+ */
 function pastedLineFrom(sent: Sent): PastedLine | undefined {
   const lineId = idFrom<LineId>(sent["lineId"]);
   const position = positionFrom(sent["position"]);
-  const shown = shownFrom(sent);
-  // Optional; the core checks it's an address a line may link to.
-  const url = sent["url"];
-  const link = url === undefined || typeof url === "string";
-  return lineId && shown && position && link ? { lineId, ...shown, position, ...(typeof url === "string" && { url }) } : undefined;
+  const kind = lineKinds.find((one) => one === sent["kind"]);
+  const listItem = sent["listItem"];
+  const fields = fieldsFrom(sent);
+  if (!lineId || !position || kind === undefined || (listItem !== undefined && listItem !== true) || !fields) return undefined;
+  return { lineId, position, kind, ...(listItem === true && { listItem: true as const }), ...fields };
 }
 
 /**
- * The words, kind and fields the label showed. `listItem` is true or left out, as the core stores it; each field is
- * left out or reads (null doesn't). The core checks they fit the kind (`fieldsFit`).
+ * A line's text and the fields a kind may have: each left out or readable (null isn't). The core checks they fit the
+ * kind (`lineWorks`), and that an address is one a line may link to.
  */
-function shownFrom(sent: Sent) {
+function fieldsFrom(sent: Sent) {
   const words = sent["words"];
-  const kind = lineKinds.find((one) => one === sent["kind"]);
-  const listItem = sent["listItem"];
   const fields = {
     todo: idFrom<PersonId>(sent["todo"]),
     date: localDateFrom(sent["date"]),
-    dateText: typeof sent["dateText"] === "string" ? sent["dateText"] : undefined,
     waitOn: typeof sent["waitOn"] === "string" ? sent["waitOn"] : undefined,
+    url: typeof sent["url"] === "string" ? sent["url"] : undefined,
   };
   const read = Object.entries(fields).every(([name, value]) => sent[name] === undefined || value !== undefined);
-  if (typeof words !== "string" || kind === undefined || (listItem !== undefined && listItem !== true) || !read) return undefined;
-  return present({ words, kind, listItem: listItem === true ? (true as const) : undefined, ...fields });
+  return typeof words === "string" && read ? { words, ...present(fields) } : undefined;
 }
 
 function parsed(json: string): unknown {

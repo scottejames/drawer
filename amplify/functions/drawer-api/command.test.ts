@@ -13,12 +13,14 @@ const renameProject = { ...page, type: "renameProject", title: "Snow tyres", las
 const addLine = { ...page, type: "addLine", lineId: lineId(1), words: "Spares", kind: "plain", listItem: true, position: positions[0], url: "https://pitchup.com/x" };
 const pastedLine = { lineId: lineId(2), words: "Tent", kind: "tick", position: positions[1] };
 const addLines = { ...page, type: "addLines", lines: [{ lineId: lineId(1), words: "Packing", kind: "heading", position: positions[0] }, pastedLine, { ...pastedLine, lineId: lineId(3), words: "", kind: "plain", url: "https://pitchup.com/x" }] };
-const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", kind: "tick", lastChange: commandId(4), untick: true };
+const changeLine = { ...page, type: "changeLine", lineId: lineId(1), words: "Fit chains", lastChange: commandId(4) };
+/** The menu's Save on a Tick with every field its kind has (#95): the text, a date and who it's for. */
+const changeTick = { ...changeLine, words: "Ring the vet", todo: personId(2), date: "2027-01-12" };
+const changeLink = { ...changeLine, words: "Our campsite", url: "https://pitchup.com/y" };
 const marks = (["tickLine", "untickLine", "dropLine", "bringBackLine"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const makeProject = { ...page, type: "makeProject", ideaId: ideaId(1) };
-const dateLine = { ...page, type: "addLine", lineId: lineId(1), words: "@Jo dentist 12 Jan", kind: "tick", todo: personId(2), date: "2027-01-12", dateText: "12 Jan", position: positions[0] };
+const dateLine = { ...page, type: "addLine", lineId: lineId(1), words: "Jo dentist", kind: "tick", todo: personId(2), date: "2027-01-12", position: positions[0] };
 const waitingLine = { lineId: lineId(2), words: "Dan about the quote", kind: "waitingOn", waitOn: "Dan", position: positions[1] };
-const changeDate = { ...page, type: "changeDate", lineId: lineId(1), from: "2027-01-12", date: "2027-01-19", dateText: "19 Jan" };
 const onLine = (["chase", "stopWaiting"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const archiving = (["archiveProject", "bringBackProject"] as const).map((type) => ({ ...page, type }));
 
@@ -27,20 +29,27 @@ describe("reading a command at the boundary", () => {
     expect(commandFrom(sent)).toEqual(sent);
   });
 
-  test.each([renameProject, addLine, addLines, changeLine, ...marks, makeProject, ...archiving, dateLine, { ...addLines, lines: [waitingLine] }, { ...changeLine, kind: "waitingOn", words: "Dan", waitOn: "Dan" }, changeDate, ...onLine])("reads $type on a page, and nothing else that was sent", (sent) => {
+  test.each([renameProject, addLine, addLines, changeLine, ...marks, makeProject, ...archiving, dateLine, { ...addLines, lines: [waitingLine] }, { ...changeLine, words: "about the quote", waitOn: "Dan" }, changeTick, changeLink, ...onLine])("reads $type on a page, and nothing else that was sent", (sent) => {
     expect(commandFrom({ ...sent, createdBy: "someone else", done: { by: "someone else" }, earlier: [] })).toEqual(sent);
   });
 
   test.each([
     ["a rename with no change seen, as for a title never changed", "lastChange", renameProject],
     ["a change with no change seen", "lastChange", changeLine],
-    ["a change that doesn't untick", "untick", changeLine],
     ["a line that isn't a list item", "listItem", addLine],
     ["a line with no link", "url", addLine],
   ])("reads %s: that field is left out", (_what, field, sent) => {
     const without: Record<string, unknown> = { ...sent };
     delete without[field];
     expect(commandFrom(without)).toEqual(without);
+  });
+
+  test("reads a change without a kind, list mark, untick or date as typed: the menu never changes a line's kind (#95)", () => {
+    expect(commandFrom({ ...changeTick, kind: "plain", listItem: true, untick: true, dateText: "12 Jan" })).toEqual(changeTick);
+  });
+
+  test("reads a new line without a date as typed: a date is only a field (#95)", () => {
+    expect(commandFrom({ ...dateLine, dateText: "12 Jan" })).toEqual(dateLine);
   });
 
   test("reads each line of a paste, and nothing else that was sent with it", () => {
@@ -85,10 +94,14 @@ describe("reading a command at the boundary", () => {
     ["a paste with one line that doesn't read", { ...addLines, lines: [pastedLine, { ...pastedLine, lineId: "LINE#1" }] }],
     ["a paste with a line that isn't an object", { ...addLines, lines: [pastedLine, "Tent"] }],
     ["a change with no Project", { ...changeLine, projectId: undefined }],
-    ["a change whose untick isn't true", { ...changeLine, untick: "yes" }],
     ["a change whose change seen is null: leave a field out, never send null", { ...changeLine, lastChange: null }],
     ["a line whose list item is null", { ...addLine, listItem: null }],
-    ["a change with no kind", { ...changeLine, kind: undefined }],
+    ["a change with no words", { ...changeLine, words: undefined }],
+    ["a change whose To do isn't a person's id", { ...changeTick, todo: "Jo" }],
+    ["a change whose date isn't a day", { ...changeTick, date: "12 Jan" }],
+    ["a change whose Waiting on name isn't a string", { ...changeLine, waitOn: 7 }],
+    ["a change whose address isn't a string", { ...changeLink, url: { href: "https://pitchup.com/y" } }],
+    ["a change whose address is null: a link is never taken away (#95)", { ...changeLink, url: null }],
     ["a tick with no line", { ...marks[0], lineId: undefined }],
     ["a tick with no Project", { ...marks[0], projectId: undefined }],
     ["Make a Project with no Idea", { ...makeProject, ideaId: undefined }],
@@ -99,14 +112,9 @@ describe("reading a command at the boundary", () => {
     ["a To do that isn't a person's id", { ...dateLine, todo: "Jo" }],
     ["a To do sent as null", { ...dateLine, todo: null }],
     ["a date that isn't a day", { ...dateLine, date: "2027-02-30" }],
-    ["a date as typed that isn't a string", { ...dateLine, dateText: 12 }],
     ["a Waiting on name that isn't a string", { ...addLines, lines: [{ ...waitingLine, waitOn: ["Dan"] }] }],
     ["a change whose date is null", { ...changeLine, date: null }],
-    ["a Change date with no date", { ...changeDate, date: undefined }],
-    ["a Change date whose date isn't a day", { ...changeDate, date: "19/1/2027" }],
-    ["a Change date with no date as typed", { ...changeDate, dateText: undefined }],
-    ["a Change date with no date it changes from", { ...changeDate, from: undefined }],
-    ["a Change date whose date it changes from isn't a day", { ...changeDate, from: "12 Jan" }],
+    ["Change date, which is no longer a command: a date is changed with the menu's one Save (#95)", { ...page, type: "changeDate", lineId: lineId(1), from: "2027-01-12", date: "2027-01-19", dateText: "19 Jan" }],
     ...onLine.map((sent): [string, unknown] => [`${sent.type} with no line`, { ...sent, lineId: undefined }]),
     ...onLine.map((sent): [string, unknown] => [`${sent.type} with no Project`, { ...sent, projectId: undefined }]),
     ["a Bring back of a Project with no Project", { ...archiving[1], projectId: undefined }],
