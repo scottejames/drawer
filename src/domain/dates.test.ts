@@ -112,6 +112,15 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
       // Two dates count as none (#95: the preview says why).
       ["2026-12-16", "Camp 9 Jan to 11 Jan", "more than one date"],
       ["2026-12-16", "Camp 9 Jan, 10 Jan or 11/1/2027", "more than one date"],
+      // A day after a number and a dash is the end of a range: the range is the line's, kept as words.
+      ["2026-12-16", "Camp 12-14 Jan", "12-14 Jan is a range"],
+      ["2026-12-16", "Camp 12–14 Jan", "12–14 Jan is a range"],
+      ["2026-12-16", "Camp 12 - 14 Jan", "12 - 14 Jan is a range"],
+      ["2026-12-16", "Camp 12th-14th Jan 2027", "12th-14th Jan 2027 is a range"],
+      ["2026-12-16", "Camp Mon 12-Wed 14 Jan", "Mon 12-Wed 14 Jan is a range"],
+      // Said before a wrong weekday or a past day: the range is why.
+      ["2026-12-16", "Camp 12-Fri 14 Jan", "12-Fri 14 Jan is a range"],
+      ["2026-12-16", "Camp 10-12 Dec 2026", "10-12 Dec 2026 is a range"],
     ])("on %s, %j: %s", (on, words, why) => {
       expect(readDate(words, day(on))).toEqual({ why });
     });

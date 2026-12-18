@@ -122,12 +122,21 @@ describe("3. else one date: a Date, the date out of the text and nothing else ti
     ["Paid £30 on 12 Dec 2026", "12 Dec is past"],
     ["Dentist Wed 12 Jan", "12 Jan is a Tuesday"],
     ["Camp 9 Jan to 11 Jan", "more than one date"],
+    ["Camp 12-14 Jan", "12-14 Jan is a range"],
   ])("%j has no date and stays Plain, as typed: %s", (typed, why) => {
     expect(read(typed)).toEqual(line({ kind: "plain", words: typed, notRead: [why] }));
   });
 
   test("a date that isn't read goes on down the order: an @Name after it still makes a Tick", () => {
     expect(read("Ring @Jo about 12 Dec 2026")).toEqual(line({ kind: "tick", words: "Ring Jo about 12 Dec 2026", todo: jo.personId, notRead: ["12 Dec is past"] }));
+  });
+
+  test("a range in a Tick keeps its words: the Tick has no date", () => {
+    expect(read("-- Pack for 12–14 Jan")).toEqual(line({ kind: "tick", words: "Pack for 12–14 Jan", notRead: ["12–14 Jan is a range"] }));
+  });
+
+  test("a number and a dash not right before the day is no range", () => {
+    expect(read("Camp for 2-3 nights from 14 Jan")).toEqual(line({ kind: "date", date: day("2027-01-14"), words: "Camp for 2-3 nights from" }));
   });
 
   test("'12 Janets party' holds no date", () => {
