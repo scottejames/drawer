@@ -1,11 +1,12 @@
 // The line-model reset (Scott, 17 Dec 2026, #95; rounds/line-model-reset-proposal.md, "Lead's synthesis"): what's
-// typed is read once, on Add, into a line's kind, text and fields, in one order. Each line is read on its own words.
+// typed is read once, on Add, into a line's kind, text and fields, in one order. Each line is read on its own words,
+// except that a list item carries on into a line after it with no cue of its own (Scott, 18 Dec 2026).
 // Dates are read on Wed 16 Dec 2026.
 import { describe, expect, test } from "vitest";
 import type { LocalDate } from "../dates";
-import { izzy, jo, personId, sam } from "../fixtures";
+import { izzy, jo, now, personId, sam } from "../fixtures";
 import type { Member } from "../records";
-import { readAsPlain, readLine, type Reading, type TypedLine } from "./read-line";
+import { readAsPlain, readLine, readPaste, type Reading, type TypedLine } from "./read-line";
 
 const theo: Member = { circleId: jo.circleId, personId: personId(5), name: "Theo" };
 const on = (members: readonly Member[] = [sam, jo, izzy, theo]): Reading => ({ today: "2026-12-16" as LocalDate, members });
@@ -221,13 +222,50 @@ describe("one tap in the preview: Plain, with every word as typed (the only esca
   });
 });
 
-test("a paste: each line read alone, never like the line above: a line after a Tick or a list item is Plain", () => {
-  const pasted = ["Dentist 12 Jan", "-- Ring the garage", "butter", "- milk", "eggs"].map((typed) => read(typed));
-  expect(pasted.map(({ kind, listItem }) => [kind, listItem])).toEqual([
-    ["date", undefined],
-    ["tick", undefined],
-    ["plain", undefined],
-    ["plain", true],
-    ["plain", undefined],
-  ]);
+describe("after a list item, a line with no cue of its own is a list item too: only where it would otherwise be Plain", () => {
+  const item = { kind: "plain" as const, listItem: true as const };
+  const after = (typed: string, before?: Parameters<typeof readLine>[2]) => readLine(typed, on(), before);
+
+  test.each([
+    ["butter", line({ kind: "plain", listItem: true, words: "butter", afterListItem: true })],
+    // Not read, so still Plain: it carries on, with its reason.
+    ["Paid 12 Dec 2026", line({ kind: "plain", listItem: true, words: "Paid 12 Dec 2026", notRead: ["12 Dec is past"], afterListItem: true })],
+    ["Ask @Kit", line({ kind: "plain", listItem: true, words: "Ask @Kit", notRead: ["Kit isn't a Member"], afterListItem: true })],
+    ["https://pitchup.com", line({ kind: "plain", listItem: true, words: "", url: "https://pitchup.com", afterListItem: true })],
+  ])("%j after a list item", (typed, expected) => {
+    expect(after(typed, item)).toEqual(expected);
+  });
+
+  test.each([
+    ["-- Ring the garage", "tick"],
+    ["- milk", "plain"],
+    ["waiting on Dan", "waitingOn"],
+    ["Garages:", "heading"],
+    ["Dentist 12 Jan", "date"],
+    ["Ask @Jo for the key", "tick"],
+  ])("a cue wins: %j after a list item is read as it would be anywhere", (typed) => {
+    expect(after(typed, item)).toEqual(read(typed));
+  });
+
+  test.each([
+    ["a Tick", { kind: "tick" as const }],
+    ["a Plain line", { kind: "plain" as const }],
+    ["a Heading", { kind: "heading" as const }],
+    ["a Date", { kind: "date" as const }],
+    ["a Waiting on", { kind: "waitingOn" as const }],
+    ["a dropped list item", { kind: "plain" as const, listItem: true as const, dropped: { by: sam.personId, at: now } }],
+    ["nothing (the top of the page)", undefined],
+  ])("only a list item carries on: after %s, \"butter\" is Plain", (_, before) => {
+    expect(after("butter", before)).toEqual(read("butter"));
+  });
+
+  test("a paste: each line against the one before it as it will be saved, the first against where it goes; Plain where pressed", () => {
+    const pasted = ["butter", "eggs", "-- Ring the garage", "bread", "- milk", "cheese", "jam", "tea"].map((typed) => ({ typed }));
+    const kinds = (lines: readonly TypedLine[]) => lines.map(({ kind, listItem }) => (listItem ? "item" : kind));
+    expect(kinds(readPaste(pasted, on(), item))).toEqual(["item", "item", "tick", "plain", "item", "item", "item", "item"]);
+    expect(kinds(readPaste(pasted, on(), { kind: "tick" }))).toEqual(["plain", "plain", "tick", "plain", "item", "item", "item", "item"]);
+    // Plain on "jam" keeps it as typed, and "tea" after it is Plain too.
+    const jamPlain = pasted.map((each) => (each.typed === "jam" ? { ...each, plain: true as const } : each));
+    expect(kinds(readPaste(jamPlain, on(), item))).toEqual(["item", "item", "tick", "plain", "item", "item", "plain", "plain"]);
+  });
 });

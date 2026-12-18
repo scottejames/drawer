@@ -68,7 +68,7 @@ Every line has `projectId`, `createdBy`, `createdAt`, `kind` (`plain`, `heading`
 
 | Kind | Its own fields | Built |
 |---|---|---|
-| Plain | `listItem?` (shown with a bullet) | slice 2 |
+| Plain | `listItem?` (shown with a bullet; typed "- ", or a line that would be Plain added straight after a list item: no new field) | slice 2 |
 | Heading | none | slice 2 |
 | Tick | `done?`, `todo?` (a Member: "For Jo"), `date?` (a Tick with a date, typed "-- …"; added, changed or removed in the menu) | slice 2 (`todo` and dates: slice 3a) |
 | Waiting on | `waitOn` (a name as typed, usually someone outside the Circle: "Dan", "the plumber"; it comes out of the text: "waiting on Dan about the quote" is `waitOn` "Dan", text "about the quote" (line-model reset, #95)); `since` (the server's date, in the Circle's zone, when it was added); `chased?` (the date someone last tapped I chased them; who is in the activity); `ended?: { by, at }` (a mark, set by Still waiting? No; the line stays as "No longer waiting on Dan", with Bring back) | slice 3a |

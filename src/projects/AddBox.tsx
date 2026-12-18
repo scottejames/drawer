@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type MouseEvent } from "react";
-import { following, lineProblem, pasteLimit, placedAt, placesFor, readAsPlain, readLine, type Command, type Line, type LineId, type LocalDate, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
+import { following, goesAfter, lineProblem, pasteLimit, placedAt, placesFor, readAsPlain, readLine, readPaste, type Command, type Line, type LineId, type LocalDate, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 import { scrollToShow, visibleArea } from "./in-view";
 import { LineShown, lineSays } from "./LineShown";
@@ -57,7 +57,9 @@ export function AddBox({
   const box = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const read = ({ typed, plain }: Pasted) => (plain ? readAsPlain(typed) : readLine(typed, reading));
-  const shown = read({ typed: adding.text, ...(adding.plain && { plain: adding.plain }) });
+  // Read against the line it goes after, so a list carries on.
+  const before = page.find((line) => line.id === goesAfter(page, adding.where, adding.after));
+  const shown = adding.plain ? readAsPlain(adding.text) : readLine(adding.text, reading, before);
   // Blank as the server finds it: nothing, or only invisible characters after a marker.
   const blank = lineProblem(shown) === "noWords";
   const follows = following(page, adding.where, adding.after);
@@ -115,7 +117,7 @@ export function AddBox({
   }
   const atNow = () => box.current?.getBoundingClientRect().top;
 
-  const newLine = ({ notRead: _notRead, ...line }: TypedLine, position: Line["position"]): PastedLine => ({ ...line, lineId: freshId(), position });
+  const newLine = ({ notRead: _notRead, afterListItem: _afterListItem, ...line }: TypedLine, position: Line["position"]): PastedLine => ({ ...line, lineId: freshId(), position });
 
   /**
    * Adds these lines one after another, says where, and holds the box under the last, with `next` for what follows.
@@ -144,7 +146,7 @@ export function AddBox({
     addLines([shown], (place) => `Added${place}.`, () => ({}));
   }
 
-  /** A paste of several lines is previewed first, each line read alone, in order; a blank one is left out. */
+  /** A paste of several lines is previewed first, in order; a blank one is left out. */
   function paste(event: ClipboardEvent<HTMLInputElement>) {
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;
@@ -161,7 +163,8 @@ export function AddBox({
   if (adding.pasted) {
     const { pasted } = adding;
     const tooMany = pasted.length > pasteLimit;
-    const previews = pasted.map((each) => ({ ...each, line: read(each) }));
+    const lines = readPaste(pasted, reading, before);
+    const previews = pasted.flatMap((each, n) => (lines[n] ? [{ ...each, line: lines[n] }] : []));
     const togglePlain = (n: number) => onChange({ ...adding, pasted: pasted.map((each, m) => (m !== n ? each : each.plain ? { typed: each.typed } : { ...each, plain: true })) });
     return (
       <div className="add-box">
@@ -273,6 +276,7 @@ function Preview({
   plainName?: string;
 }) {
   const read = line.kind !== "plain" || line.listItem === true;
+  const reasons = [...(line.afterListItem ? ["After a list item"] : []), ...line.notRead.map(keptAsWords)];
   // The typing stays in the box, so Enter adds rather than taps Plain again.
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   return (
@@ -288,7 +292,7 @@ function Preview({
           </button>
         )}
       </div>
-      {line.notRead.length > 0 && <p className="meta">{line.notRead.map(keptAsWords).join(" · ")}</p>}
+      {reasons.length > 0 && <p className="meta">{reasons.join(" · ")}</p>}
     </>
   );
 }

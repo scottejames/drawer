@@ -2,6 +2,12 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## A list carries on (18 Dec 2026)
+Scott, after the first live use ("a plain line after a list is another list item"); an amendment to R1 of the line-model reset.
+- **A line with no cue of its own, added straight after a list item, is a list item too.** "No cue" means it would otherwise be Plain: no marker, no ":" at the end, no date read, no "@Name" of a Member. Only a list item carries on: a line after a Tick, a Date, a Heading or a Waiting on is still Plain.
+- **The preview shows it first:** the bullet and "After a list item"; Plain keeps the line plain, as typed. A paste reads each line against the one before it.
+- **No schema change:** a list item is stored as before (`listItem` on a Plain line), and stored lines are untouched.
+
 ## Production setup (18 Dec 2026)
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.

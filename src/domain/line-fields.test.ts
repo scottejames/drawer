@@ -155,6 +155,10 @@ describe("what's wrong with a line, said the same in the app as the server answe
   ] as const)("none for %s: who a Tick is for is the server's to check against its Members", (_what, line) => {
     expect(lineProblem(line)).toBeUndefined();
   });
+
+  test("none for a bare link that's a list item, as one with no marker after a list item is read: the server takes the kind it's sent", () => {
+    expect(lineProblem({ kind: "plain", listItem: true, words: "", url: "https://pitchup.com" })).toBeUndefined();
+  });
 });
 
 describe("changing a line: its text and its kind's own fields, never its kind; Undo puts them back", () => {
