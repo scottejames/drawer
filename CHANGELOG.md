@@ -3,6 +3,7 @@
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
 ## Production setup (18 Dec 2026)
+- **Weekly export to S3**, production only: every Sunday at 03:00 London time, EventBridge Scheduler exports the table to a private bucket kept 90 days, with no code of ours. Its name is `custom.drawerExportBucket` in `amplify_outputs.json`, for the restore drill. A sandbox has no export ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.
 

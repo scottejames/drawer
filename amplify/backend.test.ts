@@ -4,8 +4,8 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, test } from "vitest";
 
 // What Amplify passes to the CDK app for a branch deployment, where family data lives. A sandbox differs
-// only in Amplify forcing every removal policy to Delete; deletion protection still keeps the table.
-// The address is a placeholder on a reserved domain.
+// in Amplify forcing every removal policy to Delete (deletion protection still keeps the table), and in
+// having no weekly export (backend-sandbox.test.ts). The address is a placeholder on a reserved domain.
 process.env["CDK_CONTEXT_JSON"] = JSON.stringify({
   "amplify-backend-namespace": "drawer",
   "amplify-backend-name": "main",
@@ -53,6 +53,21 @@ function everyAction(): string[] {
     const action: unknown = JSON.parse(match[1] ?? "[]");
     return Array.isArray(action) ? (action as string[]) : [action as string];
   }));
+}
+
+type Statement = { Action: string | string[]; Resource: unknown };
+
+/** Every statement in the drawer-api stack's policies attached to one role. */
+function statementsFor(roleId: string): Statement[] {
+  return Object.values(api.findResources("AWS::IAM::Policy"))
+    .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(`"${roleId}"`))
+    .flatMap((policy) => (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement);
+}
+
+function lambdaRole(): string {
+  const roles = Object.entries(api.findResources("AWS::IAM::Role")).filter(([, role]) => JSON.stringify(role).includes("lambda.amazonaws.com"));
+  expect(roles).toHaveLength(1);
+  return roles[0]?.[0] ?? "";
 }
 
 describe("sign-in", () => {
@@ -223,9 +238,7 @@ describe("the drawer-api Lambda", () => {
 
   test("may only get, query, put, update, delete and condition-check items in the one table (joining deletes the invite)", () => {
     const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
-    const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap(
-      (policy) => (policy.Properties.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement,
-    );
+    const statements = statementsFor(lambdaRole());
     const onData = statements.filter((statement) => JSON.stringify(statement.Action).includes("dynamodb:"));
     expect(onData).toEqual([
       {
@@ -244,9 +257,7 @@ describe("the drawer-api Lambda", () => {
   });
 
   test("may only read one person's email and create an invited person, in the one user pool, and is told its id", () => {
-    const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap(
-      (policy) => (policy.Properties.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement,
-    );
+    const statements = statementsFor(lambdaRole());
     const onCognito = statements.filter((statement) => JSON.stringify(statement.Action).includes("cognito-idp:"));
     expect(onCognito).toEqual([
       { Effect: "Allow", Action: ["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"], Resource: expect.anything() },
@@ -256,5 +267,91 @@ describe("the drawer-api Lambda", () => {
       Environment: { Variables: Match.objectLike({ DRAWER_USER_POOL: Match.objectLike({ Ref: Match.stringLikeRegexp("UserPool") }) }) },
     });
     expect(everyAction().filter((action) => action.startsWith("cognito-idp:"))).toEqual(["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"]);
+  });
+});
+
+describe("the weekly export to S3, production's second copy", () => {
+  function only<T>(found: Record<string, T>[]): [string, T] {
+    const entries = found.flatMap((resources) => Object.entries(resources));
+    expect(entries).toHaveLength(1);
+    return entries[0] as [string, T];
+  }
+
+  test("goes into a private, SSL-only, S3-encrypted, versioned bucket, kept if the stack goes, emptied after 90 days", () => {
+    api.hasResource("AWS::S3::Bucket", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
+    api.hasResourceProperties("AWS::S3::Bucket", {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] },
+      VersioningConfiguration: { Status: "Enabled" },
+      LifecycleConfiguration: {
+        Rules: [Match.objectLike({ Status: "Enabled", ExpirationInDays: 90, NoncurrentVersionExpiration: { NoncurrentDays: 90 } })],
+      },
+    });
+    api.hasResourceProperties("AWS::S3::BucketPolicy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({ Effect: "Deny", Condition: { Bool: { "aws:SecureTransport": "false" } } }),
+        ]),
+      },
+    });
+    api.resourceCountIs("AWS::S3::Bucket", 1);
+  });
+
+  test("runs every Sunday at 3am London time, exporting the one table into that bucket as DynamoDB JSON, with no Lambda", () => {
+    const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
+    const [bucket] = Object.keys(api.findResources("AWS::S3::Bucket"));
+    const [, schedule] = only(resourcesOf("AWS::Scheduler::Schedule"));
+    expect(schedule.Properties).toMatchObject({
+      ScheduleExpression: "cron(0 3 ? * SUN *)",
+      ScheduleExpressionTimezone: "Europe/London",
+      FlexibleTimeWindow: { Mode: "OFF" },
+      Target: { Arn: "arn:aws:scheduler:::aws-sdk:dynamodb:exportTableToPointInTime" },
+    });
+    const target = schedule.Properties?.["Target"] as { Input: unknown } | undefined;
+    const input = JSON.stringify(target?.Input);
+    expect(input).toContain(`"Fn::GetAtt":["${table}","Arn"]`);
+    expect(input).toContain(`{"Ref":"${bucket}"}`);
+    expect(input).toContain('\\"ExportFormat\\":\\"DYNAMODB_JSON\\"');
+    api.resourceCountIs("AWS::Lambda::Function", 1);
+  });
+
+  test("its role may only be taken on by Scheduler for this account, and may only export the one table and write into that bucket", () => {
+    const [table] = Object.keys(api.findResources("AWS::DynamoDB::Table"));
+    const [bucket] = Object.keys(api.findResources("AWS::S3::Bucket"));
+    const [roleId, role] = only(
+      resourcesOf("AWS::IAM::Role").map((found) =>
+        Object.fromEntries(Object.entries(found).filter(([, each]) => JSON.stringify(each).includes("scheduler.amazonaws.com"))),
+      ),
+    );
+    expect(role.Properties?.["AssumeRolePolicyDocument"]).toMatchObject({
+      Statement: [
+        {
+          Effect: "Allow",
+          Action: "sts:AssumeRole",
+          Principal: { Service: "scheduler.amazonaws.com" },
+          Condition: { StringEquals: { "aws:SourceAccount": { Ref: "AWS::AccountId" } } },
+        },
+      ],
+    });
+    expect(role.Properties?.["ManagedPolicyArns"]).toBeUndefined();
+    expect(statementsFor(roleId)).toEqual([
+      { Effect: "Allow", Action: "dynamodb:ExportTableToPointInTime", Resource: { "Fn::GetAtt": [table, "Arn"] } },
+      {
+        Effect: "Allow",
+        Action: ["s3:PutObject", "s3:AbortMultipartUpload", "s3:PutObjectAcl"],
+        Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [bucket, "Arn"] }, "/*"]] },
+      },
+    ]);
+  });
+
+  test("the bucket's name is in amplify_outputs.json, for the restore drill", () => {
+    root.hasOutput("customOutputs", {
+      Value: { "Fn::Join": ["", Match.arrayWith([Match.stringLikeRegexp('"drawerExportBucket":"$'), Match.objectLike({ "Fn::GetAtt": Match.arrayWith([Match.stringLikeRegexp("ExportBucket")]) })])] },
+    });
   });
 });

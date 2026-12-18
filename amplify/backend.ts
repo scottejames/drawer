@@ -1,7 +1,9 @@
 import { defineBackend } from "@aws-amplify/backend";
-import { RemovalPolicy, Stack } from "aws-cdk-lib";
+import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { AttributeType, BillingMode, Table, TableEncryption } from "aws-cdk-lib/aws-dynamodb";
-import { PolicyStatement } from "aws-cdk-lib/aws-iam";
+import { PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
+import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { CfnSchedule } from "aws-cdk-lib/aws-scheduler";
 import { auth, mailFrom } from "./auth/resource";
 import { data } from "./data/resource";
 import { drawerApi } from "./functions/drawer-api/resource";
@@ -64,3 +66,44 @@ backend.drawerApi.addEnvironment("DRAWER_USER_POOL", userPool.userPoolId);
 lambda.addToRolePolicy(
   new PolicyStatement({ actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminCreateUser"], resources: [userPool.userPoolArn] }),
 );
+
+// The weekly export to S3, a second copy beside point-in-time recovery (which the export needs).
+// Only a branch deployment holds family data: `ampx pipeline-deploy` sets this context to "branch",
+// `ampx sandbox` to "sandbox", and Amplify itself reads it to name the stacks.
+if (backend.stack.node.getContext("amplify-backend-type") === "branch") {
+  const tableStack = Stack.of(table);
+  const exportBucket = new Bucket(tableStack, "ExportBucket", {
+    blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+    enforceSSL: true,
+    encryption: BucketEncryption.S3_MANAGED,
+    versioned: true,
+    lifecycleRules: [
+      { expiration: Duration.days(90), noncurrentVersionExpiration: Duration.days(90), abortIncompleteMultipartUploadAfter: Duration.days(7) },
+    ],
+    removalPolicy: RemovalPolicy.RETAIN,
+  });
+  const exportRole = new Role(tableStack, "ExportRole", {
+    assumedBy: new ServicePrincipal("scheduler.amazonaws.com", { conditions: { StringEquals: { "aws:SourceAccount": tableStack.account } } }),
+  });
+  // What ExportTableToPointInTime needs of its caller: DynamoDB writes the files with the caller's permissions.
+  exportRole.addToPolicy(new PolicyStatement({ actions: ["dynamodb:ExportTableToPointInTime"], resources: [table.tableArn] }));
+  exportRole.addToPolicy(
+    new PolicyStatement({
+      actions: ["s3:PutObject", "s3:AbortMultipartUpload", "s3:PutObjectAcl"],
+      resources: [exportBucket.arnForObjects("*")],
+    }),
+  );
+  // Scheduler calls the DynamoDB API itself, so there is no code of ours to run.
+  void new CfnSchedule(tableStack, "WeeklyExport", {
+    scheduleExpression: "cron(0 3 ? * SUN *)",
+    scheduleExpressionTimezone: "Europe/London",
+    flexibleTimeWindow: { mode: "OFF" },
+    target: {
+      arn: "arn:aws:scheduler:::aws-sdk:dynamodb:exportTableToPointInTime",
+      roleArn: exportRole.roleArn,
+      input: tableStack.toJsonString({ TableArn: table.tableArn, S3Bucket: exportBucket.bucketName, ExportFormat: "DYNAMODB_JSON" }),
+    },
+  });
+  // For the restore drill to find the exports. The name grants nothing.
+  backend.addOutput({ custom: { drawerExportBucket: exportBucket.bucketName } });
+}
