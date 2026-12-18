@@ -51,9 +51,17 @@ P7, P8, P9, P10, P12 and P18 are about process, data or infrastructure. Note any
 4. After every action, record the same values, take a screenshot, and run every check in the table. Check by measuring the page (DOM, scroll positions, bounding boxes, text). Save every screenshot, but open one (Read the PNG) only to confirm a failure the measurements found.
 5. Repeat the failures as Sam, Jo and Izzy, with two people on the same page (one in each browser context), and once with rapid repeated taps.
 
+**Evidence rules** (Scott, 16 Dec 2026, after sim findings the builder could not reproduce)
+- **Every failure needs proof:** the screenshot file it was seen in, and the exact words on screen, quoted. No screenshot and quote, no finding: put it under "Unconfirmed" instead.
+- **The script's log is the record.** Your scripts write a step log (`steps.log`: time, person, action, what the page showed after it). Each finding names the log line(s) it comes from, and the report must agree with the log. Never report a step from memory or from what you expected to happen.
+- **Re-run before reporting.** Run each failure's steps a second time from a fresh page; say whether it happened again (e.g. "2 of 2"). One that doesn't repeat goes under "Unconfirmed", with both runs' log lines.
+
 ## Report (in `report.md`)
 - **Failures,** as a table, worst first: principle, view, page, steps, measured result (for example "scrollTop 1443 → 0" or "the line is gone after Undo"), and a screenshot file name.
 - **The likely shared causes,** in a few lines.
 - **What passed,** per principle, in a short list, so the lead knows what was covered.
 
 Save scripts, screenshots and `report.md` in the folder you were given. Leave the app's code unchanged: you test; the designer fixes.
+
+## Missed findings
+- 16 Dec 2026: findings reported that the builder couldn't reproduce. Hence the evidence rules: screenshot plus quoted words, the step log as the record, and a second run before reporting.
