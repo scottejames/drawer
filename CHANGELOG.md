@@ -18,6 +18,7 @@ Scott, from real use on a laptop: "lists should be compact" and "better use the 
 - **ENGINEERING §8a:** `main` is always fit to deploy. A production fix is a small PR off `main` with a test, ahead of feature work; a feature slice merges only when finished and tested; one slice in progress at a time; reports name the site.
 
 ## Production setup (18 Dec 2026)
+- **Weekly export to S3**, production only: every Sunday at 03:00 London time, EventBridge Scheduler exports the table to a private bucket, with no code of ours. Each export is kept about 91 days. The restore drill finds it in DynamoDB's Exports list, or the bucket's name in the root stack's `DrawerExportBucket` output (not in `amplify_outputs.json`). A sandbox has no export ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.
 
