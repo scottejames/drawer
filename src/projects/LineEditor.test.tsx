@@ -27,7 +27,7 @@ async function samsPage(sam: FakeBackend, ...seeds: Seed[]) {
   const page = await open(sam, "Winter tyres");
   return { page, projectId: projectId as ProjectId, lineId: added[0]?.lineId as LineId };
 }
-const changeLine = (projectId: ProjectId, lineId: LineId, fields: { words: string; date?: LocalDate; lastChange?: ActivityId }) =>
+const changeLine = (projectId: ProjectId, lineId: LineId, fields: { words: string; date?: LocalDate; waitOn?: string; lastChange?: ActivityId }) =>
   ({ type: "changeLine", id: id<ActivityId>(), circleId: fakeHome.id, projectId, lineId, ...fields }) as const;
 
 describe("the text: words only, never read again (P19)", () => {
@@ -203,6 +203,19 @@ describe("a kind's own fields, and only those", () => {
     expect(rows()[0]).toMatch(/^Waiting on Dan Smith about the quote/u);
   });
 
+  test("a link's name of only invisible characters is none: the row shows the link's title again", async () => {
+    const { sam } = samAndJo();
+    const { page } = await samsPage(sam, ["", "plain", { url: "https://www.eastwickfarm.example.com/camping" }]);
+    fireEvent.click(await page.findByRole("button", { name: "Change Title of eastwickfarm.example.com" }));
+    change("Link name, words only", "Campsite");
+    save();
+    fireEvent.click(await page.findByRole("button", { name: "Change Campsite" }));
+    change("Link name, words only", "\u200b ");
+    save();
+    expect(await page.findByRole("link", { name: "Title of eastwickfarm.example.com" })).toBeDefined();
+    await vi.waitFor(() => expect(stored(sam)?.words).toBe(""));
+  });
+
   test("a link's name and address can both be changed; a new name keeps the address", async () => {
     const { sam } = samAndJo();
     const { page } = await samsPage(sam, ["", "plain", { url: "https://www.eastwickfarm.example.com/camping" }]);
@@ -297,7 +310,7 @@ test("Sam's own paste: each of its lines' menus offers to undo adding all of it,
 });
 
 describe("two people, one line", () => {
-  test("Jo changes the words while Sam has the menu open: Sam's Save says so, and the menu opens again with what he typed; Save again uses it", async () => {
+  test("Jo changes the words while Sam has the menu open: Sam's Save says so with Jo's words, and the menu opens again with what he typed; Save again uses it", async () => {
     const { sam, jo } = samAndJo();
     const { page, projectId, lineId } = await samsPage(sam, ["Ring the garage", "tick"]);
     fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
@@ -310,7 +323,8 @@ describe("two people, one line", () => {
     expect(screen.queryByLabelText("Words only")).toBeNull();
     await screen.findByLabelText("Words only");
     const refused = screen.getByRole("alert");
-    expect(refused.textContent).toBe("Jo has changed this since, so nothing was changed.");
+    // Jo's words are on screen before Sam saves again over them (Scott, 18 Dec, G).
+    expect(refused.textContent).toBe('Jo has changed this to "Ring the garage before 5" since, so nothing was changed.');
     // Above Save, by the words, so it's on screen on a phone (household live check 4).
     expect(words().closest("form")?.contains(refused)).toBe(true);
     expect(refused.compareDocumentPosition(screen.getByRole("button", { name: "Save" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -326,9 +340,20 @@ describe("two people, one line", () => {
     expect(await jo.api.act(changeLine(projectId, lineId, { words: "Dentist", date: "2027-01-14" as LocalDate }))).toEqual({ outcome: "accepted" });
     change("Date", "2027-01-09");
     save();
-    expect(await screen.findByText("Jo has changed this since, so nothing was changed.")).toBeDefined();
+    // As the row now shows it: the words and the day.
+    expect((await screen.findByRole("alert")).textContent).toBe('Jo has changed this to "Dentist · Thu 14 Jan" since, so nothing was changed.');
     expect(stored(sam)?.date).toBe("2027-01-14");
     expect(field("Date").value).toBe("2027-01-09");
+  });
+
+  test("Jo changes who a Waiting on is on: Sam's refused Save says what the row now shows", async () => {
+    const { sam, jo } = samAndJo();
+    const { page, projectId, lineId } = await samsPage(sam, ["about the quote", "waitingOn", { waitOn: "Dan" }]);
+    fireEvent.click(page.getByRole("button", { name: /^Waiting on Dan/u }));
+    expect(await jo.api.act(changeLine(projectId, lineId, { words: "about the quote", waitOn: "Dana" }))).toEqual({ outcome: "accepted" });
+    change("Words only", "about the new quote");
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe('Jo has changed this to "Waiting on Dana about the quote" since, so nothing was changed.');
   });
 
   test("refused after Sam has left the page: coming back, the menu is open with what he typed", async () => {
@@ -363,7 +388,7 @@ describe("two people, one line", () => {
     change("Words only", "Ring Smiths Garage");
     save();
 
-    expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
+    expect((await screen.findByRole("alert")).textContent).toBe('You\'ve changed this to "Ring the garage at 10" since, on another device, so nothing was changed.');
     expect(words().value).toBe("Ring Smiths Garage");
   });
 
@@ -377,7 +402,7 @@ describe("two people, one line", () => {
     change("Words only", "lantern A");
     await sam.api.act(changeLine(projectId, lineId, { words: "lantern B" }));
     save();
-    expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
+    expect((await screen.findByRole("alert")).textContent).toBe('You\'ve changed this to "lantern B" since, on another device, so nothing was changed.');
   });
 
   test("the menu stays as it opened while Jo changes the line; with nothing typed, Save sends nothing and the row shows Jo's change", async () => {

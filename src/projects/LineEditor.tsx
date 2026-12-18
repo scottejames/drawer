@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Saved } from "../ideas/save-watcher";
-import { lineProblem, linesOf, linkName, localDateFrom, type ActivityId, type Command, type Line, type LineProblem, type PageActivity, type PersonId, type ProjectId } from "../domain";
+import { checkIdeaWords, lineProblem, linesOf, linkName, localDateFrom, type ActivityId, type Command, type Line, type LineProblem, type PageActivity, type PersonId, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 
 /** The menu's boxes as typed, "" for none: the line's text and its kind's fields. The kind isn't here. */
@@ -14,8 +14,8 @@ export interface Typed {
 
 const typedOf = (line: Line): Typed => ({ words: line.words, date: line.date ?? "", todo: line.todo ?? "", waitOn: line.waitOn ?? "", url: line.link?.url ?? "" });
 const same = (a: Typed, b: Typed) => a.words === b.words && a.date === b.date && a.todo === b.todo && a.waitOn === b.waitOn && a.url === b.url;
-/** As Save sends them: trimmed. */
-const trimmed = ({ words, waitOn, url, ...rest }: Typed): Typed => ({ ...rest, words: words.trim(), waitOn: waitOn.trim(), url: url.trim() });
+/** As Save sends them: trimmed, and words nobody can see are none, so a link shows its name and a Date only its day. */
+const trimmed = ({ words, waitOn, url, ...rest }: Typed): Typed => ({ ...rest, words: checkIdeaWords(words) === "blank" ? "" : words.trim(), waitOn: waitOn.trim(), url: url.trim() });
 
 /** What the menu says of the action its Undo takes back ("Chased by Sam, Mon"), and its button. */
 const undoes: Partial<Record<PageActivity["verb"], { did: string; button: (action: PageActivity) => string }>> = {

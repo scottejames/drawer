@@ -11,6 +11,9 @@ Scott's decisions A to F on the review ([#95](https://github.com/scottejames/dra
 - **The line's menu no longer changes under you** while someone else edits the line: it stays as it opened, and a Save that would overwrite their change is refused, keeping what you typed.
 - **A year half typed in the Date field** ("0002") isn't a day: the menu says "Type the whole date, year and all." The server refuses it too.
 - **Blank as the server finds it:** a line of only invisible characters (or "-- " and one) shows no preview and can't be added; a paste leaves it out. "waiting on the" and "waiting on https://…" aren't a Waiting on (the address stays the line's link).
+- **Words nobody can see are none:** beside a link or a day, a zero-width space or similar is saved as no words, so a bare link shows its title or site name and a Date only its day. Sent any other way, the server refuses it. "waiting on the https://…" isn't a Waiting on either.
+- **A refused Save shows what the line now says:** "Jo has changed this to "Book the van Friday" since, so nothing was changed." (decision G), as the row shows it: a Date's day, "Waiting on Dana …", a link's name.
+- **Every Undo reads its page's actions**, a refused one included, so a refusal costs the same reads whatever it found.
 - **Code:** comments say the rule, not who decided it or when (slop rule 15); one `lineProblem` for the phone and the server; `readLine` on one path.
 
 ## The line-model reset (built 18 Dec 2026, not yet deployed)

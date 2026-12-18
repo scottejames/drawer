@@ -9,6 +9,7 @@ import {
   lastActionOnPage,
   needsTitle,
   serverTime,
+  todayIn,
   type CircleId,
   type CircleSnapshot,
   type Command,
@@ -23,6 +24,7 @@ import { saveWatcher, type Saved } from "../ideas/save-watcher";
 import type { Pasted } from "./AddBox";
 import type { Typed } from "./LineEditor";
 import { whyRefused } from "../refusals";
+import { lineSays } from "./LineShown";
 
 export type Loading = "loading" | "failed" | "notFound";
 
@@ -173,8 +175,11 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // Only what this phone hadn't seen when the command was made counts.
     const knew = command.type === "changeLine" || command.type === "renameProject" ? { change: command.lastChange } : undefined;
     const since = changedSinceBy({ projectId: on.projectId, lines: on.lines }, snapshot.activity, reader, seen, knew);
-    if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
-    const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";
+    // A refused Save says what the row now shows, so the words it would have replaced are on screen (Scott, 18 Dec, G).
+    const line = command.type === "changeLine" && since?.verb !== "line.dropped" ? snapshot.lines.find((each) => each.id === command.lineId) : undefined;
+    const to = line ? ` to "${lineSays(line, todayIn(snapshot.circle.timeZone, Date.now()))}"` : "";
+    if (since === undefined) return `You've changed this${to} since, on another device, so nothing was changed.`;
+    const what = since.verb === "line.dropped" ? "dropped this line" : `changed this${to}`;
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
   }
 

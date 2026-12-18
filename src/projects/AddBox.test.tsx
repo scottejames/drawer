@@ -287,6 +287,17 @@ test("a paste of one line says so in the singular", async () => {
   expect(screen.getByRole("status").textContent).toBe("Added 1 line at the top.Undo");
 });
 
+test("a paste's words nobody can see are none: a link shows its title, a Date only its day", async () => {
+  const { sam } = samAndJo();
+  await adding(sam);
+  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\n\u200b https://www.eastwickfarm.example.com/camping\n\u200b 12 Jan" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+
+  expect(await screen.findByRole("link", { name: "Title of eastwickfarm.example.com" })).toBeDefined();
+  expect(storedWords(sam)).toEqual(["Tent", "", ""]);
+  expect(lines()).toContain("Tue 12 Jan");
+});
+
 test("a pasted bare link gets its title once the paste is saved, as a typed one does", async () => {
   const { sam } = samAndJo();
   await pageBy(sam, "Camping", []);
