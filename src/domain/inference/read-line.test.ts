@@ -58,8 +58,8 @@ describe("1. a marker at the start: '-- ' or a long dash a Tick, '- ' a list ite
     expect(read(typed)).toEqual(line({ kind: "plain", words: typed }));
   });
 
-  test("an address is no one to wait on: the line is Plain, and the address is still its link", () => {
-    expect(read("waiting on https://dan.example.com")).toEqual(line({ kind: "plain", words: "waiting on", url: "https://dan.example.com" }));
+  test.each(["waiting on https://dan.example.com", "waiting on the https://dan.example.com"])("an address is no one to wait on, after \"the\" or not: %j is Plain, and the address is still its link", (typed) => {
+    expect(read(typed)).toEqual(line({ kind: "plain", words: typed.replace(" https://dan.example.com", ""), url: "https://dan.example.com" }));
   });
 
   describe("inside a Tick, a date is its date and '@Name' who it's for: only the date and the '@' come out", () => {
@@ -189,6 +189,16 @@ describe("a link: the first web address comes out of the text as the line's link
     ["waiting on Dan https://pitchup.com", line({ kind: "waitingOn", waitOn: "Dan", words: "", url: "https://pitchup.com" })],
   ])("%j", (typed, expected) => {
     expect(read(typed)).toEqual(expected);
+  });
+
+  // Words nobody can see are no words: a bare link shows its title or site name, a Date only its day.
+  test.each([
+    ["\u200b https://pitchup.com", line({ kind: "plain", words: "", url: "https://pitchup.com" })],
+    ["https://pitchup.com \u2060", line({ kind: "plain", words: "", url: "https://pitchup.com" })],
+    ["\u200b 12 Jan", line({ kind: "date", words: "", date: day("2027-01-12") })],
+  ])("invisible words beside a link or a day are none: %j", (typed, expected) => {
+    expect(read(typed)).toEqual(expected);
+    expect(readAsPlain(typed).words).toBe(typed.includes("https") ? "" : typed);
   });
 });
 

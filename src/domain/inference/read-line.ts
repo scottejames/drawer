@@ -3,6 +3,7 @@
 import { readDate, type LocalDate } from "../dates";
 import { linkIn } from "../links";
 import type { Shown } from "../pages";
+import { isBlank } from "../words";
 import { forWhom, waitingOnIn, type Named } from "./names";
 
 /** What a line is read against: today in the Circle's time zone, and the Members who can see the page. */
@@ -58,8 +59,9 @@ export function readAsPlain(typed: string): TypedLine {
   return linked({ kind: "plain", words: typed.normalize("NFC").trim() });
 }
 
-/** The first web address comes out of the words, as the line's link. */
+/** The first web address comes out of the words, as the line's link. Words nobody can see are none. */
 function linked({ notRead = [], ...line }: Omit<TypedLine, "notRead"> & { notRead?: readonly string[] }): TypedLine {
   const { words, url } = linkIn(line.words);
-  return { ...line, notRead, ...(url !== undefined && { words, url }) };
+  const shown = url === undefined ? line.words : words;
+  return { ...line, notRead, words: isBlank(shown) ? "" : shown, ...(url !== undefined && { url }) };
 }

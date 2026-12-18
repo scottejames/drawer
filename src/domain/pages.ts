@@ -126,8 +126,8 @@ export type LineProblem = "noWords" | "tooLong" | "noDay" | "notADay" | "noName"
 
 /**
  * What's wrong with a line's text and fields for its kind (MODEL §3), if anything, checking their shape and never
- * reading the words: one line of text, which may be blank only when the line shows something else (a day, a name or a
- * link); a real day on a Date (always) or a Tick; a name on a Waiting on (always); a To do only on a Tick; a list mark
+ * reading the words: one line of text, which may be "" (never other blanks) only when the line shows something else (a
+ * day, a name or a link); a real day on a Date (always) or a Tick; a name on a Waiting on (always); a To do only on a Tick; a list mark
  * only on Plain; an address that works. A past date is fine. `date` is any text, as a phone's date field holds it.
  * Who a Tick is for is checked against the Members apart (`lineWorks`).
  */
@@ -137,7 +137,8 @@ export function lineProblem({ kind, listItem, todo, date, waitOn, words, url }: 
   if (date !== undefined && localDateFrom(date) === undefined) return "notADay";
   if (kind === "waitingOn" && (waitOn === undefined || isBlank(waitOn))) return "noName";
   if (url !== undefined && !urlWorks(url)) return "badAddress";
-  if (isBlank(words) && date === undefined && waitOn === undefined && url === undefined) return "noWords";
+  // Blank words are "" where they're made; any other blank is refused, so nothing shows as an empty name.
+  if (isBlank(words) && (words !== "" || (date === undefined && waitOn === undefined && url === undefined))) return "noWords";
   const fits = utf8Bytes(words) + utf8Bytes(url ?? "") + utf8Bytes(waitOn ?? "") <= lineBytes;
   const shaped = (date === undefined || kind === "date" || kind === "tick") && (todo === undefined || kind === "tick") && (waitOn === undefined || kind === "waitingOn") && (listItem === undefined || kind === "plain");
   return shaped && fits && !/[\r\n]/.test(words + (waitOn ?? "")) ? undefined : "invalid";

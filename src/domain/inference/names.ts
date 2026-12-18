@@ -50,6 +50,6 @@ export function waitingOnIn(words: string, members: readonly Named[]): { waitOn:
   const member = memberAtStart(rest, members);
   const waitOn = member ? rest.slice(0, member.name.length) : (/^(?:the\s+)?[^\s,;:.!?]+/iu.exec(rest)?.[0] ?? "");
   // No name: none typed, "the" alone, nothing visible, or a web address, which stays the line's link.
-  if (isBlank(waitOn) || /^the$/iu.test(waitOn) || /^https?:\/\//iu.test(rest)) return undefined;
+  if (isBlank(waitOn) || /^the$/iu.test(waitOn) || /^(?:the\s+)?https?:\/\//iu.test(rest)) return undefined;
   return { waitOn, words: rest.slice(waitOn.length).replace(/^[,;:.!?]+/u, "").trim() };
 }

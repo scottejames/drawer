@@ -135,6 +135,10 @@ describe("what's wrong with a line, said the same in the app as the server answe
     ["no text and nothing else", { kind: "tick", words: "" }, "noWords"],
     // A Tick typed "-- " and a zero-width space: as blank as the server finds it.
     ["only invisible characters", { kind: "tick", words: "\u200b" }, "noWords"],
+    // Blank words beside a day, a name or a link are made "" where they're read; sent unmade, they're refused.
+    ["invisible words beside a link", { kind: "plain", words: "\u200b", url: "https://pitchup.com" }, "noWords"],
+    ["invisible words beside a day", { kind: "date", words: " ", date: "2027-01-12" }, "noWords"],
+    ["invisible words beside a name", { kind: "waitingOn", words: "\u2060", waitOn: "Dan" }, "noWords"],
     ["over 1,000 characters", { kind: "plain", words: "a".repeat(1001) }, "tooLong"],
     ["a Date with no day", { kind: "date", words: "Dentist" }, "noDay"],
     ["a day that isn't one: a year half typed", { kind: "tick", words: "Book", date: "0002-01-09" }, "notADay"],

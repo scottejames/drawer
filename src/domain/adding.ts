@@ -39,8 +39,8 @@ export function following(page: readonly Line[], where: Where, after?: LineId): 
 
 /**
  * The line a new one at `where` goes after: none at the top; the heading itself under a heading, so the line lands
- * right under it, where it's seen, whether Where opened there or it was picked (re-check 8: picked, it meant the end
- * of the section); the last line at the end, or under a heading that isn't there any more.
+ * right under it, where it's seen, whether Where opened there or it was picked; the last line at the end, or under a
+ * heading that isn't there any more.
  */
 function lastOf(page: readonly Line[], where: Where): LineId | undefined {
   if (where === "top") return undefined;
