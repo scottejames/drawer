@@ -2,16 +2,17 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { DrawerApi, IdeaShown } from "../backend";
 import {
   applyAccepted,
-  changedSinceBy,
   decide,
+  homeTimeZone,
+  changedSinceBy,
   linesOf,
   lastActionOnPage,
   needsTitle,
   serverTime,
+  todayIn,
   type CircleId,
   type CircleSnapshot,
   type Command,
-  type Inferred,
   type Line,
   type LineId,
   type MemberName,
@@ -20,7 +21,10 @@ import {
   type Reason,
 } from "../domain";
 import { saveWatcher, type Saved } from "../ideas/save-watcher";
+import type { Pasted } from "./AddBox";
+import type { Typed } from "./LineEditor";
 import { whyRefused } from "../refusals";
+import { lineSays } from "./LineShown";
 
 export type Loading = "loading" | "failed" | "notFound";
 
@@ -46,7 +50,11 @@ export interface Held {
   /** Lines with a change the server hasn't answered yet, and how many. */
   unsaved: Partial<Record<LineId, number>>;
   /** Pastes the server refused, waiting to be shown again on their page. */
-  refusedPastes: Partial<Record<ProjectId, readonly Inferred[]>>;
+  refusedPastes: Partial<Record<ProjectId, readonly Pasted[]>>;
+  /** What was typed in a line's menu whose Save the server refused, held in memory until its menu opens again. */
+  refusedSaves: Partial<Record<LineId, Typed>>;
+  /** Each Project's open Ticks for you, as the list last read it ("2 for you"). */
+  forYou: Partial<Record<ProjectId, number>>;
 }
 
 /**
@@ -65,8 +73,9 @@ export function useProjects(api: DrawerApi, circleId: CircleId, onUnsaved: (unsa
  * save-watcher (ENGINEERING §4, §5). Others' changes arrive only when a list or page is read again (P20).
  */
 function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: boolean) => void) {
-  const empty: CircleSnapshot = { circle: { id: circleId, name: "" }, members: [], ideas: [], projects: [], lines: [], activity: [] };
-  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {} };
+  // Home's time zone until the first read brings the Circle's own.
+  const empty: CircleSnapshot = { circle: { id: circleId, name: "", timeZone: homeTimeZone }, members: [], ideas: [], projects: [], lines: [], activity: [] };
+  let held: Held = { snapshot: empty, names: [], list: "loading", pages: {}, failing: false, unsaved: {}, refusedPastes: {}, refusedSaves: {}, forYou: {} };
   const listeners = new Set<() => void>();
   const change = (update: (now: Held) => Held) => {
     held = update(held);
@@ -106,12 +115,14 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       change((now) => ({ ...now, list: statusAfter(answer, now.list) }));
       return answer.outcome !== "failed";
     }
+    const forYou = Object.fromEntries(answer.projects.map((project) => [project.id, project.forYou]));
     change((now) => ({
       ...now,
       reader: answer.reader,
       names: answer.names,
       list: "ready",
-      snapshot: { ...now.snapshot, members: members(answer.names), projects: answer.projects },
+      forYou,
+      snapshot: { ...now.snapshot, circle: { ...now.snapshot.circle, timeZone: answer.timeZone }, members: members(answer.names), projects: answer.projects },
     }));
     return true;
   }
@@ -130,6 +141,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       pages: { ...now.pages, [projectId]: "ready" },
       snapshot: {
         ...snapshot,
+        circle: { ...snapshot.circle, timeZone: answer.timeZone },
         members: members(answer.names),
         projects: [...snapshot.projects.filter((project) => project.id !== projectId), answer.project],
         lines: [...snapshot.lines.filter((line) => line.projectId !== projectId), ...answer.lines],
@@ -160,17 +172,19 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // A read-only page: whatever was asked, it was archived since (decision 55).
     const archived = command.type !== "bringBackProject" && snapshot.projects.find((project) => project.id === on.projectId)?.archived;
     if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
-    // Only what this phone hadn't seen when the command was made counts (sim Jo and re-check 8, 16 Dec).
+    // Only what this phone hadn't seen when the command was made counts.
     const knew = command.type === "changeLine" || command.type === "renameProject" ? { change: command.lastChange } : undefined;
     const since = changedSinceBy({ projectId: on.projectId, lines: on.lines }, snapshot.activity, reader, seen, knew);
-    if (since === undefined) return "You've changed this since, on another device, so nothing was changed.";
-    const what = since.verb === "line.dropped" ? "dropped this line" : "changed this";
+    // A refused Save says what the row now shows, so the words it would have replaced are on screen (Scott, 18 Dec, G).
+    const line = command.type === "changeLine" && since?.verb !== "line.dropped" ? snapshot.lines.find((each) => each.id === command.lineId) : undefined;
+    const to = line ? ` to "${lineSays(line, todayIn(snapshot.circle.timeZone, Date.now()))}"` : "";
+    if (since === undefined) return `You've changed this${to} since, on another device, so nothing was changed.`;
+    const what = since.verb === "line.dropped" ? "dropped this line" : `changed this${to}`;
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
   }
 
   /**
-   * Someone else got there first: the line or Project is as Sam wanted, and he's told whose it is (household checks,
-   * 16 Dec): a tick, or an Archive or Bring back of the same Project at the same time.
+   * Someone else got there first: the line or Project is as Sam wanted, and he's told whose it is: a tick, or an Archive or Bring back of the same Project at the same time.
    */
   function alreadyDone(command: Command, at: Omit<Notice, "text">): Notice | undefined {
     const { snapshot, reader } = held;
@@ -188,7 +202,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
   }
 
   /**
-   * A bare link's title, apart from the save queue (Scott, 16 Dec): asked for once its add is answered, and when a
+   * A bare link's title, apart from the save queue: asked for once its add is answered, and when a
    * page read finds one still without it. Once each while the app is open; the server stops after 3 tries.
    */
   async function titleFor(projectId: ProjectId, lineId: LineId) {
@@ -283,10 +297,13 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       report();
     },
     clearProblem: () => change((now) => ({ ...now, notice: undefined })),
-    pasteRefused: (projectId: ProjectId, lines: readonly Inferred[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),
+    pasteRefused: (projectId: ProjectId, lines: readonly Pasted[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),
     /** Only that paste: one refused since is still to be shown. */
-    pasteShown: (projectId: ProjectId, lines: readonly Inferred[]) =>
+    pasteShown: (projectId: ProjectId, lines: readonly Pasted[]) =>
       change((now) => (now.refusedPastes[projectId] === lines ? { ...now, refusedPastes: { ...now.refusedPastes, [projectId]: undefined } } : now)),
+    saveRefused: (lineId: LineId, typed: Typed) => change((now) => ({ ...now, refusedSaves: { ...now.refusedSaves, [lineId]: typed } })),
+    /** The line's menu is open, with what was held, if anything. */
+    saveShown: (lineId: LineId) => change((now) => (now.refusedSaves[lineId] === undefined ? now : { ...now, refusedSaves: { ...now.refusedSaves, [lineId]: undefined } })),
   };
 }
 

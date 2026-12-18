@@ -10,6 +10,7 @@
 //   `#earlier[n].#activityId` conditions behave as written here;
 // - two transactions on one Project at once: one is cancelled (ConditionalCheckFailed, or
 //   TransactionConflict), never both written;
+// - `SET #link = :link` replaces the whole stored map, so a new address leaves no old title or tries behind;
 // - a paste's transaction, up to 53 items (50 lines, the Project, the action and the Member check), is written
 //   whole or not at all, as one transaction of any size here is, and well inside the function's 10 s (slice 2b).
 import { nameKey, sameFields, secondsOf, type Accepted, type Activity, type Change, type CircleId, type CircleSnapshot, type Idea, type IdeaFields, type Invite, type InviteHash, type Line, type PersonId, type Project, type Reworded } from "../../../src/domain";
@@ -100,8 +101,11 @@ export function fakeRepository(
       ),
     activity: async (circleId, ids) =>
       contentRead("activity", ids, (store.get(circleId)?.activity ?? []).filter((a) => ids.includes(a.id))),
-    projects: async (circleId, ids) =>
-      contentRead("projects", ids, (store.get(circleId)?.projects ?? []).filter((project) => ids === "all" || ids.includes(project.id))),
+    projects: async (circleId, ids) => contentRead("projects", ids, (store.get(circleId)?.projects ?? []).filter((project) => ids.includes(project.id))),
+    projectList: async (circleId) => {
+      const stored = store.get(circleId);
+      return { projects: contentRead("projects", "all", stored?.projects ?? []), lines: structuredClone(stored?.lines ?? []) };
+    },
     lines: async (circleId, projectId, ids) =>
       contentRead(
         "lines",
@@ -233,7 +237,11 @@ function write(circle: Stored, change: Change, activity: Activity, invites: Map<
     }
   };
   const reword = (record: Project | Line, field: "words" | "title", reworded: Reworded | undefined) => {
-    if (reworded) Object.assign(record, { [field]: reworded.words, earlier: [...record.earlier, structuredClone(reworded.replaced)] });
+    if (reworded === undefined) return;
+    Object.assign(record, { [field]: reworded.words, earlier: [...record.earlier, structuredClone(reworded.replaced)] });
+    // As table.ts: a line's Waiting on name and link are replaced whole with its words, never removed.
+    if (reworded.waitOn !== undefined) Object.assign(record, { waitOn: reworded.waitOn });
+    if (reworded.link !== undefined) Object.assign(record, { link: structuredClone(reworded.link) });
   };
   switch (change.kind) {
     case "createIdea":

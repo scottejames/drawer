@@ -12,7 +12,7 @@ export const backend = defineBackend({ auth, data, drawerApi });
 const { cfnUserPool, cfnUserPoolClient, cfnIdentityPool } = backend.auth.resources.cfnResources;
 // Passwordless sign-in is an Essentials feature.
 cfnUserPool.userPoolTier = "ESSENTIALS";
-// No self-sign-up: Scott's seed and, later, invites create every person.
+// No self-sign-up: the owner's seed and, later, invites create every person.
 cfnUserPool.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
 // No password flows for the app, and no forgot-password route to setting one. Cognito still requires PASSWORD
 // among the first factors; people are created without one (docs/rounds/backend-deploy-plan.md says what remains).

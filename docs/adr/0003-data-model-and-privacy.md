@@ -69,7 +69,7 @@ Questions 1 to 3 and 15 are below; questions 5 to 14 and the two rules after the
 | Field | Why | When |
 |---|---|---|
 | `name` | Shown in the app and on the invite ("Join Home"). | S1 |
-| `timeZone` | Back tomorrow, Later and the Date heads-up all need a local day. Default `Europe/London`. | S1 |
+| `timeZone` | Back tomorrow (withdrawn 17 Dec 2026, #37), Later and the Date heads-up all need a local day. Default `Europe/London`. | S1 |
 
 ### Person (S1)
 - **`personId`: our own global id, not the Cognito `sub`.** A `COGNITO#{sub}` lookup maps to `personId` only, so a rebuilt user pool means re-linking, not rewriting data.
@@ -233,6 +233,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - Bringing one back early restores `unsorted`. Ideas put off with Later stay findable in a folded "Later" row. Choices: a week or a month on the phone, plus pick a day on desktop (question 7).
 
 ### 3.5 "Back tomorrow" on a Step (after Not yet)
+*Withdrawn (Scott, 17 Dec 2026, #37): Back tomorrow, later named Hide till tomorrow, isn't built, and there are no `ASIDE#` items.*
 - **Not yet** always saves what was written under "What happened?" as a note. **Back tomorrow** (for no answer) then sets the Step aside for that Member.
 - Stored per Member at `ASIDE#{personId}#{lineId}` (ADR 0006 D9) with `until` (tomorrow, local) and a TTL.
 - **The set-aside itself is not in the activity record, not counted, never shown to anyone else** (spec §5). Until tomorrow the Step doesn't give that Member the "for you" marker. Toast undo deletes the record.
@@ -415,7 +416,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 - **Taking back** is a new command that applies `before`, with a DynamoDB condition that the record's current fields still equal `after`. If not, the Member sees "Jo has changed this since" and nothing is overwritten. Taking back is recorded, so it can itself be taken back.
 - **Taking back a create** (for example, making an Idea into a Project) sets `removedAt` on what was created, Ideas included (ADR 0006 D4). Its children stay attached and are hidden with it; taking that back restores them all. *Slice 1 offers no Undo of capturing an Idea (Scott, 15 Dec).*
 - **Where you take things back:** where the thing lives, never a history screen (spec §4): Undo on a ticked line (ADR 0006 D8; first written as the Done system line), the "Deleted" and "Later" rows in Ideas, a Fact's earlier values, the Suggestion ("Looks right · Undo"), the combined Project's line ("Combined into Christmas · Separate again").
-- **Not recorded:** "back tomorrow" set-asides and updates to a Member's `seen` times (ADR 0006 D8).
+- **Not recorded:** "back tomorrow" set-asides (withdrawn 17 Dec 2026, #37) and updates to a Member's `seen` times (ADR 0006 D8).
 - **Volume:** about 10k activity records a year for a busy family, well under 10 MB. Kept forever.
 
 ---
@@ -443,7 +444,7 @@ The code type is `KeyDate` so it doesn't clash with JavaScript's `Date`.
 | `PROJECT#{projectId}#LINE#{id}`, `#NOTE#{id}`, `#SUGG#{id}` | Children of a Project |
 | `THING#{tid}`, `THING#{tid}#FACT#{id}`, `THING#{tid}#SUGG#{id}` | Thing and its children |
 | `ACT#{id}` | Activity |
-| `ASIDE#{personId}#{lineId}` | Back tomorrow (TTL) |
+| `ASIDE#{personId}#{lineId}` | Back tomorrow (TTL). Withdrawn 17 Dec 2026 (#37): not written or read |
 | `AISPEND#{yyyy-mm}` | AI cost counter, atomic `ADD` (St3) |
 
 Lookups under their own partition keys:
@@ -458,7 +459,7 @@ Lookups under their own partition keys:
 ### Access patterns
 | Screen or need | Read |
 |---|---|
-| Projects tab / "for you" marker | `begins_with PROJECT#` + Members + this Member's `ASIDE#` records |
+| Projects tab / "for you" marker | `begins_with PROJECT#` + Members (+ this Member's `ASIDE#` records: withdrawn 17 Dec 2026, #37) |
 | Ideas tab | `begins_with IDEA#`, keeping only this Member's own |
 | Project page | `begins_with PROJECT#{projectId}` (+ combined-in Projects) + the activity naming it, for system lines |
 | Thing page | `begins_with THING#{tid}` + Project headers using it |

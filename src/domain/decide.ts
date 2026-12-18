@@ -1,7 +1,7 @@
 import { timeOf, type ActivityId, type CircleId, type IdeaId, type LineId, type PersonId, type ProjectId, type ServerTime } from "./ids";
 import { makeInvite, type MakeInvite } from "./joining";
 import { decidePage, isPageRetry, takeBackOnPage, type PageCommand } from "./pages";
-import { fieldNames, sameFields, type Activity, type CircleSnapshot, type EarlierWords, type Idea, type IdeaActivity, type IdeaFields, type Invite, type Line, type LineFields, type Project, type ProjectFields } from "./records";
+import { fieldNames, sameFields, type Activity, type CircleSnapshot, type EarlierWords, type Idea, type IdeaActivity, type IdeaFields, type Invite, type Line, type LineFields, type Project, type ProjectFields, type Worded } from "./records";
 import { ideaSeenBy, isCurrentMember } from "./visibility";
 import { checkIdeaWords } from "./words";
 
@@ -54,11 +54,11 @@ export type Change =
   | { kind: "updateLine"; projectId: ProjectId; lineId: LineId; before: LineFields; after: LineFields; reworded?: Reworded };
 
 /**
- * New words (a title, for a Project), with the words they replace added to the end of `earlier`. Written only
+ * New words (a title, for a Project), with the words they replace added to the end of `earlier`. A line's Waiting on
+ * name and link go with its words, replacing the ones it has: a line never gains or loses either. Written only
  * if `earlier` still has `earlierLength` entries, the newest from `lastChange` (absent if none): ADR 0006 D2.
  */
-export interface Reworded {
-  words: string;
+export interface Reworded extends Worded {
   replaced: EarlierWords;
   earlierLength: number;
   lastChange?: ActivityId;
@@ -201,7 +201,7 @@ function takeBack(command: TakeBack, recorded: Recorded, snapshot: CircleSnapsho
   // Visibility comes first, so someone else's capture is notFound rather than invalid.
   const idea = earlier && ideaSeenBy(recorded.by, earlier.ideaId, snapshot);
   if (earlier === undefined || idea === undefined) return refused("notFound");
-  // Only a capture has no `before`, and slice 1 has no Undo of a capture (Scott, 15 Dec).
+  // Only a capture has no `before`, and a capture has no Undo.
   if (earlier.before === undefined) return refused("invalid");
   if (!sameFields(idea, earlier.before, earlier.after)) return refused("changedSince");
   return updateIdea(idea, earlier.after, earlier.before, { ...recorded, verb: "takenBack", undoes: earlier.id });

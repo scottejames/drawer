@@ -1,5 +1,5 @@
 // Who did something on a page, and when, said quietly ("added by Jo, Tue"). Days are the phone's own.
-import type { Line, LineId, PersonId, ServerTime } from "../domain";
+import type { Line, LineId, LocalDate, PersonId, ServerTime } from "../domain";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -13,6 +13,15 @@ export function dayWord(at: ServerTime, now: Date): string {
   if (daysAgo > 0 && daysAgo < 7) return weekdays[day.getDay()] ?? "";
   const year = day.getFullYear() === now.getFullYear() ? "" : ` ${day.getFullYear()}`;
   return `${day.getDate()} ${months[day.getMonth()]}${year}`;
+}
+
+/** A day in the Circle's time zone (a Waiting on's since, a chase), said as `dayWord` says a time, from that zone's today. */
+export function dayWordOf(date: LocalDate, today: LocalDate): string {
+  const noon = (day: LocalDate) => {
+    const [year, month, dayOfMonth] = day.split("-").map(Number) as [number, number, number];
+    return new Date(year, month - 1, dayOfMonth, 12);
+  };
+  return dayWord(noon(date).toISOString() as ServerTime, noon(today));
 }
 
 type RunLine = Pick<Line, "id" | "createdBy" | "createdAt" | "kind" | "dropped">;

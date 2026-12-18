@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { Line, LineId, PersonId, ServerTime } from "../domain";
-import { addedRuns, dayWord } from "./who-when";
+import type { Line, LineId, LocalDate, PersonId, ServerTime } from "../domain";
+import { addedRuns, dayWord, dayWordOf } from "./who-when";
 
 // Local times, so the tests hold in any time zone: the phone shows its own day.
 const at = (day: number, hour = 9) => new Date(2026, 11, day, hour).toISOString() as ServerTime;
@@ -16,6 +16,16 @@ describe("the day in 'added by Jo, Tue'", () => {
   ])("%s is %s", (when, word) => {
     expect(dayWord(when, now)).toBe(word);
   });
+});
+
+test.each([
+  ["2026-12-15", "today"],
+  ["2026-12-14", "Mon"],
+  ["2026-12-09", "Wed"],
+  ["2026-12-08", "8 Dec"],
+  ["2025-12-16", "16 Dec 2025"],
+])("a day in the Circle's time zone, %s, is said as a time is: %s ('since Tue', 'chased Mon')", (date, word) => {
+  expect(dayWordOf(date as LocalDate, "2026-12-15" as LocalDate)).toBe(word);
 });
 
 describe("runs of lines one person added together", () => {

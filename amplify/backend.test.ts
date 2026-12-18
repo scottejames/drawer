@@ -174,6 +174,11 @@ test("a line in the API carries its link, an address and the title fetched once 
   expect(schemaText).toMatch(/type Link\b[^{]*\{\s*url: String!\n\s*title: String\n/);
 });
 
+test("a line's earlier words keep its Waiting on name and link, and nothing in the API holds a date as typed (#95)", () => {
+  expect(schemaText).toMatch(/type EarlierWords\b[^{]*\{[^}]*\bwaitOn: String\n[^}]*\blink: Link\n/);
+  expect(schemaText).not.toContain("dateText");
+});
+
 describe("the table (ADR 0003 §7)", () => {
   test("is in the drawer-api function's stack, keyed PK and SK, with no indexes", () => {
     api.resourceCountIs("AWS::DynamoDB::Table", 1);

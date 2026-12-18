@@ -58,8 +58,10 @@ export interface Repository {
   circleOnly(circleId: CircleId): Promise<Circle | undefined>;
   ideas(circleId: CircleId, ids: readonly IdeaId[] | "all"): Promise<Idea[]>;
   activity(circleId: CircleId, ids: readonly ActivityId[]): Promise<Activity[]>;
-  /** The Projects, hidden ones included; "all" is every Project in the Circle. */
-  projects(circleId: CircleId, ids: readonly ProjectId[] | "all"): Promise<Project[]>;
+  /** The Projects, hidden ones included. */
+  projects(circleId: CircleId, ids: readonly ProjectId[]): Promise<Project[]>;
+  /** Every Project in the Circle, hidden ones included, and all their lines, removed ones included: the one read the list makes. */
+  projectList(circleId: CircleId): Promise<{ projects: Project[]; lines: Line[] }>;
   /** Lines on this Project's page only, removed ones included. */
   lines(circleId: CircleId, projectId: ProjectId, ids: readonly LineId[] | "all"): Promise<Line[]>;
   /** Every action on this Project and its lines. */
@@ -164,11 +166,13 @@ async function ideas(repository: Repository, person: PersonId | undefined, sentC
   return visibleIdeas(person, { ...found, ideas: await repository.ideas(circleId, "all") });
 }
 
+/** The list, with each Project's "for you" count: its lines come back with the Projects anyway (MODEL §8). */
 async function projects(repository: Repository, person: PersonId | undefined, sentCircleId: unknown): Promise<ProjectsView> {
   const circleId = idFrom<CircleId>(sentCircleId);
   const found = circleId && (await membershipOf(repository, person, circleId));
   if (person === undefined || circleId === undefined || !found) return notFound;
-  return visibleProjects(person, { ...found, ideas: [], activity: [], lines: [], projects: await repository.projects(circleId, "all") });
+  const { projects: all, lines } = await repository.projectList(circleId);
+  return visibleProjects(person, { ...found, ideas: [], activity: [], lines, projects: all });
 }
 
 /**
@@ -190,8 +194,8 @@ async function project(repository: Repository, person: PersonId | undefined, sen
 const titleTries = 3;
 
 /**
- * A bare link's title (Scott, 16 Dec): fetched after the line's add was answered, so it never holds up a save, and
- * tried again on a later load if the site couldn't be reached, up to `titleTries` (review 6). Only for a line the
+ * A bare link's title: fetched after the line's add was answered, so it never holds up a save, and
+ * tried again on a later load if the site couldn't be reached, up to `titleTries`. Only for a line the
  * caller can see. The title, or null: none found, or a name was typed.
  */
 async function linkTitle(repository: Repository, person: PersonId | undefined, args: Record<string, unknown> | undefined, titleOf: typeof fetchTitle): Promise<string | null> {
@@ -279,8 +283,11 @@ async function snapshotFor(repository: Repository, person: PersonId, command: Co
   const idea = named.ideaId ? await repository.ideas(circleId, [named.ideaId]) : [];
   const page = named.projectId ? await repository.projects(circleId, [named.projectId]) : [];
   const lines = named.projectId && named.lines ? await repository.lines(circleId, named.projectId, named.lines) : [];
+  // Every Undo reads its page's actions (an Add needs them, to tell whether it's still its lines' newest), even one
+  // naming nothing, so a refusal costs the same reads whatever it found.
+  const onPage = command.type === "takeBack" && named.projectId ? await repository.activityOn(circleId, named.projectId) : [];
   const own = await repository.activity(circleId, [command.id]);
-  return { ...found, ideas: idea, projects: page, lines, activity: [...target, ...own] };
+  return { ...found, ideas: idea, projects: page, lines, activity: [...target, ...onPage, ...own] };
 }
 
 /** What a command names, to be read for it. */
@@ -327,12 +334,12 @@ function namedBy(command: Command, target: Activity | undefined): Named {
 const doesntWork = { outcome: "refused", reason: "inviteDoesntWork" } as const;
 
 /** Only the caller's own email's invites are read, and only each Circle's own item is sent. */
-async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Circle[]> {
+async function invitedTo(repository: Repository, userPool: UserPool, username: string, person: PersonId | undefined, now: ServerTime): Promise<Pick<Circle, "id" | "name">[]> {
   const email = await userPool.verifiedEmail(username);
   if (email === undefined) return [];
   const [invites, memberOf] = await Promise.all([repository.invitesFor(email), person ? repository.circlesOf(person) : []]);
   const found = await Promise.all(circlesInvitedTo(invites, email, memberOf, now).map((circleId) => repository.circleOnly(circleId)));
-  return found.flatMap((circle) => (circle ? [circle] : []));
+  return found.flatMap((circle) => (circle ? [{ id: circle.id, name: circle.name }] : []));
 }
 
 const notJoinable = { outcome: "doesntWork" } as const;

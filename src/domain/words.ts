@@ -12,7 +12,7 @@ export function isBlank(text: string): boolean {
   return /^[\s\p{Cf}]*$/u.test(text);
 }
 
-/** Scott, 15 Dec: an Idea is one sentence, so 1,000 characters is plenty. */
+/** An Idea is one sentence, so 1,000 characters is plenty. */
 const longestIdea = 1000;
 
 /**

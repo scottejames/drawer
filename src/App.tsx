@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Backend } from "./backend";
-import type { Circle } from "./domain";
+import type { Backend, CircleNamed } from "./backend";
 import { CircleTabs, type Tab } from "./CircleTabs";
 import { inviteTokenIn } from "./invites/invite-link";
 import { InvitedTo } from "./invites/InvitedTo";
@@ -11,7 +10,7 @@ import { useRefresh } from "./projects/refresh";
 import { SignInScreen } from "./sign-in/SignInScreen";
 
 /** Signed in: your Circles, or with none, the Circles your email is invited to. */
-type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle[] } | { invitedTo: Circle[] };
+type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: CircleNamed[] } | { invitedTo: CircleNamed[] };
 
 /**
  * Signing in, then the Circle's tabs (`CircleTabs`). An invite link opens the join step once signed in; so does
@@ -20,14 +19,14 @@ type Where = "checking" | "signedOut" | "loading" | "failed" | { circles: Circle
 export function App({ backend }: { backend: Backend }) {
   const [where, setWhere] = useState<Where>("checking");
   const [inviteToken, setInviteToken] = useState(() => inviteTokenIn(location.hash));
-  const [joiningCircle, setJoiningCircle] = useState<Circle>();
+  const [joiningCircle, setJoiningCircle] = useState<CircleNamed>();
   const [inviting, setInviting] = useState(false);
   const [tab, setTab] = useState<Tab>("projects");
   /** Each tab's changes the server hasn't answered yet. */
   const unsaved = useRef<Record<Tab, boolean>>({ ideas: false, projects: false });
   const anyUnsaved = () => unsaved.current.ideas || unsaved.current.projects;
 
-  // A reload or closing the tab would lose them: the browser asks first (Scott, 15 Dec 2026).
+  // A reload or closing the tab would lose them: the browser asks first.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (unsaved.current.ideas || unsaved.current.projects) event.preventDefault();
@@ -52,7 +51,7 @@ export function App({ backend }: { backend: Backend }) {
   }, [backend, findCircles]);
 
   // Showing an invite, coming back to the app reads again, as the tabs do: the person may have joined on another
-  // device (household check, 16 Dec). Only a Circle found moves on, so nothing else on screen changes.
+  // device. Only a Circle found moves on, so nothing else on screen changes.
   useRefresh(() => {
     if (typeof where === "string" || !("invitedTo" in where) || inviteToken !== undefined || joiningCircle !== undefined) return;
     void backend.api.circles().then((answer) => answer.outcome === "found" && answer.circles.length > 0 && setWhere({ circles: answer.circles }));
@@ -111,7 +110,7 @@ export function App({ backend }: { backend: Backend }) {
       {joining && <JoinScreen api={backend.api} invite={joinBy} circleName={inviteToken === undefined ? joiningCircle?.name : undefined} onJoined={joined} onNotNow={notNow} />}
       {!joining && (where === "checking" || where === "loading") && <p className="quiet">Loading…</p>}
       {!joining && where === "failed" && (
-        // Tried once more by itself after 30 s, once (ui re-check 5).
+        // Tried once more by itself after 30 s, once.
         <LoadFailed onRetry={() => (setTriedLater(true), void findCircles())} retryAfterMs={triedLater ? undefined : 30_000}>Couldn't reach the Drawer. Check your connection.</LoadFailed>
       )}
       {circle && inviting && !joining && <InvitePanel api={backend.api} circleId={circle.id} onClose={() => setInviting(false)} />}
