@@ -63,6 +63,8 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 - One filled main action per screen (`.btn-primary`: Add, Sign in, Join). Every other action is outlined (`.btn .btn-secondary`): Bring back, Archive, Change, Drop, Undo that change, Add again, Try again (on joining too), and "+ Add a line" full width under the lines. A plain `.btn` with no `.btn-secondary` isn't used. Archive isn't red: it can always be undone.
 - An outlined button's edge is #828c84, at least 3:1 against the card, so it shows on a bright phone.
 - On a row, an action is compact (`.btn-compact`): 44 px (`--row-tap`), narrow, its words on one line and apart from the words before it, so the row doesn't grow; a row keeps 12 px between it and the card's edge.
+- A Project's lines are a compact list: each line is one tap tall (`--row-tap`), with no gap between lines, so the row is the tap. `--row-tap` is 44 px on a touch screen and 32 px with a mouse (`pointer: fine`); `--tap` (48 px) stays for buttons off a row.
+- One column: 480 px wide on a phone, 760 px from 700 px wide up. Never a second column.
 
 ## 5. Amplify Gen2
 - **No `a.model()` tables** ([MODEL](MODEL.md) §6, option A). All data access goes through the one `drawer-api` Lambda and one CDK table defined in the function's stack. User-pool auth only; no API key, IAM or identity-pool access to the API, table or bucket. Amplify always adds an identity pool and an IAM mode on the API: keep the pool without guest access and its roles without permissions, treat a caller without a user-pool `sub` as nobody, and pin both with CDK assertion tests (`amplify/backend.test.ts`).

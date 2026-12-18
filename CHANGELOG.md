@@ -2,6 +2,11 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Compact lines, wider on a laptop (18 Dec 2026)
+Scott, from real use on a laptop: "lists should be compact" and "better use the screen estate when we are not on mobile". Layout only; nothing behaves differently.
+- **A Project's lines sit one tap apart**, with no gap between them: 44 px a line on a phone (was 54), still a full tap; 32 px with a mouse, where a row needn't be a finger tall. A heading has a little room above it. A tick box is drawn smaller inside its tap, so two Ticks in a row don't touch.
+- **Wider than a phone (700 px and up), the page is one column 760 px wide** (was 480), and the toast is as wide. A phone is unchanged.
+
 ## Production setup (18 Dec 2026)
 - **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
 - **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.
