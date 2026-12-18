@@ -2,6 +2,10 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Production setup (18 Dec 2026)
+- **`amplify.yml`:** Amplify Hosting builds `main` on Node 24: the backend with `ampx pipeline-deploy`, then the web app. A merge to `main` deploys production ([`docs/rounds/prod-deploy-plan.md`](docs/rounds/prod-deploy-plan.md)).
+- **ENGINEERING §8a, production data:** additive schema changes, old items still read, migrations tested on a copy, nothing copied from production, only a merge deploys. The reviewer checks each.
+
 ## The line-model reset: fix round (18 Dec 2026, not yet deployed)
 Scott's decisions A to F on the review ([#95](https://github.com/scottejames/drawer/issues/95)), the reviewer's bugs, and the slop-hunter's cuts. No schema change.
 - **A Tick still for someone who has left** can be saved with new words or a new date: the menu's For list shows them as "Izzy (left)", and Save no longer refuses it. Giving a line to someone who has left is still refused.
