@@ -2,8 +2,13 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
-## Decided: the line-model reset (17 Dec 2026)
-Not built yet. Typed words are read once into a line's kind, text and fields, then disregarded; code reads only explicit cues; the menu edits a line in its own terms and never changes its kind. Replaces much of slice 3a's line rules. See [`docs/rounds/line-model-reset-proposal.md`](docs/rounds/line-model-reset-proposal.md), ADR 0005 (amended) and #95.
+## The line-model reset (built 18 Dec 2026, not yet deployed)
+Scott's reset ([#95](https://github.com/scottejames/drawer/issues/95), [`docs/rounds/line-model-reset-proposal.md`](docs/rounds/line-model-reset-proposal.md), ADR 0005 amended). A line's typed words are read once, on Add, into its kind, text and fields, then disregarded. **The GraphQL schema changed (`dateText` gone, `earlier` carries the link): the sandbox needs a redeploy; old test data isn't migrated (the test Circle starts empty).**
+- **Reading on Add, explicit cues only, in one order:** a marker at the start ("-- " Tick, "- " list item, "waiting on Dan"), else ":" at the end a Heading, else one plain date a Date, else "@Jo" a Tick for Jo, else Plain. Inside a Tick the date and @Name are its fields. The date as typed and the "@" come out of the text; nothing else is tidied. Gone: "like the line above", the blank line, a date ending "?", "Jo to …", the label's taps.
+- **The add box previews the real row**, with a short reason for anything not read ("12 Dec is past, kept as words"), and one **Plain** that keeps every word. A paste previews every line, each with its own Plain.
+- **Rows** show the text, then the day ("Pay by · Tue 12 Jan"); "Waiting on Dan" then its text.
+- **The line's menu edits the line in its own terms:** a "Words only" box that's never read, then only that kind's fields (a Tick's date and For; a Date's day; a Waiting on's name, I chased them, Still waiting? No; a link's name and address). One **Save** ("Saved."), **Drop**, **Close**, and **Undo adding it** for whoever added the line. The kind never changes. Nothing typed in the menu is kept on the phone.
+- **Server:** `changeDate` and `dateText` are gone; `changeLine` carries the text and the kind's fields, never the kind; Undo puts an old link back.
 
 ## Slice 3a: dates, Waiting on and "for you" (16 Dec 2026)
 Scott's slice 3a decisions ([`docs/rounds/slice-3-proposal.md`](docs/rounds/slice-3-proposal.md), ADR 0005's one table), on the phone, the server and the domain. Tested with the in-memory fakes; nothing has touched AWS. **The GraphQL schema changed: the sandbox needs a redeploy.** No migration: Home's stored item has no time zone, and is read as Europe/London.
