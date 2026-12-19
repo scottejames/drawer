@@ -50,7 +50,7 @@ Nothing else goes on the phone until a simulated or real user proves it's needed
 ## 6. Desktop (deep)
 **The same three tabs, with the list on the left and the open item on the right** (an Idea, a Project page or an Ask answer). Everything the phone does, plus:
 - sort Ideas into Projects in bulk;
-- reorder and move lines between sections;
+- move lines, and sections, by dragging (also on a phone, from the line's menu; ADR 0007);
 - link, tag and **Combine** Projects;
 - review Suggestions in bulk;
 - look after memory: correct Info and retire Things;
@@ -90,7 +90,7 @@ An installable web app (one codebase for phone and desktop) on AWS serverless, w
 2. **Walking skeleton**: real accounts, the Home Circle, Ideas, Projects with pages of lines (inference in plain code), Only for, and Notes on AWS, **without AI** (this proves principle 14). Starts at slice 1, which Scott pairs on.
 3. **AI layer**: Suggestions, research, Ask, the cost cap.
 4. **Memory**: Things, Info, retiring, reuse across Projects.
-5. **Desktop depth**: reordering lines, links, Tags, Combine, bulk Suggestion review.
+5. **Desktop depth**: links, Tags, Combine, bulk Suggestion review.
 6. **Family trial**: the real family uses it for a month, and we fix what it shows up.
 
 Simulated users run the [scenarios](SCENARIOS.md) at the end of every stage.

@@ -121,6 +121,10 @@ _Avoid_: Dismiss (the old word)
 Removing a line from a project page, for good (Scott, 18 Dec 2026: "deleted means deleted"). The line leaves everyone's page at once, and the toast says "Dropped." with **Undo** for 30 seconds. Then the **nightly clean-up** erases it: its words, its earlier words, every action about it, and any copy of its words kept on an Idea. Till then it's stored with the mark `dropped` and shown to nobody. **Still waiting? No** does the same to a Waiting on. Anyone who can change the page can drop any line on it. In code: `dropLine`.
 _Avoid_: Delete, Remove, Bring back (for a line)
 
+**Move**:
+Putting a line, or a heading with its section, somewhere else on the same page (ADR 0007, Scott, 19 Dec 2026). On a computer, drag the line itself (a faint ⋮⋮ grip shows on hover); on a phone, or with the keyboard, **Move** in the line's menu, then drag it or use ↑ and ↓, and **Done**. A heading takes its section with it and lands only between sections. The line keeps everything but its place. The toast names it ("Moved Pay deposit to Food") with **Undo** for 30 seconds; on a computer Ctrl+Z undoes your last move on the page; later the line's menu offers "Moved by Jo, Sat · Undo". In code: `moveLines`, `line.moved`.
+_Avoid_: reorder (in product language), drag (for the action), rearrange
+
 **Nightly clean-up** *(internal)*:
 The `sweeper` Lambda, at 02:00 London time: it erases every line dropped or ended an hour or more before, with its history (`erasuresFor`). A paste's action that named the line with others is kept, naming only them, so its Undo still takes the rest back. Nobody sees it run. Backups keep an erased line until they age out (MODEL §7).
 _Avoid_: purge, garbage collection, cron job

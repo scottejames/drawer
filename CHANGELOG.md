@@ -2,7 +2,10 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
-## Deleted means deleted (18 Dec 2026, not yet deployed)
+## Moving lines (19 Dec 2026, decided; being built)
+- **ADR 0007 accepted** (Scott, 19 Dec): drag a line on a computer, or Move in its menu on a phone; a heading takes its section; Undo from a 30-second toast naming the move, Ctrl+Z on a computer, or later from the line's menu. Sam, Jo and Izzy were consulted on paper first. MODEL §5.1 and §7, the glossary (**Move**) and SPEC §6 updated.
+
+## Deleted means deleted (18 Dec 2026, deployed 19 Dec)
 Scott's decision for production: a dropped line is gone, not kept as a struck-through trace. No schema change.
 - **Drop and Still waiting? No are sent at once and take the line off everyone's page**: no "Dropped" trace, no "No longer waiting on Dan", no Bring back on a line. The toast says "Dropped." or "No longer waiting." with **Undo** for 30 seconds (other toasts still go after 6).
 - **A line someone has open stays in their menu** if another person drops it meanwhile, so their Save is answered ("Jo has dropped this line since") and their words aren't lost.
