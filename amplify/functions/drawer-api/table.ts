@@ -37,6 +37,7 @@ import {
   type LineId,
   type Mark,
   type Member,
+  type Moved,
   type PageActivity,
   type PersonId,
   type Project,
@@ -418,6 +419,7 @@ function pageActivityFrom(item: Item, recorded: Pick<PageActivity, "id" | "circl
     reworded: optional(item, "reworded", isTrue),
     idea: optional(item, "idea", sortedIdea),
     undoes: optional(item, "undoes", idFrom<ActivityId>),
+    moved: optional(item, "moved", movedFrom),
   };
   return {
     ...recorded,
@@ -496,6 +498,11 @@ const linkFrom = (value: unknown): Link | undefined => {
 const lineIdsFrom = (value: unknown): LineId[] | undefined => {
   const read = Array.isArray(value) ? value.map((each: unknown) => idFrom<LineId>(each)) : [];
   return Array.isArray(value) && read.every((id) => id !== undefined) ? read : undefined;
+};
+/** A move's keys, each a `from` and a `to` that are keys. */
+const movedFrom = (value: unknown): Moved[] | undefined => {
+  const read = Array.isArray(value) ? value.map((each: unknown) => ({ from: positionFrom((each as Item | null)?.["from"]), to: positionFrom((each as Item | null)?.["to"]) })) : [];
+  return Array.isArray(value) && read.every((each): each is Moved => each.from !== undefined && each.to !== undefined) ? read : undefined;
 };
 const isTrue = (value: unknown) => (value === true ? (true as const) : undefined);
 const mark = (value: unknown): Mark | undefined => {

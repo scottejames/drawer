@@ -3,6 +3,7 @@ import {
   inviteHashFrom,
   lineKinds,
   localDateFrom,
+  moveLimit,
   pasteLimit,
   present,
   positionFrom,
@@ -11,6 +12,7 @@ import {
   type Command,
   type IdeaId,
   type LineId,
+  type MovedLine,
   type PageCommand,
   type PastedLine,
   type PersonId,
@@ -74,6 +76,13 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
       const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? pastedLineFrom(each as Sent) : undefined));
       return lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
     }
+    case "moveLines": {
+      const sentLines: unknown = sent["lines"];
+      // Refused before any read, as a paste is.
+      if (!Array.isArray(sentLines) || sentLines.length === 0 || sentLines.length > moveLimit) return undefined;
+      const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? movedLineFrom(each as Sent) : undefined));
+      return lines.every((line) => line !== undefined) ? { type: "moveLines", ...page, lines } : undefined;
+    }
     case "changeLine": {
       // The menu's one Save: never the kind.
       const fields = fieldsFrom(sent);
@@ -108,6 +117,14 @@ function pastedLineFrom(sent: Sent): PastedLine | undefined {
   const fields = fieldsFrom(sent);
   if (!lineId || !position || kind === undefined || (listItem !== undefined && listItem !== true) || !fields) return undefined;
   return { lineId, position, kind, ...(listItem === true && { listItem: true as const }), ...fields };
+}
+
+/** One line of a move: its id, the key it has now and its new one. */
+function movedLineFrom(sent: Sent): MovedLine | undefined {
+  const lineId = idFrom<LineId>(sent["lineId"]);
+  const from = positionFrom(sent["from"]);
+  const to = positionFrom(sent["to"]);
+  return lineId && from && to && { lineId, from, to };
 }
 
 /**

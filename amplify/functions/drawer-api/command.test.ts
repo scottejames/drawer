@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { commandId, home, ideaId, lineId, personId, positions, projectId, tokenHash } from "../../../src/domain/fixtures";
-import { pasteLimit } from "../../../src/domain";
+import { moveLimit, pasteLimit } from "../../../src/domain";
 import { commandFrom } from "./command";
 
 const capture = { type: "captureIdea", id: commandId(1), circleId: home.id, ideaId: ideaId(1), text: " Fix the gate " };
@@ -23,6 +23,9 @@ const dateLine = { ...page, type: "addLine", lineId: lineId(1), words: "Jo denti
 const waitingLine = { lineId: lineId(2), words: "Dan about the quote", kind: "waitingOn", waitOn: "Dan", position: positions[1] };
 const onLine = (["chase", "stopWaiting"] as const).map((type) => ({ ...page, type, lineId: lineId(1) }));
 const archiving = (["archiveProject", "bringBackProject"] as const).map((type) => ({ ...page, type }));
+const movedLine = { lineId: lineId(2), from: positions[1], to: positions[3] };
+/** A heading and its one line, moved (ADR 0007). */
+const moveLines = { ...page, type: "moveLines", lines: [{ lineId: lineId(1), from: positions[0], to: positions[2] }, movedLine] };
 
 describe("reading a command at the boundary", () => {
   test.each([capture, archiveIt, takeBack, invite])("reads $type, keeping the words exactly as sent", (sent) => {
@@ -54,6 +57,10 @@ describe("reading a command at the boundary", () => {
 
   test("reads each line of a paste, and nothing else that was sent with it", () => {
     expect(commandFrom({ ...addLines, lines: addLines.lines.map((line) => ({ ...line, createdBy: "someone else", earlier: [] })) })).toEqual(addLines);
+  });
+
+  test("reads each line of a move, and nothing else that was sent with it", () => {
+    expect(commandFrom({ ...moveLines, createdBy: "someone else", lines: moveLines.lines.map((line) => ({ ...line, kind: "plain", words: "Tent" })) })).toEqual(moveLines);
   });
 
   test("reads a command sent as a JSON string, as AppSync may pass AWSJSON", () => {
@@ -93,6 +100,15 @@ describe("reading a command at the boundary", () => {
     ["a paste whose lines aren't a list", { ...addLines, lines: pastedLine }],
     ["a paste with one line that doesn't read", { ...addLines, lines: [pastedLine, { ...pastedLine, lineId: "LINE#1" }] }],
     ["a paste with a line that isn't an object", { ...addLines, lines: [pastedLine, "Tent"] }],
+    ["a move with no lines field", { ...moveLines, lines: undefined }],
+    ["a move of no lines", { ...moveLines, lines: [] }],
+    [`a move of ${moveLimit + 1} lines, refused before reading any`, { ...moveLines, lines: Array.from({ length: moveLimit + 1 }, () => movedLine) }],
+    ["a move whose lines aren't a list", { ...moveLines, lines: movedLine }],
+    ["a move with a line that isn't an object", { ...moveLines, lines: [movedLine, "Tent"] }],
+    ["a move with a line id that isn't a UUIDv7", { ...moveLines, lines: [{ ...movedLine, lineId: "LINE#2" }] }],
+    ["a move from a key that isn't one", { ...moveLines, lines: [{ ...movedLine, from: "A1" }] }],
+    ["a move to a key that isn't one", { ...moveLines, lines: [{ ...movedLine, to: "10" }] }],
+    ["a move with no Project", { ...moveLines, projectId: undefined }],
     ["a change with no Project", { ...changeLine, projectId: undefined }],
     ["a change whose change seen is null: leave a field out, never send null", { ...changeLine, lastChange: null }],
     ["a line whose list item is null", { ...addLine, listItem: null }],

@@ -1,7 +1,7 @@
 // The handler's Project pages (slice 2 PR 2) against the in-memory store, including the proposal's real
 // moments the server can show: two people at once, and a reload after losing a race.
 import { describe, expect, test, vi } from "vitest";
-import { decide, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Line, type PageActivity, type Position } from "../../../src/domain";
+import { decide, positionBetween, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Line, type PageActivity, type Position } from "../../../src/domain";
 import { commandId, home, homeWith, ideaBy, izzy, jo, kit, lineId, lineOn, minutes, now, nowMs, positions, projectBy, projectId, sam } from "../../../src/domain/fixtures";
 import { answer, type UserPool } from "./api";
 import { fakeRepository, type FakeRepository } from "./fake-repository";
@@ -161,6 +161,52 @@ describe("a paste is saved all or nothing, and taken back in one step (Scott, 16
     expect(await act(repository, "sub-sam", takeBack(commandId(20), commandId(21)))).toEqual(accepted);
     expect(await josPage(repository)).toMatchObject({ lines: [{ id: lineId(1) }, { id: lineId(2) }, { id: lineId(3) }] });
     expect(repository.writes).toBe(3);
+  });
+});
+
+describe("moving lines (ADR 0007): one write, decided again when someone else got there first", () => {
+  const food = lineOn(samsProject, 1, { kind: "heading", words: "Food" });
+  const bread = lineOn(samsProject, 2, { words: "Bread" });
+  const kitHeading = lineOn(samsProject, 3, { kind: "heading", words: "Kit" });
+  const stove = lineOn(samsProject, 4, { words: "Stove" });
+  const atEnd = [positionBetween(positions[4], undefined), positionBetween(positionBetween(positions[4], undefined), undefined)];
+  const moving = (lines: Line[], to: Position[], id = commandId(1)): Command => ({ type: "moveLines", id, ...on, lines: lines.map((line, n) => ({ lineId: line.id, from: line.position, to: to[n] as Position })) });
+  const josWords = async (repository: FakeRepository) => ((await ask(repository, "sub-jo", "project", { circleId: home.id, projectId: samsProject.id })) as { lines: Line[] }).lines.map((line) => line.words);
+  const camping = () => fakeRepository(people, [page([food, bread, kitHeading, stove])]);
+
+  test("Food with Bread to the end: one write, and Jo's page shows the new order under one action", async () => {
+    const repository = camping();
+
+    expect(await act(repository, "sub-sam", moving([food, bread], atEnd))).toEqual(accepted);
+    expect(repository.writes).toBe(1);
+    expect(await josWords(repository)).toEqual(["Kit", "Stove", "Food", "Bread"]);
+    expect(await ask(repository, "sub-jo", "project", { circleId: home.id, projectId: samsProject.id })).toMatchObject({ activity: [{ verb: "line.moved", lineIds: [food.id, bread.id] }] });
+  });
+
+  test("Jo adds a line under Food while Sam's move of Food is on its way: decided again, it's changedSince, and nothing moves", async () => {
+    const repository = camping();
+    landsFirst(repository, jo, { type: "addLine", id: commandId(2), ...on, lineId: lineId(9), words: "Milk", kind: "plain", position: positionBetween(positions[2], positions[3]) });
+
+    expect(await act(repository, "sub-sam", moving([food, bread], atEnd))).toEqual(changedSince);
+    expect(await josWords(repository)).toEqual(["Food", "Bread", "Milk", "Kit", "Stove"]);
+  });
+
+  test("Jo moves Stove to the top while Sam moves Food: decided again, and both land", async () => {
+    const repository = camping();
+    landsFirst(repository, jo, moving([stove], [positionBetween(undefined, positions[1])], commandId(2)));
+
+    expect(await act(repository, "sub-sam", moving([food, bread], atEnd))).toEqual(accepted);
+    expect(repository.writes).toBe(2);
+    expect(await josWords(repository)).toEqual(["Stove", "Kit", "Food", "Bread"]);
+  });
+
+  test("Undo puts every line back in one write", async () => {
+    const repository = camping();
+    expect(await act(repository, "sub-sam", moving([food, bread], atEnd))).toEqual(accepted);
+
+    expect(await act(repository, "sub-jo", takeBack(commandId(1)))).toEqual(accepted);
+    expect(repository.writes).toBe(2);
+    expect(await josWords(repository)).toEqual(["Food", "Bread", "Kit", "Stove"]);
   });
 });
 
