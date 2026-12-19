@@ -39,6 +39,24 @@ test("a page that doesn't exist is notFound, and a dropped connection fails once
   expect(await sam.api.projects(fakeHome.id)).toMatchObject({ outcome: "found", projects: [] });
 });
 
+test("a move through the fake: Jo reads the new order and the move's keys, and Sam's later move from the old place is changedSince", async () => {
+  const storage = oneServer();
+  const sam = fakeBackend({ signedInAs: "sam@example.com", withJo: true }, storage);
+  const jo = fakeBackend({ signedInAs: "jo@example.com", withJo: true }, storage);
+  const at = { circleId: fakeHome.id, projectId: freshId<ProjectId>() };
+  const ideaId = freshId<IdeaId>();
+  await sam.api.act({ type: "captureIdea", id: freshId<ActivityId>(), circleId: fakeHome.id, ideaId, text: "Camping" });
+  await sam.api.act({ type: "makeProject", id: freshId<ActivityId>(), ...at, ideaId });
+  const [tent, stove] = [freshId<LineId>(), freshId<LineId>()];
+  await sam.api.act({ type: "addLines", id: freshId<ActivityId>(), ...at, lines: [{ lineId: tent, words: "Tent", kind: "plain", position: "i" as Position }, { lineId: stove, words: "Stove", kind: "plain", position: "j" as Position }] });
+
+  expect(await jo.api.act({ type: "moveLines", id: freshId<ActivityId>(), ...at, lines: [{ lineId: tent, from: "i" as Position, to: "k" as Position }] })).toEqual({ outcome: "accepted" });
+  const page = await sam.api.project(fakeHome.id, at.projectId);
+  expect(page).toMatchObject({ lines: [{ words: "Stove" }, { words: "Tent" }] });
+  expect(page.outcome === "found" && page.activity[0]).toMatchObject({ verb: "line.moved", by: fakeJo, lineIds: [tent], moved: [{ from: "i", to: "k" }] });
+  expect(await sam.api.act({ type: "moveLines", id: freshId<ActivityId>(), ...at, lines: [{ lineId: tent, from: "i" as Position, to: "a" as Position }] })).toEqual({ outcome: "refused", reason: "changedSince" });
+});
+
 describe("the page commands of slice 3a and the line-model reset through the fake, as drawer-api answers them", () => {
   async function samsPage() {
     const sam = fakeBackend({ signedInAs: "sam@example.com", withJo: true });

@@ -76,6 +76,8 @@ export const schema = a.schema({
   IdeaFields: a.customType({ state: a.string().required(), archivedIn: a.id() }),
   /** The Idea an action sorted: sent only to that Idea's author. */
   SortedIdea: a.customType({ id: a.id().required(), before: a.ref("IdeaFields").required(), after: a.ref("IdeaFields").required() }),
+  /** Where a move took one line from and to: position keys, never words. */
+  Moved: a.customType({ from: a.string().required(), to: a.string().required() }),
   PageActivity: a.customType({
     id: a.id().required(),
     by: a.id().required(),
@@ -85,6 +87,8 @@ export const schema = a.schema({
     lineId: a.id(),
     /** A paste's lines, in place of `lineId`: its Undo takes them all back at once. */
     lineIds: a.id().array(),
+    /** A move's keys, one for each of `lineIds`: its Undo puts each line back. */
+    moved: a.ref("Moved").required().array(),
     before: a.ref("LineFields"),
     after: a.ref("LineFields").required(),
     reworded: a.boolean(),
