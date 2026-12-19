@@ -38,8 +38,8 @@ Sam, Jo and Izzy (sim users) discussed four ways to do it on paper, in character
 
 ### D5. One command, all or nothing
 - **`moveLines`**: the Project, the lines in order (one line, or a heading and its section), and a new position key for each, made between the neighbours where it was dropped. It sends each line's current key, and is refused as `changedSince` if any of them has moved since ("Jo has moved this since"). Neighbours moving meanwhile doesn't refuse it: the lines land between whatever is there.
-- One transaction, as for a paste: every line, the Project's `lastActivity` and one action, saved all or nothing. A section has at most 98 lines (DynamoDB's 100 items in a transaction, less the Project and the action). A bigger section is refused, with "Too many lines to move at once", and is unlikely on a family page.
-- The action is **`line.moved`**, with `before` and `after` holding each line's position: keys only, no words (MODEL §7).
+- One transaction, as for a paste: every line, the Project's `lastActivity` and one action, saved all or nothing. A section has at most 97 lines (DynamoDB's 100 items in a transaction, less the Project, the Member check and the action). A bigger section is refused, with "Too many lines to move at once", and is unlikely on a family page.
+- The action is **`line.moved`**, naming the lines (`lineIds`), with each line's old and new key in a `moved` list beside them (one `before`/`after` can't hold a key per line): keys only, no words (MODEL §7). A move that leaves every line where it was is `invalid`. Undo and Redo run the same section and landing checks as the move itself, so a heading never lands mid-section because the page changed meanwhile.
 - **Undo** puts every key back, on the usual condition that what the move wrote is still there. It's in the toast, and later in the line's menu as the line's last change (P16). This covers Sam and Jo's point that "a few seconds" is too short.
 
 ### D6. Other people's moves
@@ -81,7 +81,8 @@ Reports are in `.sim-output/drag-reorder/` (not committed).
 - **Re-reading a line's kind from its new section.** Against P19: meaning is read once, on Add.
 
 ## Consequences
-- **Two-way:** a new command and verb. No schema change: `position` already exists and is written by Add.
+- **Two-way:** a new command and verb, and one additive schema field: a page's actions carry `moved` (older actions read back with none). `position` already exists and is written by Add. The nightly clean-up takes an erased line's keys out of a move with it.
+- **Known limits:** a dropped line doesn't travel with its section, so a Drop undone after its section moved comes back where it was; and dropping a line back where it was sends nothing.
 - P11's wording stays. D2 is a phone's deliberate way to move, not reorganising on the phone.
 - A drag library (or plain pointer events) is chosen at build time, against the slop rules (ENGINEERING §3), and must handle touch, mouse, keyboard and auto-scroll.
 - On acceptance: MODEL §5.1 and §7, the glossary (**Move**), SPEC §5 and §6, the domain README, and CHANGELOG.

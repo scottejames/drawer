@@ -3,6 +3,7 @@
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
 ## Moving lines (19 Dec 2026, decided; being built)
+- **The command, server and sweeper** (decisions 82 to 87 in `src/domain/README.md`): `moveLines` moves one line or a heading with its section in one action (`line.moved`, each line's keys in `moved`), refused as `changedSince` if anything moved, was dropped or joined the section since; its Undo and Redo put every key back in one step, refused like a move would be when the page changed round it (a heading still lands only between sections), and the menu offers it to anyone; a move never hides a line's own Undo or "Undo adding it". At most 97 lines (the ADR's 98 left out the Member check). A schema change (`PageActivity.moved`). The nightly clean-up takes an erased line's keys out of a move with it. The screens come next.
 - **ADR 0007 accepted** (Scott, 19 Dec): drag a line on a computer, or Move in its menu on a phone; a heading takes its section; Undo from a 30-second toast naming the move, Ctrl+Z on a computer, or later from the line's menu. Sam, Jo and Izzy were consulted on paper first. MODEL §5.1 and §7, the glossary (**Move**) and SPEC §6 updated.
 
 ## Deleted means deleted (18 Dec 2026, deployed 19 Dec)
