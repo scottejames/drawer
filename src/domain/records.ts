@@ -118,7 +118,7 @@ export interface LineFields {
   dropped?: Mark;
   /** Set by taking back its add (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
-  /** Only a move changes it, and its action keeps it in `moved`, as each line moved has its own. */
+  /** Changed only by a move, whose action keeps it in `moved`. */
   position?: Position;
 }
 

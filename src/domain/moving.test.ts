@@ -1,15 +1,12 @@
-// Moving lines (ADR 0007): one line, or a heading with its section, to new position keys in one action, with Undo.
-// The page: Tent, then Food (Bread, Milk), then Kit (Stove). `now` is 10:00 UTC on Tue 15 Dec 2026.
+// Moving lines (ADR 0007) and their Undo. The page: Tent, then Food (Bread, Milk), then Kit (Stove). `now` is 10:00 UTC on Tue 15 Dec 2026.
 import { describe, expect, test } from "vitest";
 import { applyAccepted } from "./applying";
 import { decide, type Accepted, type Command, type Decision } from "./decide";
-import { commandId, home, homeWith, jo, lineOn, now, positions, projectBy, sam } from "./fixtures";
+import { commandId, home, homeWith, jo, lineId, lineOn, now, positions, projectBy, sam } from "./fixtures";
 import { serverTime, type ActivityId } from "./ids";
-import { menuUndo } from "./menu-undo";
-import { moveLimit } from "./pages";
+import { moveLimit, ownUndo } from "./pages";
 import { byPosition, positionBetween, type Position } from "./position";
 import type { CircleSnapshot, Line } from "./records";
-import { lastActionOn } from "./visibility";
 
 const changedSince: Decision = { outcome: "refused", reason: "changedSince" };
 const invalid: Decision = { outcome: "refused", reason: "invalid" };
@@ -42,6 +39,7 @@ const accepted = (decision: Decision): Accepted => {
 const landed = (snapshot: CircleSnapshot, command: Command, by = sam.personId) => applyAccepted(snapshot, accepted(decide(command, by, snapshot, now)));
 const wordsOf = (snapshot: CircleSnapshot) => snapshot.lines.filter((line) => line.removedAt === undefined && line.dropped === undefined).toSorted(byPosition).map((line) => line.words);
 const takeBack = (activityId: ActivityId, id: ActivityId): Command => ({ type: "takeBack", id, circleId: home.id, activityId });
+const addLine = (n: number, words: string, position: Position, id: ActivityId): Command => ({ type: "addLine", id, circleId: home.id, projectId: samsProject.id, lineId: lineId(n), words, kind: "plain", position });
 
 describe("moving one line", () => {
   test("rewrites only its key, in one action naming it, and makes it the page's newest action", () => {
@@ -104,6 +102,7 @@ describe("moving a heading takes its section with it (D3)", () => {
 });
 
 describe("what can't be moved is invalid", () => {
+  const drinks = lineOn(samsProject, 7, { kind: "heading", words: "Drinks", position: atEnd()[0] });
   test.each([
     ["two lines that aren't a section", () => move([tent, bread], atEnd(2))],
     ["a section not led by its heading", () => move([bread, milk, food], atEnd(3))],
@@ -112,16 +111,9 @@ describe("what can't be moved is invalid", () => {
     ["a key of the wrong shape", () => move([tent], ["1a0" as Position])],
     ["a move to where it already is", () => move([tent], [at(1)])],
     ["a section whose new keys have another line between them", () => move([food, bread, milk], [...between(at(5), at(6), 2), atEnd()[0] as Position])],
-  ])("%s", (_what, command) => {
-    expect(decide(command(), sam.personId, camping(), now)).toEqual(invalid);
-  });
-
-  test("a section split by other sections, even with a heading after its last line", () => {
-    const drinks = lineOn(samsProject, 7, { kind: "heading", words: "Drinks", position: atEnd()[0] });
-    const [foodTo] = between(at(4), at(5));
-    const page = camping([tent, food, bread, milk, kit, stove, drinks]);
-
-    expect(decide(move([food, bread, milk], [foodTo as Position, ...atEnd(3).slice(1)]), sam.personId, page, now)).toEqual(invalid);
+    ["a section split by other sections, even with a heading after its last line", () => move([food, bread, milk], [between(at(4), at(5))[0] as Position, ...atEnd(3).slice(1)]), [drinks]],
+  ])("%s", (_what, command, more: Line[] = []) => {
+    expect(decide(command(), sam.personId, camping([tent, food, bread, milk, kit, stove, ...more]), now)).toEqual(invalid);
   });
 
   test(`more than ${moveLimit} lines: with the Project, the action and the Member check, that's all one transaction holds`, () => {
@@ -160,6 +152,13 @@ describe("someone else got there first: changedSince", () => {
     expect(decide(move([food, bread, milk], atEnd(3)), sam.personId, camping(lines), now)).toEqual(changedSince);
   });
 
+  test.each([
+    ["a page that isn't there", homeWith({ lines: [tent] })],
+    ["a page whose making was taken back", homeWith({ projects: [{ ...samsProject, removedAt: now }], lines: [tent] })],
+  ])("%s is notFound, like one never there", (_what, snapshot) => {
+    expect(decide(move([tent], atEnd()), sam.personId, snapshot, now)).toEqual({ outcome: "refused", reason: "notFound" });
+  });
+
   test("the page is archived", () => {
     expect(decide(move([tent], atEnd()), sam.personId, homeWith({ projects: [{ ...samsProject, archived: { by: jo.personId, at: now } }], lines: [tent, food] }), now)).toEqual(changedSince);
   });
@@ -188,18 +187,59 @@ describe("taking back a move (Undo, D5 and D7)", () => {
     expect(wordsOf(landed(undone, takeBack(commandId(3), commandId(4))))).toEqual(wordsOf(moved));
   });
 
+  test("ignores a line dropped since: the rest of the section goes back", () => {
+    const dropped = landed(moved, { type: "dropLine", id: commandId(3), circleId: home.id, projectId: samsProject.id, lineId: bread.id }, jo.personId);
+
+    expect(wordsOf(landed(dropped, takeBack(commandId(2), commandId(4))))).toEqual(["Tent", "Food", "Milk", "Kit", "Stove"]);
+  });
+
+  describe("of a heading keeps D3: its section must be the same, and it must land between sections", () => {
+    const kitUp = landed(camping(), move([kit, stove], between(at(1), at(2), 2), { id: commandId(2) }));
+
+    test("Jo adds Eggs at the end of Food, after the move: Sam's Undo would put Eggs under Kit, so it's changedSince", () => {
+      const eggs = landed(kitUp, addLine(7, "Eggs", atEnd()[0] as Position, commandId(3)), jo.personId);
+
+      expect(decide(takeBack(commandId(2), commandId(4)), sam.personId, eggs, now)).toEqual(changedSince);
+    });
+
+    test("a line added under Kit after the move would be left behind, so it's changedSince", () => {
+      const [, stoveNow] = between(at(1), at(2), 2);
+      const gas = landed(kitUp, addLine(7, "Gas", between(stoveNow as Position, at(2))[0] as Position, commandId(3)), jo.personId);
+
+      expect(decide(takeBack(commandId(2), commandId(4)), sam.personId, gas, now)).toEqual(changedSince);
+    });
+
+    test("Redo too: a line added under Kit after the Undo is changedSince", () => {
+      const undone = landed(kitUp, takeBack(commandId(2), commandId(3)));
+      const gas = landed(undone, addLine(7, "Gas", atEnd()[0] as Position, commandId(4)), jo.personId);
+
+      expect(decide(takeBack(commandId(3), commandId(5)), sam.personId, gas, now)).toEqual(changedSince);
+    });
+  });
+
   test("is changedSince on an archived page", () => {
     const archived = { ...moved, projects: moved.projects.map((project) => ({ ...project, archived: { by: jo.personId, at: now } })) };
 
     expect(decide(takeBack(commandId(2), commandId(3)), sam.personId, archived, now)).toEqual(changedSince);
   });
 
-  test("is the line's newest action, which the menu offers to undo, to anyone (D7)", () => {
-    const ticked = landed(camping(), { type: "untickLine", id: commandId(1), circleId: home.id, projectId: samsProject.id, lineId: bread.id });
-    const thenMoved = landed(ticked, moving);
+});
 
-    expect(lastActionOn([bread.id], thenMoved.activity)?.verb).toBe("line.moved");
-    expect(menuUndo(jo.personId, thenMoved.lines.find((line) => line.id === bread.id) as Line, thenMoved, { id: commandId(5), now })?.id).toBe(commandId(2));
+describe("a move doesn't make a line changed (D6)", () => {
+  test("the chaser's own Undo on the line stays after someone moves it", () => {
+    const waiting = lineOn(samsProject, 1, { kind: "waitingOn", words: "about the tent", waitOn: "Dan", since: "2026-12-10" as never });
+    const chased = landed(camping([waiting, food, bread]), { type: "chase", id: commandId(2), circleId: home.id, projectId: samsProject.id, lineId: waiting.id });
+    const moved = landed(chased, move([waiting], [positionBetween(bread.position, undefined)], { id: commandId(3) }), jo.personId);
+    const pageActions = moved.activity.filter((action) => "projectId" in action);
+
+    expect(ownUndo(moved.lines[0] as Line, pageActions as never, sam.personId, "2026-12-15" as never, home.timeZone)).toBe(commandId(2));
+  });
+
+  test("the author can still undo adding a line someone has moved", () => {
+    const added = landed(camping(), addLine(7, "Eggs", atEnd()[0] as Position, commandId(2)));
+    const moved = landed(added, move([lineOn(samsProject, 7, { position: atEnd()[0] as Position })], between(undefined, at(1)), { id: commandId(3) }), jo.personId);
+
+    expect(decide(takeBack(commandId(2), commandId(4)), sam.personId, moved, now)).toMatchObject({ outcome: "accepted" });
   });
 });
 

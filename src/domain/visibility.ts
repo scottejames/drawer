@@ -142,6 +142,14 @@ export function lastActionOn(lineIds: readonly LineId[], activity: readonly Acti
 }
 
 /**
+ * The newest action on any of these lines that changed them: a move, or its Undo or Redo, doesn't (ADR 0007 D6), so a
+ * line's own Undo of a chase or a date, and its author's "Undo adding it", outlast a move.
+ */
+export function lastChangeOn(lineIds: readonly LineId[], activity: readonly Activity[]): PageActivity | undefined {
+  return lastActionOn(lineIds, activity.filter((action) => !("moved" in action)));
+}
+
+/**
  * Newest first by when the server took it, then by id. An id was made on a phone, which the server lets be
  * up to 10 minutes off its own clock, so ids alone can put a later action first.
  */

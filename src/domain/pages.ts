@@ -6,7 +6,7 @@ import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
 import type { ActivityId, CircleId, IdeaId, LineId, PersonId, ProjectId } from "./ids";
 import { byPosition, positionFrom, type Position } from "./position";
 import { fieldNames, linesOf, onPage, present, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type Mark, type Moved, type PageActivity, type Project, type ProjectFields, type Worded } from "./records";
-import { ideaSeenBy, isCurrentMember, lastActionOn, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
+import { ideaSeenBy, isCurrentMember, lastActionOn, lastChangeOn, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
 import { checkIdeaWords, isBlank, utf8Bytes } from "./words";
 
 export type PageCommand = RenameProject | AddLine | AddLines | ChangeLine | MarkLine | WaitingOnAction | MakeProject | ArchiveProject | MoveLines;
@@ -48,10 +48,7 @@ export interface AddLines extends Sent {
  */
 export const pasteLimit = 50;
 
-/**
- * A move (ADR 0007): one line that isn't a heading, or a heading and its section, in page order, each with the key
- * it has now (`from`) and its new one (`to`), made between the neighbours where it was dropped.
- */
+/** A move (ADR 0007): the lines in page order, each with the key it has now (`from`) and its new one (`to`). */
 export interface MoveLines extends Sent {
   type: "moveLines";
   projectId: ProjectId;
@@ -341,7 +338,7 @@ export function dateWas(line: Line, activity: readonly PageActivity[], today: Lo
  * Redo of that change: while it's the line's newest action, for as long as "was" shows. Anyone else's way back is in the line's menu.
  */
 export function ownUndo(line: Line, activity: readonly PageActivity[], reader: PersonId, today: LocalDate, timeZone: string): ActivityId | undefined {
-  const newest = lastActionOn([line.id], activity);
+  const newest = lastChangeOn([line.id], activity);
   const live = newest !== undefined && (newest.verb === "line.chased" || movesDate(newest, activity));
   return newest && live && newest.by === reader && withinNextDay(newest.at, today, timeZone) ? newest.id : undefined;
 }
@@ -373,33 +370,39 @@ function markLine(command: MarkLine, recorded: Recorded, snapshot: CircleSnapsho
   );
 }
 
-/**
- * Rewrites only the lines' keys (ADR 0007 D5): one line that isn't a heading, or a heading with exactly its section,
- * the lines under it down to the next heading. Every line must still be on the page with the key sent, or someone
- * moved, dropped or added something since (so one line can't be sent twice). The new keys keep the lines together, in
- * the order sent, and put a heading between sections: the line after its section is a heading, or there's none.
- */
+/** Rewrites only the lines' keys (ADR 0007 D5), if they may move there (`moveProblem`). */
 function moveLines(command: MoveLines, recorded: Recorded, snapshot: CircleSnapshot): Decision {
   const project = projectSeenBy(recorded.by, command.projectId, snapshot);
   if (project === undefined) return refused("notFound");
   const sent = command.lines;
-  const ids = sent.map((line) => line.lineId);
   const shaped = sent.length > 0 && sent.length <= moveLimit && sent.every((line) => positionFrom(line.to) !== undefined);
   if (!shaped || sent.every((line) => line.from === line.to)) return refused("invalid");
   if (project.archived !== undefined) return refused("changedSince");
-  const page = snapshot.lines.filter((line) => line.projectId === project.id && onPage(line)).toSorted(byPosition);
-  const moving = sent.map((each) => page.find((line) => line.id === each.lineId && line.position === each.from));
-  const [first] = moving;
-  if (first === undefined || moving.some((line) => line === undefined)) return refused("changedSince");
-  if (first.kind !== "heading" && sent.length > 1) return refused("invalid");
-  if (first.kind === "heading" && sectionOf(first, page).join() !== ids.join()) return refused("changedSince");
+  const problem = moveProblem(pageOf(project, snapshot), sent);
+  return problem === undefined ? repositioned(project, sent, { ...recorded, verb: "line.moved" }) : refused(problem);
+}
 
-  const after = page.map((line) => ({ ...line, position: sent.find((each) => each.lineId === line.id)?.to ?? line.position })).toSorted(byPosition);
+/** The lines on a Project's page, in order. */
+const pageOf = (project: Project, snapshot: CircleSnapshot) => snapshot.lines.filter((line) => line.projectId === project.id && onPage(line)).toSorted(byPosition);
+
+/**
+ * Why these lines can't move from `from` to `to`, if anything: one line that isn't a heading, or a heading with exactly
+ * its section, every line on the page at the key sent (else someone moved, dropped or added something since, and so one
+ * line can't be sent twice); landing together in the order sent, a heading between sections (the line after its
+ * section is a heading, or there's none).
+ */
+function moveProblem(page: readonly Line[], lines: readonly MovedLine[]): "changedSince" | "invalid" | undefined {
+  const ids = lines.map((line) => line.lineId);
+  const moving = lines.map((each) => page.find((line) => line.id === each.lineId && line.position === each.from));
+  const [first] = moving;
+  if (first === undefined || moving.some((line) => line === undefined)) return "changedSince";
+  if (first.kind !== "heading" && lines.length > 1) return "invalid";
+  if (first.kind === "heading" && sectionOf(first, page).join() !== ids.join()) return "changedSince";
+  const after = page.map((line) => ({ ...line, position: lines.find((each) => each.lineId === line.id)?.to ?? line.position })).toSorted(byPosition);
   const start = after.findIndex((line) => line.id === first.id);
   const together = ids.every((id, n) => after[start + n]?.id === id);
   const next = after[start + ids.length];
-  if (!together || (first.kind === "heading" && next !== undefined && next.kind !== "heading")) return refused("invalid");
-  return repositioned(project, ids, sent, { ...recorded, verb: "line.moved" });
+  return together && (first.kind !== "heading" || next === undefined || next.kind === "heading") ? undefined : "invalid";
 }
 
 /** A heading's section: the heading, and the lines under it down to the next heading, as ids in page order. */
@@ -410,9 +413,9 @@ function sectionOf(heading: Line, page: readonly Line[]): LineId[] {
 }
 
 /** Each line's key from `from` to `to`, written only while it's still `from`, in one action that keeps them all. */
-function repositioned(project: Project, lineIds: readonly LineId[], moved: readonly Moved[], activity: Recorded & Pick<PageActivity, "verb" | "undoes">): Decision {
-  const changes = lineIds.map((lineId, n): Change => ({ kind: "updateLine", projectId: project.id, lineId, before: { position: moved[n]?.from }, after: { position: moved[n]?.to } }));
-  return accepted([...changes, touched(project)], { ...activity, projectId: project.id, lineIds, before: {}, after: {}, moved: moved.map(({ from, to }) => ({ from, to })) });
+function repositioned(project: Project, lines: readonly MovedLine[], activity: Recorded & Pick<PageActivity, "verb" | "undoes">): Decision {
+  const changes = lines.map(({ lineId, from, to }): Change => ({ kind: "updateLine", projectId: project.id, lineId, before: { position: from }, after: { position: to } }));
+  return accepted([...changes, touched(project)], { ...activity, projectId: project.id, lineIds: lines.map((line) => line.lineId), before: {}, after: {}, moved: lines.map(({ from, to }) => ({ from, to })) });
 }
 
 /** Archive sets `archived`, Bring back clears it. One already as asked is changedSince: someone got there first. */
@@ -482,13 +485,16 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
   });
 }
 
-/** Every line a move moved goes back, or none: only while each is still where the move put it. */
+/**
+ * Every line a move moved goes back, or none: only while each is still where the move put it, and only where a move
+ * there could go now (`moveProblem`), leaving out lines dropped since. Else it's changedSince: the page changed round it.
+ */
 function moveBack(earlier: PageActivity, moved: readonly Moved[], project: Project, recorded: Recorded, snapshot: CircleSnapshot): Decision {
-  const lineIds = linesOf(earlier);
-  const now = lineIds.map((id) => snapshot.lines.find((line) => line.id === id && line.projectId === project.id)?.position);
-  if (now.some((position, n) => position !== moved[n]?.to)) return refused("changedSince");
-  const back = moved.map(({ from, to }) => ({ from: to, to: from }));
-  return repositioned(project, lineIds, back, { ...recorded, verb: "takenBack", undoes: earlier.id });
+  const back = linesOf(earlier).map((lineId, n) => ({ lineId, from: moved[n]?.to, to: moved[n]?.from }));
+  if (!back.every((line): line is MovedLine => line.to !== undefined && snapshot.lines.find((each) => each.id === line.lineId && each.projectId === project.id)?.position === line.from)) return refused("changedSince");
+  const page = pageOf(project, snapshot);
+  if (moveProblem(page, back.filter((line) => page.some((each) => each.id === line.lineId))) !== undefined) return refused("changedSince");
+  return repositioned(project, back, { ...recorded, verb: "takenBack", undoes: earlier.id });
 }
 
 /**
@@ -501,7 +507,7 @@ function asCreated(record: Project | Line, created: PageActivity, snapshot: Circ
   if (record.removedAt !== undefined || record.earlier.length > 0) return false;
   if (!("words" in record)) return !snapshot.lines.some((line) => line.projectId === record.id && onPage(line));
   const marked = [record.done, record.dropped, record.chased, record.ended].some((mark) => mark !== undefined);
-  return !marked && lastActionOn([record.id], snapshot.activity)?.id === created.id;
+  return !marked && lastChangeOn([record.id], snapshot.activity)?.id === created.id;
 }
 
 /**
