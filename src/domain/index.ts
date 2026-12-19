@@ -11,9 +11,9 @@ export { idFrom, inviteHashFrom, newId, serverTime, timeOf, type ActivityId, typ
 export { readPaste, readTyped, splitPaste, type Pasted, type Reading, type TypedLine } from "./inference/read-line";
 export { checkName, circlesInvitedTo, cleanName, decideJoin, emailFrom, joinStep, workingInviteTo, nameKey, inviteWorks, secondsOf, type JoinStep, type JoinDecision, type Joining, type JoinRefusal, type JoinSnapshot, type MakeInvite } from "./joining";
 export { menuUndo } from "./menu-undo";
-export { dateWas, lineProblem, ownUndo, pasteLimit, type AddLine, type AddLines, type ArchiveProject, type ChangeLine, type LineProblem, type MakeProject, type MarkLine, type PageCommand, type PastedLine, type RenameProject, type WaitingOnAction } from "./pages";
+export { dateWas, lineProblem, moveLimit, ownUndo, pasteLimit, type AddLine, type AddLines, type ArchiveProject, type ChangeLine, type LineProblem, type MakeProject, type MarkLine, type MovedLine, type MoveLines, type PageCommand, type PastedLine, type RenameProject, type WaitingOnAction } from "./pages";
 export { byPosition, positionBetween, positionFrom, type Position } from "./position";
 export { ideaStates, lineKinds, linesOf, pageVerbs, present, sameFields, verbs } from "./records";
-export type { Activity, Circle, CircleSnapshot, EarlierWords, Idea, IdeaActivity, IdeaFields, IdeaState, Invite, Line, LineFields, LineKind, Mark, Member, MemberActivity, PageActivity, PageFields, Project, ProjectFields, Verb } from "./records";
+export type { Activity, Circle, CircleSnapshot, EarlierWords, Idea, IdeaActivity, IdeaFields, IdeaState, Invite, Line, LineFields, LineKind, Mark, Member, MemberActivity, Moved, PageActivity, PageFields, Project, ProjectFields, Verb } from "./records";
 export { changedSinceBy, keepingOpen, lastActionOnPage, isCurrentMember, lastActionOn, newestFirst, projectPage, visibleIdeas, visibleProjects, type IdeasView, type MemberName, type ListedProject, type PageView, type ProjectsView } from "./visibility";
 export { erasuresFor, type Erasure, type Stored } from "./sweeping";

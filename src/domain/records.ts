@@ -118,6 +118,8 @@ export interface LineFields {
   dropped?: Mark;
   /** Set by taking back its add (ADR 0006 D4): every read leaves it out. */
   removedAt?: ServerTime;
+  /** Only a move changes it, and its action keeps it in `moved`, as each line moved has its own. */
+  position?: Position;
 }
 
 /** The fields an action on a page can change: a line's, or a Project's. */
@@ -156,6 +158,7 @@ export const pageVerbs = [
   "line.broughtBack",
   "line.chased",
   "line.waitEnded",
+  "line.moved",
 ] as const;
 export type Verb = (typeof verbs)[number] | (typeof pageVerbs)[number];
 
@@ -206,6 +209,14 @@ export interface PageActivity extends Recorded {
   idea?: { id: IdeaId; before: IdeaFields; after: IdeaFields };
   /** Set on a take-back: the activity it took back. */
   undoes?: ActivityId;
+  /** A move's keys, one for each line in `lineIds`, in the same order: its Undo puts each `from` back. */
+  moved?: readonly Moved[];
+}
+
+/** Where one line was moved from and to. */
+export interface Moved {
+  from: Position;
+  to: Position;
 }
 
 /**

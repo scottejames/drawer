@@ -326,6 +326,9 @@ function namedBy(command: Command, target: Activity | undefined): Named {
       return { projectId: command.projectId };
     case "addLines":
       return { projectId: command.projectId, lines: command.lines.map((line) => line.lineId) };
+    // A heading's section, and where its lines land, are read against the whole page.
+    case "moveLines":
+      return { projectId: command.projectId, lines: "all" };
     default:
       return { projectId: command.projectId, lines: [command.lineId] };
   }
