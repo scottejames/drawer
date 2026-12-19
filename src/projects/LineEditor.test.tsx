@@ -235,17 +235,6 @@ describe("a kind's own fields, and only those", () => {
 });
 
 describe("Undo and Drop", () => {
-  test("Drop leaves a struck-through trace; the toast's Undo brings it back", async () => {
-    const { sam } = samAndJo();
-    const { page } = await samsPage(sam, ["Ring the garage", "tick"]);
-    fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
-    fireEvent.click(screen.getByRole("button", { name: "Drop" }));
-    expect(page.getByRole("button", { name: "Bring back" })).toBeDefined();
-    await vi.waitFor(() => expect(stored(sam)?.dropped).toBeDefined());
-    fireEvent.click(toast().getByRole("button", { name: "Undo" }));
-    await vi.waitFor(() => expect(stored(sam)?.dropped).toBeUndefined());
-  });
-
   test("a lasting way back: the menu offers Undo of the line's last change, long after the toast, even Jo's", async () => {
     const { sam, jo } = samAndJo();
     const { projectId, added } = await pageBy(sam, "Winter tyres", [["Ring the garage", "tick"]]);
@@ -480,6 +469,59 @@ describe("with no signal", () => {
     expect(await screen.findByRole("button", { name: /^Ring Smiths/u })).toBeDefined();
     expect(screen.queryByLabelText("Words only")).toBeNull();
   });
+});
+
+describe("a Save refused because Jo dropped the line meanwhile keeps Sam's words", () => {
+  const dropBy = (jo: FakeBackend, projectId: ProjectId, lineId: LineId) => jo.api.act({ type: "dropLine", id: id(), circleId: fakeHome.id, projectId, lineId });
+
+  test("when the answer comes while Sam is on the Projects list: coming back opens the menu with his words", async () => {
+    const { sam, jo } = samAndJo();
+    const { page, projectId, lineId } = await samsPage(sam, ["Ring the garage", "tick"], ["Spare wheel", "tick"]);
+    await dropBy(jo, projectId, lineId);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    onTestFinished(() => online.mockRestore());
+    fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+    change("Words only", "Ring Smiths Garage");
+    save();
+    await screen.findByRole("alert");
+    fireEvent.click(page.getByRole("button", { name: "‹ Projects" }));
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(sam.stored().lines[0]?.dropped).toBeDefined());
+    fireEvent.click(await screen.findByRole("button", { name: /^Winter tyres/u }));
+
+    await vi.waitFor(() => expect(words().value).toBe("Ring Smiths Garage"));
+    expect(screen.getByRole("alert").textContent).toBe("Jo has dropped this line since, so nothing was changed.");
+  });
+
+  test("two lines saved offline, both dropped by Jo: each menu opens in turn with its own words", async () => {
+    const { sam, jo } = samAndJo();
+    const { page, projectId, added } = await pageAndIds(sam);
+    for (const { lineId } of added) await dropBy(jo, projectId, lineId);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    onTestFinished(() => online.mockRestore());
+    fireEvent.click(page.getByRole("button", { name: "Ring the garage" }));
+    change("Words only", "Ring Smiths Garage");
+    save();
+    fireEvent.click(page.getByRole("button", { name: "Spare wheel" }));
+    change("Words only", "Spare wheel and jack");
+    save();
+    await screen.findByRole("alert");
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+
+    await vi.waitFor(() => expect(words().value).toBe("Ring Smiths Garage"));
+    close();
+    await vi.waitFor(() => expect(words().value).toBe("Spare wheel and jack"));
+    close();
+    expect(rows()).toEqual([]);
+  });
+
+  async function pageAndIds(sam: FakeBackend) {
+    const { projectId, added } = await pageBy(sam, "Winter tyres", [["Ring the garage", "tick"], ["Spare wheel", "tick"]]);
+    const page = await open(sam, "Winter tyres");
+    return { page, projectId: projectId as ProjectId, added };
+  }
 });
 
 test("Save and Close give the focus back to the line (ui test 2, N3)", async () => {

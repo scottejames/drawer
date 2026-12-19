@@ -48,7 +48,10 @@ import {
 } from "../../../src/domain";
 import type { Repository } from "./api";
 
-type Item = Record<string, unknown>;
+export type Item = Record<string, unknown>;
+
+/** A line's item, under its Project's key. */
+export const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
 
 /** The table's keys (ADR 0003 §7). A Circle is one partition; lookups have their own. */
 export const keys = {
@@ -70,28 +73,31 @@ export const keys = {
   inviteByEmail: (email: string, tokenHash: InviteHash) => ({ PK: `EMAIL#${email}`, SK: `INVITE#${tokenHash}` }),
 };
 
+/** Every item in `pk` whose key starts `prefix`, through every page, strongly consistent. */
+export async function queryAll(client: DynamoDBDocumentClient, table: string, pk: string, prefix: string): Promise<Item[]> {
+  const items: Item[] = [];
+  let from: Item | undefined;
+  do {
+    const page = await client.send(
+      new QueryCommand({
+        TableName: table,
+        KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+        ExpressionAttributeValues: { ":pk": pk, ":prefix": prefix },
+        ConsistentRead: true,
+        ExclusiveStartKey: from,
+      }),
+    );
+    items.push(...(page.Items ?? []));
+    from = page.LastEvaluatedKey;
+  } while (from !== undefined);
+  return items;
+}
+
 export function tableRepository(client: DynamoDBDocumentClient, table: string): Repository {
   const get = async (key: Item): Promise<Item | undefined> =>
     (await client.send(new GetCommand({ TableName: table, Key: key, ConsistentRead: true }))).Item;
 
-  const query = async (pk: string, prefix: string): Promise<Item[]> => {
-    const items: Item[] = [];
-    let from: Item | undefined;
-    do {
-      const page = await client.send(
-        new QueryCommand({
-          TableName: table,
-          KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-          ExpressionAttributeValues: { ":pk": pk, ":prefix": prefix },
-          ConsistentRead: true,
-          ExclusiveStartKey: from,
-        }),
-      );
-      items.push(...(page.Items ?? []));
-      from = page.LastEvaluatedKey;
-    } while (from !== undefined);
-    return items;
-  };
+  const query = (pk: string, prefix: string) => queryAll(client, table, pk, prefix);
 
   const getEach = async (keysOf: Item[]): Promise<Item[]> =>
     (await Promise.all(keysOf.map(get))).flatMap((item) => (item === undefined ? [] : [item]));
@@ -125,7 +131,6 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
     // "PROJECT#" finds every line too, which "for you" counts. A measured slow list is the first index (MODEL §8).
     projectList: async (circleId) => {
       const items = await query(`C#${circleId}`, "PROJECT#");
-      const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
       // A line that can't be read is left out of the list and logged, so one bad item can't hide every Project; its
       // page read still refuses it.
       const readable = (item: Item): Line[] => {
@@ -319,7 +324,7 @@ function updateOf(was: IdeaFields | LineFields, now: IdeaFields | LineFields, { 
 }
 
 /** A condition failed, or another transaction was writing the same item: reload and decide again. */
-function isConflict(error: unknown): boolean {
+export function isConflict(error: unknown): boolean {
   return (
     error instanceof TransactionCanceledException &&
     (error.CancellationReasons ?? []).some(
@@ -370,7 +375,7 @@ function memberFrom(item: Item): Member {
   return leftAt === undefined ? member : { ...member, leftAt };
 }
 
-function ideaFrom(item: Item): Idea {
+export function ideaFrom(item: Item): Idea {
   const archive = archivedIn(item);
   const idea: Idea = {
     id: field(item, "id", idFrom<IdeaId>),
@@ -383,7 +388,7 @@ function ideaFrom(item: Item): Idea {
   return archive === undefined ? idea : { ...idea, archivedIn: archive };
 }
 
-function activityFrom(item: Item): Activity {
+export function activityFrom(item: Item): Activity {
   const recorded = {
     id: field(item, "id", idFrom<ActivityId>),
     circleId: field(item, "circleId", idFrom<CircleId>),
@@ -439,7 +444,7 @@ function projectFrom(item: Item): Project {
   };
 }
 
-function lineFrom(item: Item): Line {
+export function lineFrom(item: Item): Line {
   return {
     id: field(item, "id", idFrom<LineId>),
     projectId: field(item, "projectId", idFrom<ProjectId>),

@@ -7,8 +7,9 @@ import { CfnSchedule } from "aws-cdk-lib/aws-scheduler";
 import { auth, mailFrom } from "./auth/resource";
 import { data } from "./data/resource";
 import { drawerApi } from "./functions/drawer-api/resource";
+import { sweeper } from "./functions/sweeper/resource";
 
-export const backend = defineBackend({ auth, data, drawerApi });
+export const backend = defineBackend({ auth, data, drawerApi, sweeper });
 
 // What defineAuth can't express, set on the CloudFormation resources (ADR 0003 §4.3).
 const { cfnUserPool, cfnUserPoolClient, cfnIdentityPool } = backend.auth.resources.cfnResources;
@@ -57,6 +58,29 @@ lambda.addToRolePolicy(
       "dynamodb:ConditionCheckItem",
     ],
     resources: [table.tableArn],
+  }),
+);
+
+// Exactly what the nightly clean-up's store.ts does: find the Circles, read one, and erase (MODEL §7). No put.
+backend.sweeper.addEnvironment("DRAWER_TABLE", table.tableName);
+// The Scan sees only the attributes it names; everything else stays inside a Circle's partition (`C#…`). DynamoDB
+// counts the table's keys among a request's attributes, so both PK and SK must be listed (ENGINEERING §5).
+const sweeperLambda = backend.sweeper.resources.lambda;
+sweeperLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["dynamodb:Scan"],
+    resources: [table.tableArn],
+    conditions: {
+      StringEquals: { "dynamodb:Select": "SPECIFIC_ATTRIBUTES" },
+      "ForAllValues:StringEquals": { "dynamodb:Attributes": ["id", "PK", "SK"] },
+    },
+  }),
+);
+sweeperLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
+    resources: [table.tableArn],
+    conditions: { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["C#*"] } },
   }),
 );
 

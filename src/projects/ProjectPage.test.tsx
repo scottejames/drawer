@@ -137,15 +137,11 @@ test("Undo refused when only Sam has changed it since, on his other phone, says 
   expect((await screen.findByRole("alert")).textContent).toBe("You've changed this since, on another device, so nothing was changed.");
 });
 
-test("a dropped line stays as a trace, with Bring back", async () => {
+test("a line Jo dropped is gone from Sam's page, with nothing left to bring back", async () => {
   const { sam, jo } = samAndJo();
-  const { projectId, added } = await pageBy(jo, "Winter tyres", [["Ring the garage", "tick"]]);
+  const { projectId, added } = await pageBy(jo, "Winter tyres", [["Ring the garage", "tick"], ["Old crackers", "tick"], ["Spare wheel", "tick"]]);
   await jo.api.act({ type: "dropLine", id: id(), circleId: fakeHome.id, projectId, lineId: added[0]?.lineId as LineId });
-  const page = await open(sam, "Winter tyres");
-  expect(shown()).toEqual(["Ring the garage DroppedBring back"]);
-
-  fireEvent.click(page.getByRole("button", { name: "Bring back" }));
-
-  expect(page.getByRole("button", { name: "Tick Ring the garage" })).toBeDefined();
-  await vi.waitFor(() => expect(sam.stored().lines[0]?.dropped).toBeUndefined());
+  await open(sam, "Winter tyres");
+  expect(shown()).toEqual(["Old crackersadded by Jo, today (2 lines)", "Spare wheel"]);
+  expect(screen.queryByRole("button", { name: "Bring back" })).toBeNull();
 });

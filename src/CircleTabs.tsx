@@ -198,7 +198,7 @@ export function CircleTabs({
         <Toast
           text={projects.failing && undoable.unsaved ? untilSaved(toast.text) : toast.text}
           undoLabel={toast.undone ? "Redo" : "Undo"}
-          onUndo={() => undo(toast.undo)}
+          onUndo={toast.withoutUndo ? undefined : () => undo(toast.undo)}
           onOpen={toast.open && (() => toast.open && openFromIdeas({ projectId: toast.open }))}
         />
       )}

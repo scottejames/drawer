@@ -109,9 +109,11 @@ test("Sam makes a Project, adds lines with a preview of each, ticks, changes, dr
   await expect(page.getByRole("button", { name: "Tick Ring Smiths Garage about the tyres" })).toBeVisible();
   await page.getByRole("button", { name: "locking wheel nut" }).click();
   await tapTargetsAndWidth(page);
+  // Drop takes it off the page at once, with Undo on the toast for 30 seconds.
   await page.getByRole("button", { name: "Drop" }).click();
-  await expect(lines(page).nth(2)).toHaveText("locking wheel nut DroppedBring back");
-  await page.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("button", { name: "locking wheel nut" })).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Dropped.Undo");
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(lines(page).nth(2)).toHaveText("• locking wheel nut");
 
   await page.getByRole("button", { name: "‹ Projects" }).click();
@@ -755,7 +757,6 @@ test("anything that changes something is an outlined button; getting out stays a
   await outlined(page, "Drop");
   await word(page, "Close");
   await page.getByRole("button", { name: "Drop" }).click();
-  await outlined(page, "Bring back");
   await outlined(page, "Archive");
   await page.getByRole("button", { name: "Archive" }).click();
   await page.getByRole("button", { name: "Archived (1)" }).click();
@@ -825,13 +826,6 @@ test("the outlined buttons sit calmly: a border that shows, rows that don't grow
   const linkRow = await page.locator("li.line", { has: page.getByRole("link", { name: "Docs:" }) }).boundingBox();
   const plainRow = await page.locator("li.line", { has: page.getByRole("button", { name: "Hinges" }) }).boundingBox();
   expect(linkRow && plainRow && linkRow.height).toBeLessThanOrEqual((plainRow?.height ?? 0) + 2);
-  // 5: room between "Dropped" and Bring back.
-  await page.getByRole("button", { name: "Old gate" }).click();
-  await page.getByRole("button", { name: "Drop" }).click();
-  const dropped = await page.getByText("Dropped", { exact: true }).boundingBox();
-  const bringBack = await box(page, "Bring back");
-  expect(dropped && bringBack && bringBack.x - (dropped.x + dropped.width)).toBeGreaterThanOrEqual(12);
-
   // 2: an archived row keeps room for its title, and 12 px between the button and the card's edge.
   await page.getByRole("button", { name: "Archive" }).click();
   await page.getByRole("button", { name: "Archived (1)" }).click();
@@ -920,13 +914,18 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
   await tapTargetsAndWidth(page);
   await page.getByRole("button", { name: "I chased them" }).click();
   await expect(lines(page).nth(2)).toHaveText("Waiting on Dan about the quotesince today · chased todayUndo");
-  // No signal: the next change waits as Not saved yet, and Try again saves it.
+  // No signal: Still waiting? No takes the row off at once, the toast says it'll save, and Try again saves it. Its
+  // Undo, like a Drop's, then puts the row back as it was.
   await page.evaluate(() => (globalThis as unknown as { drawerFake: Fake }).drawerFake.failNext(1));
   await page.getByRole("button", { name: /^Waiting on Dan/ }).click();
   await page.getByRole("button", { name: "Still waiting? No" }).click();
-  await expect(lines(page).nth(2)).toHaveText("No longer waiting on Dan about the quoteNot saved yetBring back");
+  await expect(page.getByRole("button", { name: /^Waiting on Dan/ })).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("No longer waiting. It'll save when you're back online.Undo");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(lines(page).nth(2)).toHaveText("No longer waiting on Dan about the quoteBring back");
+  await expect(page.getByRole("status")).toHaveText("No longer waiting.Undo");
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  // The chase's own Undo has gone: it's no longer the line's newest action (the menu still has it).
+  await expect(lines(page).nth(2)).toHaveText("Waiting on Dan about the quotesince today · chased today");
 
   // Offline, scrolled down the page (household check, 16 Dec): Try again is still in sight, and once back online the
   // change is saved by itself.

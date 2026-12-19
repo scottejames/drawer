@@ -1,6 +1,6 @@
 // How each kind of line shows on the page (line-model reset, #95): the text, then a dated line's day; a Waiting on's
-// name; who a Tick is for. And the actions on them: "was" after a change of date, I chased them, Still waiting? No,
-// and "2 for you". "Today" is Wed 16 Dec 2026 in London unless a test moves it.
+// name; who a Tick is for. And the actions on them: "was" after a change of date, I chased them, Still waiting? No
+// (which takes the row off the page: drop.test.tsx), and "2 for you". "Today" is Wed 16 Dec 2026 in London unless a test moves it.
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import type { LineKind, LocalDate, PastedLine } from "../domain";
@@ -167,19 +167,6 @@ describe("Waiting on", () => {
     fireEvent.click(hers.getByRole("button", { name: "Undo that change" }));
     await vi.waitFor(() => expect(jo.stored().lines[0]?.chased).toBeUndefined());
   });
-
-  test("Still waiting? No leaves it struck through, 'No longer waiting on Dan', with Bring back, for anyone", async () => {
-    const { sam, jo, page } = await waiting();
-    fireEvent.click(page.getByRole("button", { name: "Still waiting? No" }));
-    await vi.waitFor(() => expect(sam.stored().lines[0]?.ended).toBeDefined());
-    await vi.waitFor(() => expect(rows()).toEqual(["No longer waiting on Dan about the quoteBring back"]));
-    expect(page.getByText("No longer waiting on Dan about the quote").tagName).toBe("S");
-    cleanup();
-    const hers = await open(jo, "Kitchen");
-    fireEvent.click(hers.getByRole("button", { name: "Bring back" }));
-    await vi.waitFor(() => expect(jo.stored().lines[0]?.ended).toBeUndefined());
-    await vi.waitFor(() => expect(rows()[0]).toMatch(/^Waiting on Dan about the quotesince Mon/u));
-  });
 });
 
 describe("For you", () => {
@@ -227,7 +214,6 @@ describe("each new action with no signal", () => {
   const actions: [string, Seed, RegExp, (page: ReturnType<typeof within>) => void][] = [
     ["Change of date", dentist, /^Dentist/u, (page) => (fireEvent.change(page.getByLabelText("Date"), { target: { value: "2027-01-09" } }), fireEvent.click(page.getByRole("button", { name: "Save" })))],
     ["I chased them", dan, /^Waiting on/u, (page) => fireEvent.click(page.getByRole("button", { name: "I chased them" }))],
-    ["Still waiting? No", dan, /^Waiting on/u, (page) => fireEvent.click(page.getByRole("button", { name: "Still waiting? No" }))],
   ];
 
   test.each(actions)("%s: Not saved yet on the line, and Try again saves it once", async (_name, seed, line, act) => {
@@ -274,7 +260,6 @@ describe("each new action with no signal", () => {
   const offlineToasts: Record<string, [string, string]> = {
     "Change of date": ["It'll save when you're back online.", "Saved."],
     "I chased them": ["Chased. It'll save when you're back online.", "Chased."],
-    "Still waiting? No": ["No longer waiting. It'll save when you're back online.", "No longer waiting."],
   };
   test.each(actions)("%s offline: the toast says it'll save when you're back online, then once saved, what it did", async (name, seed, line, act) => {
     const { sam } = samAndJo();

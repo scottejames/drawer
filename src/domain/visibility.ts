@@ -1,7 +1,7 @@
 import type { ActivityId, IdeaId, LineId, PersonId, ProjectId, ServerTime } from "./ids";
 import { byPosition } from "./position";
 import { forYouCounts } from "./for-you";
-import { linesOf, present, type Activity, type CircleSnapshot, type Idea, type Line, type Member, type PageActivity, type Project } from "./records";
+import { linesOf, onPage, present, type Activity, type CircleSnapshot, type Idea, type Line, type Member, type PageActivity, type Project } from "./records";
 
 export type IdeasView = { outcome: "found"; ideas: readonly Idea[] } | { outcome: "refused"; reason: "notFound" };
 
@@ -80,17 +80,27 @@ export type PageView =
   | { outcome: "refused"; reason: "notFound" };
 
 /**
- * A Project's page: its lines in order, dropped ones included (P16), and the actions on it, newest first,
+ * A Project's page: its lines in order, and the actions on it, newest first,
  * for Undo on a line and "Jo has changed this since". Missing, hidden and not-yours all look the same.
+ * A dropped or ended line is left out, for everyone at once, till the nightly clean-up erases it (MODEL §7).
  */
 export function projectPage(person: PersonId, projectId: ProjectId, snapshot: CircleSnapshot): PageView {
   const project = projectSeenBy(person, projectId, snapshot);
   if (project === undefined) return { outcome: "refused", reason: "notFound" };
-  const lines = snapshot.lines.filter((line) => line.projectId === project.id && line.removedAt === undefined);
+  const lines = snapshot.lines.filter((line) => line.projectId === project.id && onPage(line));
   const activity = snapshot.activity
     .filter((action): action is PageActivity => "projectId" in action && action.projectId === project.id)
     .map((action) => (action.by === person ? action : withoutIdea(action)));
   return { outcome: "found", project, lines: lines.toSorted(byPosition), activity: activity.toSorted(latestFirst), ...namesFor(person, snapshot) };
+}
+
+/**
+ * The page's lines with those the reader has open, or has a refused Save on, put back in their places, as they were,
+ * if someone dropped or ended them meanwhile: each stays till its menu is closed, so the reader's words aren't lost.
+ */
+export function keepingOpen(lines: readonly Line[], open: readonly Line[]): readonly Line[] {
+  const gone = open.filter((line, n) => !lines.some((shown) => shown.id === line.id) && open.findIndex((each) => each.id === line.id) === n);
+  return gone.length === 0 ? lines : [...lines, ...gone].toSorted(byPosition);
 }
 
 /** An Idea is private to its author (decision 3), so another Member isn't told which one an action sorted. */

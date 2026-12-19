@@ -5,7 +5,7 @@ import { urlWorks } from "./links";
 import type { Accepted, Change, Decision, Reason, Reworded } from "./decide";
 import type { ActivityId, CircleId, IdeaId, LineId, PersonId, ProjectId } from "./ids";
 import { positionFrom, type Position } from "./position";
-import { fieldNames, linesOf, present, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type Mark, type PageActivity, type Project, type ProjectFields, type Worded } from "./records";
+import { fieldNames, linesOf, onPage, present, sameFields, type Activity, type CircleSnapshot, type IdeaFields, type Line, type LineFields, type Mark, type PageActivity, type Project, type ProjectFields, type Worded } from "./records";
 import { ideaSeenBy, isCurrentMember, lastActionOn, lineSeenBy, projectOpenTo, projectSeenBy } from "./visibility";
 import { checkIdeaWords, isBlank, utf8Bytes } from "./words";
 
@@ -324,11 +324,6 @@ export function ownUndo(line: Line, activity: readonly PageActivity[], reader: P
   return newest && live && newest.by === reader && withinNextDay(newest.at, today, timeZone) ? newest.id : undefined;
 }
 
-/** The action that ended a Waiting on ("No longer waiting on Dan"), which its Bring back takes back. */
-export function endedBy(line: Line, activity: readonly PageActivity[]): PageActivity | undefined {
-  return lastActionOn([line.id], activity.filter((action) => action.after.ended !== undefined));
-}
-
 const marks = {
   tickLine: { field: "done", sets: true },
   untickLine: { field: "done", sets: false },
@@ -430,7 +425,7 @@ export function takeBackOnPage(earlier: PageActivity, recorded: Recorded, snapsh
  */
 function asCreated(record: Project | Line, created: PageActivity, snapshot: CircleSnapshot): boolean {
   if (record.removedAt !== undefined || record.earlier.length > 0) return false;
-  if (!("words" in record)) return !snapshot.lines.some((line) => line.projectId === record.id && line.removedAt === undefined);
+  if (!("words" in record)) return !snapshot.lines.some((line) => line.projectId === record.id && onPage(line));
   const marked = [record.done, record.dropped, record.chased, record.ended].some((mark) => mark !== undefined);
   return !marked && lastActionOn([record.id], snapshot.activity)?.id === created.id;
 }
