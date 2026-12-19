@@ -31,7 +31,8 @@ export function fakeSweepStore(repository: FakeRepository, circleIds: readonly C
         if (line !== undefined) stored.lines = stored.lines.filter((each) => each.id !== line.lineId || each.projectId !== line.projectId);
         stored.activity = stored.activity.map((action) => {
           const out = unname.find((each) => each.activityId === action.id);
-          return out === undefined || !("lineIds" in action) ? action : { ...action, lineIds: (action.lineIds ?? []).toSpliced(out.index, 1) };
+          if (out === undefined || !("lineIds" in action)) return action;
+          return { ...action, lineIds: (action.lineIds ?? []).toSpliced(out.index, 1), ...(action.moved && { moved: action.moved.toSpliced(out.index, 1) }) };
         });
         stored.ideas = stored.ideas.filter((idea) => !ideas.includes(idea.id));
         stored.activity = stored.activity.filter((action) => !actions.includes(action.id));

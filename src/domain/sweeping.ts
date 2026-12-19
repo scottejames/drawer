@@ -21,8 +21,11 @@ export interface Erasure {
    * meanwhile is left. Absent when only its history is left, by a run that stopped part-way.
    */
   line?: { projectId: ProjectId; lineId: LineId } & Pick<Line, "dropped" | "ended">;
-  /** Actions that name other lines too, a paste's: each loses this line, from its place in `lineIds`. */
-  unname: readonly { activityId: ActivityId; lineId: LineId; index: number }[];
+  /**
+   * Actions that name other lines too, a paste's or a move's: each loses this line, from its place in `lineIds`, and a
+   * move (`moved`) its keys from the same place.
+   */
+  unname: readonly { activityId: ActivityId; lineId: LineId; index: number; moved?: true }[];
   /** Ideas made into this line by Add to a Project and still hidden as "added": their words are the line's. */
   ideas: readonly IdeaId[];
   /** Every other action naming the line. */
@@ -57,7 +60,7 @@ export function erasuresFor(stored: Stored, now: ServerTime): Erasure[] {
       if (index < 0) continue;
       const idea = action.idea?.id;
       if (idea !== undefined && hidden.delete(idea)) ideas.push(idea);
-      if (lines.length > 1) unname.push({ activityId: action.id, lineId, index });
+      if (lines.length > 1) unname.push({ activityId: action.id, lineId, index, ...(action.moved && { moved: true as const }) });
       else actions.push(action.id);
       lines.splice(index, 1);
     }

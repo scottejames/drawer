@@ -111,6 +111,21 @@ describe("a paste keeps its other lines", () => {
   });
 });
 
+describe("a moved section keeps its other lines (ADR 0007)", () => {
+  test("one dropped line of a moved section is taken out of the move's action with its keys, so the move's Undo keeps the rest", () => {
+    let stored = did(page(), paste(1, 2, 3));
+    const move = (id: ActivityId): Command => ({ type: "moveLines", id, ...onTyres, lines: [1, 2, 3].map((n) => ({ lineId: lineId(n), from: place(n), to: place(n + 10) })) });
+    stored = did({ ...stored, lines: stored.lines.map((line) => (line.id === lineId(1) ? { ...line, kind: "heading" as const } : line)) }, move);
+    const moved = newest(stored);
+    stored = did(stored, on("dropLine", 2));
+
+    expect(erasuresFor(stored, now)[0]?.unname).toEqual([
+      { activityId: stored.activity[0]?.id, lineId: lineId(2), index: 1 },
+      { activityId: moved, lineId: lineId(2), index: 1, moved: true },
+    ]);
+  });
+});
+
 describe("what a stopped run left behind (the orphan pass)", () => {
   test("actions naming a line that's no longer stored are erased, or the line taken out of a paste's", () => {
     let stored = did(page(), paste(1, 2));
