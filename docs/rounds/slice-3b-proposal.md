@@ -13,7 +13,7 @@
 | # | What changes for the person | Where |
 |---|---|---|
 | [#104](https://github.com/scottejames/drawer/issues/104) | "-- Book a van 9 Jan @Jo" saves as "Book a van", Sat 9 Jan, For Jo; "Pay by 12 Jan" as "Pay", Tue 12 Jan. The exact rule is below. The preview shows the result; Plain keeps every word. | domain (`readLine`), tests; the phone shows it through the existing preview |
-| [#96](https://github.com/scottejames/drawer/issues/96) | "--", "-" or "waiting on" with nothing after: Add stays off. | domain (`lineProblem`, shared by phone and server) |
+| [#96](https://github.com/scottejames/drawer/issues/96) | "--", "-" or "waiting on" with nothing after: Add stays off. | phone only: on the server it would mean reading words again (P19), and the line's menu may set any words |
 | [#98](https://github.com/scottejames/drawer/issues/98) | "30 Feb" and an "@Jo" left as words on a Date line each get a reason in the preview ("30 Feb isn't a day", "@Jo stays as words on a Date"). | domain reasons, phone preview |
 | [#50](https://github.com/scottejames/drawer/issues/50) | A single pasted line gets the same preview as typing. | phone |
 | [#97](https://github.com/scottejames/drawer/issues/97) | A bare link's preview says "named by its page title once added", so the row renaming itself is expected. | phone words only |
