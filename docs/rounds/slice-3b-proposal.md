@@ -25,7 +25,7 @@
 2. **"before", "after", "until" and "from" stay**, because they change the meaning. The row shows the day after the text, so it still reads right: "Don't book before · Sat 9 Jan".
 3. **An @Name that's read comes out whole at the end** of what's left once the date is out, a web address after it aside. Anywhere else, the start included, only the "@" comes out ("Ask Jo for the key"). No linking word goes with a name: "Get the keys for @Jo" is "Get the keys for", For Jo.
 4. **Only what was read comes out.** A past date, a wrong weekday, an "@Jo" on a Date line, and anything in a Waiting on or a Heading keep every character.
-5. **A full stop, comma or "!" left at the start or end** by a date or name coming out goes with it.
+5. **What's left round a date or name goes with it:** a full stop, comma or "!" after it (before it, only a comma), a dash or colon left at either end, and brackets left empty ("Party (9 Jan)" is "Party").
 6. If nothing is left ("-- by 12 Jan"), the words stay as typed; a Date that is only its date shows just the day.
 
 *Points 3, 5 and 6 as changed by the owner on 22 Dec, once the first build showed what they did: a name at the start used to come out whole, which left "and @Kit bring the tent".*

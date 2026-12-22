@@ -70,7 +70,10 @@ A marker with nothing after it ("--", "-", "waiting on") can't be added (#96). A
 2. **"before", "after", "until" and "from" stay:** they change the meaning. The row shows the day after the text ("Don't book before · Sat 9 Jan").
 3. **An "@Name" that's read, whole, at the end** of what's left once the date is out (a web address after it doesn't count: "Book a pitch @Jo https://…" is "Book a pitch"); anywhere else, the start included, only the "@" ("Ask Jo for the key", "Jo and @Kit bring the tent"). A name out of the start left half a sentence ("and @Kit bring the tent"; Scott, 22 Dec). No linking word goes with it: "Get the keys for @Jo" is "Get the keys for", For Jo.
 4. **Only what was read.** Anything the preview says stays as words keeps every character.
-5. **A full stop, comma or "!"** left at the start or end by a date or name coming out goes with it ("-- By 12 Jan, pay the deposit" is "pay the deposit").
+5. **What's left round a date or name goes with it** (Scott, 22 Dec):
+   - a full stop, comma or "!" typed after it ("-- By 12 Jan, pay the deposit" is "pay the deposit"); typed before it, only a comma goes ("etc. @Jo" keeps "etc.");
+   - a dash or colon left at the start or end ("-- Van - 9 Jan" is "Van");
+   - a pair of brackets left empty, a linking word inside them included ("-- Party (9 Jan)" is "Party", "-- Pay the deposit (by 12 Jan)" is "Pay the deposit").
 6. **If nothing would be left** ("-- by 12 Jan"), the words stay as typed. A **Date** that is only its date is the exception: it has no text, and the row shows just the day.
 
 A date in the middle isn't kept in the words, because changing the date later would leave the old day there: words and fields out of step is the fault the line-model reset removed. Lines already saved are never read again.
