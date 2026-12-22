@@ -338,6 +338,8 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       report();
     },
     clearProblem: () => change((now) => ({ ...now, notice: undefined })),
+    /** Says why something asked for here can't be done, before anything is sent. */
+    tell: (notice: Notice) => change((now) => ({ ...now, notice })),
     /** Says why a command this phone has decided the server would refuse isn't sent, as the server's refusal would. */
     refusedHere: (command: Command, reason: Reason, seen: CircleSnapshot["activity"]) => change((now) => ({ ...now, notice: { text: why(command, reason, seen), ...noticeAt(command) } })),
     pasteRefused: (projectId: ProjectId, lines: readonly Pasted[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),

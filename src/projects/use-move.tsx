@@ -7,18 +7,21 @@ interface Lifted {
   lineIds: readonly LineId[];
   /** Where it would land: before this line, or at the end. */
   before?: LineId;
+  /** By the mouse it lands when the button comes up; from the menu it stays lifted until Done. */
+  by: "mouse" | "menu";
   /** The list's height as it was lifted: kept while a section is folded, so the page doesn't get shorter and scroll. */
   height: number;
 }
 
-const rowIn = (list: HTMLElement | null, id: LineId) => list?.querySelector<HTMLElement>(`[data-line="${id}"]`) ?? undefined;
+export const rowIn = (list: HTMLElement | null, id: LineId) => list?.querySelector<HTMLElement>(`[data-line="${id}"]`) ?? undefined;
 /** A row's top from the list's, as laid out: a shift it's been given to open a gap doesn't count. */
-const topIn = (list: HTMLElement | null, row: HTMLElement) => row.offsetTop - (list?.offsetTop ?? 0);
+export const topIn = (list: HTMLElement | null, row: HTMLElement) => row.offsetTop - (list?.offsetTop ?? 0);
 
 /**
- * Moving lines on a page (ADR 0007): Move in the menu lifts a line, then ↑ and ↓ or the arrow keys move it until Done
- * (D2). `page` is the lines as shown; `carries` the ids that move with a line (a heading takes its section, D3);
- * `canLand` says whether the server would take a move (so a heading lands only between sections); `onLand` sends it.
+ * Moving lines on a page (ADR 0007): a mouse drags any row (D1, `useDrag`); Move in the menu lifts a line, then ↑ and
+ * ↓ or the arrow keys move it until Done (D2). `page` is the lines as shown; `carries` the ids that move with a line
+ * (a heading takes its section, D3); `canLand` says whether the server would take a move (so a heading lands only
+ * between sections); `onLand` sends it.
  */
 export function useMove({
   page,
@@ -52,16 +55,16 @@ export function useMove({
     : [];
   const at = lifted?.before === undefined ? rest.length : rest.findIndex((line) => line.id === lifted.before);
   const slot = at < 0 ? origin : at;
-  const moving = lines && lifted && { ...lifted, lines, rest, slot, allowed };
+  const moving = lines && lifted && { ...lifted, lines, rest, slot, allowed, origin };
 
   /** A line, or a heading whose section a move can carry. */
   const liftable = (line: Line) => carries(line).length <= moveLimit;
 
   /** Lifts a line, or a heading with its section. */
-  function lift(line: Line) {
+  function lift(line: Line, by: Lifted["by"]) {
     const lineIds = carries(line);
     const height = list.current?.offsetHeight ?? 0;
-    setLifted({ lineIds, before: page.slice(page.indexOf(line)).find((each) => !lineIds.includes(each.id))?.id, height });
+    setLifted({ lineIds, before: page.slice(page.indexOf(line)).find((each) => !lineIds.includes(each.id))?.id, by, height });
   }
 
   /** Puts it back where it was, nothing sent. */
@@ -77,10 +80,15 @@ export function useMove({
     end();
   }
 
+  /** Puts it, still lifted, at a place. */
+  function place(to: number) {
+    if (lifted) setLifted({ ...lifted, before: rest[to]?.id });
+  }
+
   /** One place up or down among those it may land. */
   function nudge(by: -1 | 1) {
     const to = allowed[allowed.indexOf(slot) + by];
-    if (lifted && to !== undefined) setLifted({ ...lifted, before: rest[to]?.id });
+    if (to !== undefined) place(to);
   }
 
   const keyed = useEffectEvent((event: KeyboardEvent) => {
@@ -136,7 +144,7 @@ export function useMove({
     focusAfter.current = undefined;
   });
 
-  return { moving, liftable, lift, nudge, done: () => land(slot), cancel: end };
+  return { moving, liftable, lift, land, place, nudge, done: () => land(slot), cancel: end };
 }
 
 /** The lifted line's own buttons, from the menu's Move: ↑ and ↓ among the places it may land, Cancel (as Escape) and Done. */

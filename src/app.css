@@ -134,17 +134,25 @@ select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; bor
 /* Each box in a line's menu says what it takes: "Words only", Date, For. */
 .line-editor label { flex-basis: 100%; color: var(--muted); font-size: 14px; }
 .line-editor input[type="date"] { flex: 1; min-width: 10em; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); padding: 0 8px; }
-/* Moving lines (ADR 0007). A lifted line sits above the rest with a grip at its left; the others slide to open the
-   gap where it will land. Where it landed is marked for a moment. */
+/* Moving lines (ADR 0007). With a mouse, a faint grip at a line's left on hover, and a hand. A lifted line sits above
+   the rest with its grip, and can't be scrolled by a finger; the others slide to open the gap where it will land.
+   Where it landed is marked for a moment. */
 .line::before { position: absolute; left: -3px; top: calc((var(--row-tap) - 1.5em) / 2); font-size: 15px; line-height: 1.5rem; letter-spacing: -4px; color: var(--muted); }
 .line.lifted::before { content: "⋮⋮"; }
 /* A moving section's lines, folded under its heading. */
 .line[hidden] { display: none; }
 /* ↑ and ↓ as wide as they're tall: a finger's 44 px on a phone. */
 .move-step { min-width: var(--row-tap); }
+@media (hover: hover) and (pointer: fine) {
+  .page.movable .line { position: relative; cursor: grab; }
+  .page.movable .line .words { cursor: grab; }
+  .page.movable .line:hover::before { content: "⋮⋮"; }
+}
 .page.moving { user-select: none; }
 .page.moving .line { transition: transform 150ms ease; }
-.line.lifted { position: relative; z-index: 2; background: var(--card); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
+.line.lifted { position: relative; z-index: 2; background: var(--card); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); touch-action: none; cursor: grabbing; }
+/* Dragged, it keeps up with the pointer: no slide. */
+.page.dragging .line.lifted { transition: none; }
 .line.landed { background: #f6edcc; }
 @media (prefers-reduced-motion: no-preference) {
   .line.landed { animation: landed 2s ease-out forwards; }

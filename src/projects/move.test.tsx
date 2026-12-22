@@ -1,6 +1,6 @@
-// Moving lines (ADR 0007): Move in the line's menu, then ↑ and ↓ (or the arrow keys) and Done. A heading takes its
-// section. The toast says what moved and where, with Undo for 30 seconds; Ctrl+Z undoes your last move on the page;
-// later, the line's menu.
+// Moving lines (ADR 0007): on a computer, drag the line itself with the mouse; on a phone or with the keyboard, Move
+// in the line's menu, then ↑ and ↓ and Done. A heading takes its section. The toast says what moved and where, with
+// Undo for 30 seconds; Ctrl+Z undoes your last move on the page; later, the line's menu.
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { positionBetween, type ActivityId, type Command, type LineId, type LineKind, type ProjectId } from "../domain";
@@ -12,6 +12,30 @@ const start = new Date("2026-12-19T12:00:00Z");
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true, advanceTimeDelta: 1, now: start }));
 afterEach(() => (cleanup(), vi.useRealTimers(), vi.restoreAllMocks()));
 
+/** Where the list starts on the screen: well away from its edges, where the page would scroll. */
+const listTop = 300;
+
+/**
+ * jsdom lays nothing out, so rows are laid out here as a browser would: each line 40 px tall, one under another from
+ * the list's top, 400 px wide; a hidden row takes no room. Pointers below are placed from the list's top.
+ */
+function laidOut() {
+  const rowHeight = (element: Element) => (element instanceof HTMLLIElement && !element.hidden ? 40 : 0);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return rowHeight(this);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    const above = this.parentElement ? [...this.parentElement.children].slice(0, [...this.parentElement.children].indexOf(this)) : [];
+    return above.reduce((top, row) => top + rowHeight(row), 0);
+  });
+  const box = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (!(this instanceof HTMLUListElement)) return box.call(this);
+    const height = [...this.children].reduce((sum, row) => sum + rowHeight(row), 0);
+    return DOMRect.fromRect({ x: 0, y: listTop, width: 400, height });
+  });
+}
+
 const party: [string, LineKind][] = [
   ["Pay deposit", "tick"],
   ["Food", "heading"],
@@ -19,10 +43,11 @@ const party: [string, LineKind][] = [
   ["Crisps", "plain"],
 ];
 
-/** Sam's page, open; then only time moves on by itself. */
+/** Sam's page, open and laid out; then only time moves on by itself. */
 async function samsPage(sam: FakeBackend, lines: Parameters<typeof pageBy>[2] = party) {
   const made = await pageBy(sam, "Kit's party", lines);
   const page = await open(sam, "Kit's party");
+  laidOut();
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
   const sent = vi.spyOn(sam.api, "act");
   return { ...made, page, sent };
@@ -34,6 +59,20 @@ const toast = () => screen.queryByRole("status")?.textContent;
 const sentTypes = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map(([command]) => (command as Command).type);
 const wait = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
 const said = () => document.querySelector("[aria-live]")?.textContent;
+
+/** A mouse with its button down, as it is from press to release. */
+const mouse = { pointerType: "mouse", button: 0, buttons: 1, isPrimary: true };
+const press = (target: Element, y: number, more: object = mouse) => fireEvent.pointerDown(target, { ...more, clientX: 100, clientY: listTop + y });
+const moveTo = (y: number, x = 100, more: object = mouse) => fireEvent.pointerMove(window, { ...more, clientX: x, clientY: listTop + y });
+const release = (y: number, x = 100, more: object = mouse) => fireEvent.pointerUp(window, { ...more, clientX: x, clientY: listTop + y });
+
+/** A mouse drag from the row with these words, to `y` from the list's top. */
+function drag(page: ReturnType<typeof within>, words: string, from: number, to: number, x = 100) {
+  press(page.getByRole("button", { name: words }), from);
+  moveTo(from + 10);
+  moveTo(to, x);
+  release(to, x);
+}
 
 async function josLines(jo: FakeBackend, projectId: ProjectId) {
   const page = await jo.api.project(fakeHome.id, projectId);
@@ -64,6 +103,21 @@ function moveBy(page: ReturnType<typeof within>, words: string, steps: number) {
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
 }
 
+test("a mouse drag moves the line: one move sent, the toast says where, and Jo sees the new order", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, sent, projectId } = await samsPage(sam);
+  press(page.getByRole("button", { name: "Pay deposit" }), 20);
+  moveTo(30);
+  moveTo(50);
+  expect(said()).toBe("Pay deposit, under Food, 1 of 3");
+  release(50);
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["moveLines"]);
+  expect(rows()).toEqual(["Food", "Pay deposit", "Cake", "Crisps"]);
+  expect(toast()).toBe("Moved Pay deposit to Food.Undo");
+  expect(await josLines(jo, projectId)).toEqual(["Food", "Pay deposit", "Cake", "Crisps"]);
+});
+
 test("the line just moved is marked where it landed, for a moment", async () => {
   const { sam } = samAndJo();
   const { page } = await samsPage(sam);
@@ -73,6 +127,82 @@ test("the line just moved is marked where it landed, for a moment", async () => 
   expect(landed()).toBe("Pay deposit");
   await wait(3);
   expect(landed()).toBeUndefined();
+});
+
+test("a press that moves less than 5 px is a click: the menu opens and nothing moves", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  const cake = page.getByRole("button", { name: "Cake" });
+  press(cake, 100);
+  moveTo(104);
+  release(104);
+  fireEvent.click(cake);
+  expect(screen.getByRole("button", { name: "Move" })).toBeDefined();
+  expect(said()).toBe("");
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("after a drag, the click the mouse ends with doesn't open the menu", async () => {
+  const { sam } = samAndJo();
+  const { page } = await samsPage(sam);
+  const cake = page.getByRole("button", { name: "Cake" });
+  drag(page, "Cake", 100, 150);
+  fireEvent.click(cake);
+  expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
+});
+
+test.each([
+  ["a finger", { pointerType: "touch", button: 0, buttons: 1, isPrimary: true }],
+  ["a pen", { pointerType: "pen", button: 0, buttons: 1, isPrimary: true }],
+])("%s on a row never starts a move, so scrolling is never taken over", async (_what, pointer) => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  press(page.getByRole("button", { name: "Pay deposit" }), 20, pointer);
+  moveTo(60, 100, pointer);
+  moveTo(150, 100, pointer);
+  release(150, 100, pointer);
+  await wait(0.1);
+  expect(said()).toBe("");
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("the tick box keeps its own click: a drag can't start there", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  press(page.getByRole("button", { name: "Tick Cake" }), 100);
+  moveTo(110);
+  moveTo(10);
+  release(10);
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["where it was", 20, 100],
+  ["outside the page", 140, 500],
+])("dropped %s, the line goes back and nothing is sent", async (_what, y, x) => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  drag(page, "Pay deposit", 20, y, x);
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sent).not.toHaveBeenCalled();
+  expect(toast()).toBeUndefined();
+});
+
+test("Escape in the middle of a drag puts the line back, with nothing sent", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  press(page.getByRole("button", { name: "Crisps" }), 140);
+  moveTo(150);
+  moveTo(10);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  release(10);
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sent).not.toHaveBeenCalled();
 });
 
 test("Move in the menu: the line lifts, ↑ and ↓ move it, it's said where it is, and Done sends one move", async () => {
@@ -122,6 +252,23 @@ test("Escape puts a lifted line back, with nothing sent", async () => {
   expect(sent).not.toHaveBeenCalled();
 });
 
+test("a lifted line can be dragged with a finger, and stays lifted until Done", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  moveInMenu(page, "Crisps");
+  const touch = { pointerType: "touch", button: 0, buttons: 1, isPrimary: true };
+  press(page.getByRole("button", { name: "Crisps" }), 140, touch);
+  moveTo(130, 100, touch);
+  moveTo(10, 100, touch);
+  expect(said()).toBe("Crisps, at the top, 1 of 2");
+  release(10, 100, touch);
+  await wait(1);
+  expect(sent).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await wait(0.1);
+  expect(rows()).toEqual(["Crisps", "Pay deposit", "Food", "Cake"]);
+});
+
 const sections: [string, LineKind][] = [
   ["Pay deposit", "tick"],
   ["Food", "heading"],
@@ -145,6 +292,22 @@ test("a heading takes its section, shown folded while it moves, and lands only b
   expect(toast()).toBe("Moved Food and its 1 line to the end.Undo");
   expect(sentTypes(sent)).toEqual(["moveLines"]);
   expect(await josLines(jo, projectId)).toEqual(["Pay deposit", "Gifts", "Card", "Food", "Cake"]);
+});
+
+test("a heading dragged into the middle of a section goes to the nearest place between sections", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam, sections);
+  press(page.getByRole("button", { name: "Food" }), 50);
+  moveTo(60);
+  // Folded, Food is one row: Pay deposit 0, Food 40, Gifts 80, Card 120. 95 is under Gifts, inside its section.
+  moveTo(95);
+  expect(said()).toBe("Food and its 1 line, above Gifts");
+  moveTo(150);
+  expect(said()).toBe("Food and its 1 line, at the end");
+  release(150);
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["moveLines"]);
+  expect(rows()).toEqual(["Pay deposit", "Gifts", "Card", "Food", "Cake"]);
 });
 
 test.each([
@@ -335,6 +498,36 @@ test("a refused Undo of a tick, where Jo's newest change is a move, says Jo chan
   expect(page.getByText("Jo has changed this since, so nothing was changed.")).toBeDefined();
 });
 
+test.each([
+  ["the mouse button comes up off the window", () => moveTo(60, 100, { ...mouse, buttons: 0 })],
+  ["the window loses focus", () => fireEvent.blur(window)],
+])("a drag stops when %s: the line goes back, nothing is sent", async (_what, stop) => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  press(page.getByRole("button", { name: "Pay deposit" }), 20);
+  moveTo(30);
+  moveTo(50);
+  stop();
+  moveTo(120);
+  await wait(0.1);
+  expect(said()).toBe("");
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("Escape mid-drag, then letting go, opens no menu", async () => {
+  const { sam } = samAndJo();
+  const { page } = await samsPage(sam);
+  const cake = page.getByRole("button", { name: "Cake" });
+  press(cake, 100);
+  moveTo(110);
+  moveTo(150);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  release(150);
+  fireEvent.click(cake);
+  expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
+});
+
 test("Ctrl+Z does nothing while a line's menu is open", async () => {
   const { sam } = samAndJo();
   const { page, sent } = await samsPage(sam);
@@ -416,4 +609,64 @@ test("a refused Undo of a section's move, where Jo has added a line to it since,
   await wait(0.1);
   expect(toast()).toBe("Jo has changed this since, so nothing was changed.");
   expect(page.queryByText(/since, so nothing was changed/u)).toBeNull();
+});
+
+test("a section too big to move, dragged, goes back as it was: the toast says why, and nothing is sent", async () => {
+  const { sam } = samAndJo();
+  const many = Array.from({ length: 97 }, (_, n): [string, LineKind] => [`Guest ${n + 1}`, "plain"]);
+  const { page, sent } = await samsPage(sam, [["Pay deposit", "tick"], ["Guests", "heading"], ...many]);
+  drag(page, "Guests", 50, 5);
+  await wait(0.1);
+  expect(toast()).toBe("Too many lines to move at once");
+  expect(rows().slice(0, 2)).toEqual(["Pay deposit", "Guests"]);
+  expect(said()).toBe("");
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("a section too big to move, dragged and let go over its own row, opens no menu", async () => {
+  const { sam } = samAndJo();
+  const many = Array.from({ length: 97 }, (_, n): [string, LineKind] => [`Guest ${n + 1}`, "plain"]);
+  const { page } = await samsPage(sam, [["Guests", "heading"], ...many]);
+  const guests = page.getByRole("button", { name: "Guests" });
+  press(guests, 10);
+  moveTo(20);
+  release(20);
+  fireEvent.click(guests);
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test("a line Jo drops mid-drag: letting go opens no menu, and sends nothing", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, sent, projectId, added } = await samsPage(sam);
+  press(page.getByRole("button", { name: "Cake" }), 100);
+  moveTo(110);
+  moveTo(90);
+  expect(await jo.api.act({ type: "dropLine", id: freshId(), circleId: fakeHome.id, projectId, lineId: added[2]?.lineId as LineId })).toEqual({ outcome: "accepted" });
+  document.dispatchEvent(new Event("visibilitychange"));
+  await wait(0.1);
+  // The button comes up over Crisps, now where Cake was: the click it ends with is the drag's.
+  release(90);
+  fireEvent.click(page.getByRole("button", { name: "Crisps" }));
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("a line held at the screen's foot scrolls the page to its end, and no further", async () => {
+  const { sam } = samAndJo();
+  const { page } = await samsPage(sam);
+  // A screen 800 px tall on a page 900 px long: 100 px to scroll, from the top.
+  let scrolled = 0;
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+  vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrolled);
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(900);
+  vi.spyOn(window, "scrollBy").mockImplementation(((_x: number, y: number) => {
+    scrolled += y;
+  }) as typeof window.scrollBy);
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((step) => setTimeout(() => step(Date.now()), 16) as unknown as number);
+  press(page.getByRole("button", { name: "Pay deposit" }), 20);
+  moveTo(30);
+  moveTo(790 - listTop);
+  await wait(2);
+  expect(scrolled).toBe(100);
+  release(790 - listTop);
 });

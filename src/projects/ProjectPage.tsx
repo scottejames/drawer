@@ -8,6 +8,7 @@ import { LineEditor } from "./LineEditor";
 import { LineShown, LinkTo, lineSays } from "./LineShown";
 import { movedSaid, whereSaid } from "./moving";
 import type { useUndoable } from "./undoable";
+import { useDrag } from "./use-drag";
 import { MoveButtons, useMove } from "./use-move";
 import type { Projects } from "./use-projects";
 import { addedRuns, dayWord, dayWordOf } from "./who-when";
@@ -172,6 +173,7 @@ export function ProjectPage({
       });
     },
   });
+  const drag = useDrag(move, list, () => projects.tell({ text: "Too many lines to move at once", projectId, inToast: true }));
   const { moving } = move;
   const holding = editing !== undefined || moving !== undefined;
   if (holding && keptOrder === undefined) setKeptOrder(new Map(current.map((line) => [line.id, line.position])));
@@ -253,7 +255,7 @@ export function ProjectPage({
       {status === "ready" && page?.outcome === "found" && (lines.length > 0 || (editable && addBox)) && (
         <ul
           ref={list}
-          className={moving ? "page moving" : "page"}
+          className={["page", editable && editing === undefined && "movable", moving && "moving", drag.dragging && "dragging"].filter(Boolean).join(" ")}
           style={moving && { minHeight: moving.height }}
           aria-label="Lines"
         >
@@ -293,6 +295,7 @@ export function ProjectPage({
                 data-line={line.id}
                 hidden={!lifted && moving?.lines.includes(line)}
                 className={["line", line.kind, lifted && "lifted", landed.includes(line.id) && "landed"].filter(Boolean).join(" ")}
+                onPointerDown={editable && editing === undefined ? (event) => drag.press(event, line) : undefined}
               >
                 {archived ? (
                   <span className="words">
@@ -312,7 +315,7 @@ export function ProjectPage({
                     typing={typed}
                     said={byLine && notice?.lineId === line.id ? said : undefined}
                     members={forList(line)}
-                    onMove={move.liftable(line) ? () => (setEditing(undefined), move.lift(line)) : undefined}
+                    onMove={move.liftable(line) ? () => (setEditing(undefined), move.lift(line, "menu")) : undefined}
                     onClose={(saved) => {
                       closedEditor.current = line.id;
                       setEditing(undefined);
@@ -366,7 +369,7 @@ export function ProjectPage({
                         Undo
                       </button>
                     )}
-                    {lifted && <MoveButtons moving={moving} onNudge={move.nudge} onCancel={move.cancel} onDone={move.done} />}
+                    {lifted && moving.by === "menu" && <MoveButtons moving={moving} onNudge={move.nudge} onCancel={move.cancel} onDone={move.done} />}
                   </>
                 )}
                 {byLine && notice?.lineId === line.id && editing !== line.id && said}
