@@ -1,6 +1,8 @@
 // Dates as people type them (ADR 0005's table, P14): plain code, never AI. A date is wall-clock, in the Circle's
 // time zone (MODEL §1.7), never an instant: "Tue 12 Jan" is the same day for everyone in the Circle.
 
+import { without } from "./words";
+
 declare const kind: unique symbol;
 /** A day as `YYYY-MM-DD`, in the Circle's time zone. Never JavaScript's `Date` (glossary: Date). */
 export type LocalDate = string & { readonly [kind]: "LocalDate" };
@@ -42,13 +44,16 @@ const weekday = String.raw`(?:(monday|mon|tuesday|tues|tue|wednesday|weds|wed|th
 const named = new RegExp(String.raw`(?<![\p{L}\p{N}])${weekday}(\d{1,2})(?:st|nd|rd|th)?\s+(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)(?:,?\s+(\d{4}))?(?![\p{L}\p{N}])`, "giu");
 /** d/m/yyyy, always UK order, the year in full. */
 const slashed = new RegExp(String.raw`(?<![\p{L}\p{N}/])${weekday}(\d{1,2})/(\d{1,2})/(\d{4})(?![\p{N}/])`, "giu");
+/** A word right before a date that only says "this date". "before", "after", "until" and "from" say more, so they stay. */
+const linkingWord = /(?<=^|[\s([])(?:by|on|due|for)\s+$/iu;
 /** What comes right before a day that ends a range: a day number and a dash ("12-", "Mon 12th – "). */
 const rangeStart = new RegExp(String.raw`(?<![\p{L}\p{N}])${weekday}\d{1,2}(?:st|nd|rd|th)?\s*[-–—]\s*$`, "iu");
 
 /**
  * The one date in the words, if they hold exactly one. With no year it's the next such day coming, today counting, so
- * only a date typed with its year can be past. More than one date, the end of a range ("12-14 Jan"), a wrong
- * weekday or a day before `today` isn't used, and `why` says so, in that order. Read once, as a line is added.
+ * only a date typed with its year can be past. More than one date, the end of a range ("12-14 Jan"), a day there
+ * isn't ("30 Feb"), a wrong weekday or a day before `today` isn't used, and `why` says so, in that order. A date used
+ * comes out of the words with one linking word just before it. Read once, as a line is added.
  */
 export function readDate(words: string, today: LocalDate): DateRead | undefined {
   const found = [...words.matchAll(named), ...words.matchAll(slashed)];
@@ -60,18 +65,11 @@ export function readDate(words: string, today: LocalDate): DateRead | undefined 
   if (range) return { why: `${words.slice(range.index, match.index + typed.length)} is a range` };
   const monthIndex = Number.isNaN(Number(month)) ? months.findIndex((each) => each.toLowerCase() === month?.slice(0, 3).toLowerCase()) : Number(month) - 1;
   const date = dayOf(Number(dayText), monthIndex, year === undefined ? undefined : Number(year), today);
-  if (date === undefined) return undefined;
+  if (date === undefined) return { why: `${typed} isn't a day` };
   const actual = weekdays[new Date(Date.parse(date)).getUTCDay()] ?? "";
   if (typedWeekday !== undefined && !actual.toLowerCase().startsWith(typedWeekday.slice(0, 3).toLowerCase())) return { why: `${dayMonth(date, today)} is a ${actual}` };
   if (date < today) return { why: `${dayMonth(date, today)} is past` };
-  return { date, words: joined(words.slice(0, match.index), words.slice(match.index + typed.length)) };
-}
-
-/** The words either side of a date taken out: one space between them, none before punctuation. Nothing else changes. */
-function joined(before: string, after: string): string {
-  const [left, right] = [before.trimEnd(), after.trimStart()];
-  if (left === "" || right === "") return left + right;
-  return /^[,.;:!?)]/u.test(right) ? left + right : `${left} ${right}`;
+  return { date, words: without(words.slice(0, match.index).replace(linkingWord, ""), words.slice(match.index + typed.length)) };
 }
 
 /**

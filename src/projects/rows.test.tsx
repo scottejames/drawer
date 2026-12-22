@@ -192,7 +192,7 @@ describe("For you", () => {
     expect(await screen.findByRole("button", { name: "Winter tyres 1 for you" })).toBeDefined();
   });
 
-  test("Sam types '@Jo' anywhere: only the '@' comes out, and on Jo's phone it's For you, and counted (R3)", async () => {
+  test("Sam types '@Jo' at the start or in the middle: on Jo's phone it's For you, and counted (R3)", async () => {
     const { sam, jo } = samAndJo();
     await pageBy(sam, "Winter tyres", []);
     await open(sam, "Winter tyres");

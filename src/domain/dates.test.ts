@@ -6,8 +6,8 @@ const day = (text: string) => text as LocalDate;
 const today = day("2026-12-16");
 
 describe("reading a date from the words (P14: plain code, UK order)", () => {
-  // The date comes out of the words and nothing else is tidied (line-model reset, Scott, 17 Dec, #95): the two sides
-  // join with one space, or none before punctuation.
+  // The date comes out of the words, with one linking word just before it and what it leaves at the end (#104): the
+  // two sides join with one space, or none before punctuation.
   test.each([
     ["Dentist 12 Jan", "2027-01-12", "Dentist"],
     ["Dentist 12th January", "2027-01-12", "Dentist"],
@@ -17,10 +17,10 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
     ["Van 9/1/2027", "2027-01-09", "Van"],
     ["Van Sat 09/01/2027", "2027-01-09", "Van"],
     ["dentist 12 JAN", "2027-01-12", "dentist"],
-    ["Pay by 12 Jan", "2027-01-12", "Pay by"],
+    ["Pay by 12 Jan", "2027-01-12", "Pay"],
     ["Sat 9 Jan Book a van", "2027-01-09", "Book a van"],
     ["Dentist Sat 15 Jan 2028, Oakfield", "2028-01-15", "Dentist, Oakfield"],
-    ["Party on Sat 9 Jan.", "2027-01-09", "Party on."],
+    ["Party on Sat 9 Jan.", "2027-01-09", "Party"],
     ["Ring  GARAGE  12 Jan", "2027-01-12", "Ring  GARAGE"],
     ["Sat 9 Jan", "2027-01-09", ""],
     // Today isn't past.
@@ -36,14 +36,21 @@ describe("reading a date from the words (P14: plain code, UK order)", () => {
     ["d/m with a short year", "Pay 9/1/27"],
     ["a month first (US order)", "Dentist Jan 12"],
     ["a relative word", "Dentist tomorrow"],
-    ["a day that doesn't exist", "Pay 31/2/2027"],
-    ["a 29 Feb typed in a year with none", "Pay 29 Feb 2027"],
-    // Review 2, finding 3: years are 1000 to 9999, the years a `LocalDate` holds.
-    ["a year under 1000", "Dentist 15 Jan 0999"],
-    ["a year under 1000, d/m", "Dentist 15/1/0999"],
-    ["a month that doesn't exist", "Pay 9/13/2027"],
   ])("%s: no date (%j)", (_what, words) => {
     expect(readDate(words, today)).toBeUndefined();
+  });
+
+  test.each([
+    ["a day that doesn't exist", "Buy a hose 30 Feb", "30 Feb isn't a day"],
+    ["its weekday typed too", "Pay Sat 30 Feb", "Sat 30 Feb isn't a day"],
+    ["d/m/yyyy", "Pay 31/2/2027", "31/2/2027 isn't a day"],
+    ["a 29 Feb typed in a year with none", "Pay 29 Feb 2027", "29 Feb 2027 isn't a day"],
+    ["a month that doesn't exist", "Pay 9/13/2027", "9/13/2027 isn't a day"],
+    // Years are 1000 to 9999, the years a `LocalDate` holds.
+    ["a year under 1000", "Dentist 15 Jan 0999", "15 Jan 0999 isn't a day"],
+    ["a year under 1000, d/m", "Dentist 15/1/0999", "15/1/0999 isn't a day"],
+  ])("%s isn't used, and says why (#98): %j", (_what, words, why) => {
+    expect(readDate(words, today)).toEqual({ why });
   });
 
   test("a time stays in the words: '3pm' is no part of the date", () => {

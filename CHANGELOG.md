@@ -2,7 +2,15 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
-## Slice 3b decided (22 Dec 2026; docs only, nothing built yet)
+## Line rules tidied (22 Dec 2026, slice 3b)
+Only how a new line is read on Add changes: saved lines are never read again. No schema change.
+- **A date comes out whole, and a name at the end** (#104): "-- Book a van 9 Jan @Jo" is "Book a van", Sat 9 Jan, For Jo, and "Pay by 12 Jan" is "Pay", Tue 12 Jan. "by", "on", "due" or "for" just before the date goes with it; "before", "after", "until" and "from" stay. A name anywhere else loses only its "@" ("Ask Jo for the key", "Jo get the van"). What a date or name leaves behind goes too: a comma, dash, colon or empty brackets ("Party (9 Jan)" is "Party"). If nothing would be left, a Tick keeps its words as typed; a Date shows just its day.
+- **A marker alone can't be added** (#96): "--", "-", "—", "waiting on" or "waiting for" with nothing after it leaves Add off. In a paste it has no row, isn't added and isn't counted.
+- **The preview says why for two more** (#98): "30 Feb isn't a day, kept as words" and "@Jo stays as words on a Date".
+- **A paste of one line goes in the box** (#50), line break and all, as if typed, with the same preview; it used to show as a list of one.
+- **A bare link's preview says "Named by its page title once added"** (#97), so the row renaming itself is expected.
+
+## Slice 3b decided (22 Dec 2026; docs only)
 - **The plan** is [`docs/rounds/slice-3b-proposal.md`](docs/rounds/slice-3b-proposal.md): the line rules tidied, then rows, renaming a Project and editing an Idea, Notes, and the next step. Asking someone to agree a date is parked.
 - **ADR 0005 has one current table of cues**, with exactly what comes out of a line's words (#104). MODEL, the glossary and SPEC say the same.
 
