@@ -110,7 +110,7 @@ A Date in one Circle shown in a person's other Circles only as "busy", with no d
 _Avoid_: Shared event, calendar sync
 
 **Change date**:
-Changing a Date's or a Tick's date, in the line's menu: pick the day in its **Date** field (a Tick can also add or remove one), then **Save**. Only the date field changes; the text is never touched (line-model reset, Scott, 17 Dec, #95). The line shows "was 12 Jan" until the end of the next day, from the activity record, with Undo; after Undo then Redo, "was" comes back (#89). It writes no note (P21). In code: `changeLine`, `dateWas`.
+Changing a Date's or a Tick's date, in the line's menu: pick the day in its **Date** field (a Tick can also add or remove one), then **Save**. Only the date field changes; the text is never touched (line-model reset, Scott, 17 Dec, #95). The line shows "was 12 Jan" until the end of the next day, from the activity record, with Undo, whether the date was changed or a Tick's was removed (#101); after Undo then Redo, "was" comes back (#89). Who a Tick is for says "was for Jo" in the same way. It writes no note (P21). In code: `changeLine`, `fieldWas`.
 _Avoid_: Move date (retired 16 Dec), reschedule
 
 **Delete**:
@@ -130,7 +130,7 @@ The `sweeper` Lambda, at 02:00 London time: it erases every line dropped or ende
 _Avoid_: purge, garbage collection, cron job
 
 **Taking back** *(internal)*:
-Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo** for a live mark (a tick, I chased them, Fine by me, a changed date) and **Bring back** for an Archive. A Drop's Undo is only the toast's, for 30 seconds: then the line is off the page, and the nightly clean-up erases it. Straight after an action the toast offers Undo. Later, Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu, and anyone may still take back anything (Scott, 16 Dec). Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
+Undoing an action, straight after it or any time later, from where the thing lives (never a history screen). On screen it's **Undo** for a live mark (a tick, I chased them, Fine by me, any Save in a line's menu) and **Bring back** for an Archive. A Drop's Undo is only the toast's, for 30 seconds: then the line is off the page, and the nightly clean-up erases it. Straight after an action the toast offers Undo. Later, Undo is inline on the line only for whoever made the change; everyone else finds it in the line's menu, and anyone may still take back anything (Scott, 16 Dec). Taking back is itself an action, so it can be taken back: after an Undo the toast says **Undone.** with **Redo**, and after a Redo, **Redone.** with Undo again (ui check, 16 Dec). If someone has changed the thing since, nothing is overwritten: "Jo has changed this since".
 _Avoid_: Take back (retired 16 Dec; it was Fine by me's and I chased them's undo), Cancel the ask, revert, rollback
 
 **Activity** *(internal)*:

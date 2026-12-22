@@ -2,6 +2,13 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Rows (22 Dec 2026, slice 3b)
+No schema change: "was" and Undo come from the activity already stored.
+- **Every Save in a line's menu has the same Undo on the line** (#101), for whoever made it, while it's the line's newest change, until the end of the next day: words, date, For, a Waiting on's name or a link. A tick or a chase after it takes its place; the line's menu still offers it. Only a change of date had it before. It isn't shown when it would be refused (For taken off someone who has left).
+- **Removing a Tick's date says "was Sat 9 Jan"** (#101), as changing it does, and changing or removing For says "was for Jo". Old words are never shown.
+- **The focus stays on the page's lines** (#99): Close on a link goes back to its Change; after Drop, Still waiting? No or "Undo adding it", it goes to the line that takes its place, else the one before, else the page's title. After the Undo on a line, it's on that line. Nothing scrolls and no keyboard opens. If another line's menu opens by itself as one closes (two Saves refused after being offline), the focus goes to that menu.
+- **A short link name ("see") is a full tap**, 44 px wide on a phone (#99), in a row no taller. A heading's buttons sit beside its words: Undo, a link heading's Change, and ↑ ↓ Cancel Done as it moves.
+
 ## Line rules tidied (22 Dec 2026, slice 3b)
 Only how a new line is read on Add changes: saved lines are never read again. No schema change.
 - **A date comes out whole, and a name at the end** (#104): "-- Book a van 9 Jan @Jo" is "Book a van", Sat 9 Jan, For Jo, and "Pay by 12 Jan" is "Pay", Tue 12 Jan. "by", "on", "due" or "for" just before the date goes with it; "before", "after", "until" and "from" stay. A name anywhere else loses only its "@" ("Ask Jo for the key", "Jo get the van"). What a date or name leaves behind goes too: a comma, dash, colon or empty brackets ("Party (9 Jan)" is "Party"). If nothing would be left, a Tick keeps its words as typed; a Date shows just its day.

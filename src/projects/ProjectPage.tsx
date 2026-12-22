@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { byPosition, dateWas, dayLabel, decide, goesAfter, sectionOf, type CircleSnapshot, type Command, keepingOpen, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, type Pasted, projectPage, whereAfter, type Line, type LineId, type PersonId, type Position, type ProjectId } from "../domain";
+import { byPosition, dayLabel, decide, fieldWas, goesAfter, sectionOf, type CircleSnapshot, type Command, keepingOpen, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, type Pasted, projectPage, whereAfter, type Line, type LineId, type PersonId, type Position, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
 import { AddBox, count, type Adding } from "./AddBox";
@@ -9,7 +9,7 @@ import { LineShown, LinkTo, lineSays } from "./LineShown";
 import { movedSaid, whereSaid } from "./moving";
 import type { useUndoable } from "./undoable";
 import { useDrag } from "./use-drag";
-import { MoveButtons, useMove } from "./use-move";
+import { focusRow, MoveButtons, useMove } from "./use-move";
 import type { Projects } from "./use-projects";
 import { addedRuns, dayWord, dayWordOf } from "./who-when";
 
@@ -41,12 +41,19 @@ export function ProjectPage({
   const [opened, setOpened] = useState<Line>();
   const [restored, setRestored] = useState(false);
   const [takenPaste, setTakenPaste] = useState<readonly Pasted[]>();
-  /** The line whose editor just closed: the focus goes back to it, not to the page. */
-  const closedEditor = useRef<LineId>(undefined);
+  const list = useRef<HTMLUListElement>(null);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
+  /**
+   * Where the focus goes once a line's menu closes, first choice first: the line, then, if it's gone, the one that
+   * takes its place, or the nearest before it. With none left, the page's title: never the page itself.
+   */
+  const focusNext = useRef<readonly LineId[]>(undefined);
   useEffect(() => {
-    if (editing !== undefined || closedEditor.current === undefined) return;
-    document.querySelector<HTMLElement>(`[data-line="${closedEditor.current}"] .words`)?.focus({ preventScroll: true });
-    closedEditor.current = undefined;
+    const next = focusNext.current;
+    focusNext.current = undefined;
+    // Another line's menu may have opened as this one closed, and has the focus itself.
+    if (editing !== undefined || next === undefined) return;
+    if (!next.some((id) => focusRow(list.current, id))) pageTitle.current?.focus({ preventScroll: true });
   }, [editing]);
 
   useEffect(() => openPage(projectId), [openPage, projectId]);
@@ -140,7 +147,6 @@ export function ProjectPage({
   }, [pasteShown, projectId, takenPaste]);
   const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
 
-  const list = useRef<HTMLUListElement>(null);
   /** The lines just moved here, marked where they landed for a moment (P20). */
   const [landed, setLanded] = useState<readonly LineId[]>([]);
   useEffect(() => {
@@ -249,7 +255,7 @@ export function ProjectPage({
       <button type="button" className="link back" onClick={onBack}>
         ‹ Projects
       </button>
-      {page?.outcome === "found" && <h2 id="project-title-shown">{page.project.title}</h2>}
+      {page?.outcome === "found" && <h2 id="project-title-shown" ref={pageTitle} tabIndex={-1}>{page.project.title}</h2>}
       {!byLine && said}
       {status === "loading" && <p className="quiet">{projects.failing ? "Waiting for your last change to save first." : "Loading…"}</p>}
       {(status === "notFound" || (status === "ready" && page?.outcome !== "found")) && <p>That isn't in the Drawer any more.</p>}
@@ -286,12 +292,16 @@ export function ProjectPage({
           {lines.flatMap((line) => {
             const run = runs.get(line.id);
             const { chased } = line;
-            const was = dateWas(line, page.activity, today, timeZone);
-            // Your own chase or change of date has its Undo on the line; anyone's is in the line's menu.
-            const undo = reader && ownUndo(line, page.activity, reader, today, timeZone);
+            const was = fieldWas("date", line, page.activity, today, timeZone);
+            const wasFor = fieldWas("todo", line, page.activity, today, timeZone);
+            // Your own chase or Save has its Undo on the line; anyone's is in the line's menu. Not one the server would
+            // refuse: a Tick can't be given back to someone who has left.
+            const own = reader && ownUndo(line, page.activity, reader, today, timeZone);
+            const undo = own && decided({ type: "takeBack", id: freshId(), circleId, activityId: own }, projects.snapshot)?.outcome === "accepted" ? own : undefined;
             // Said against the Circle's today: a changed date, and a Waiting on's since and last chase.
             const meta = [
               line.todo && forName(line.todo),
+              wasFor && `was for ${who(wasFor)}`,
               was && `was ${dayLabel(was, today)}`,
               line.since && `since ${dayWordOf(line.since, today)}`,
               chased && `chased ${dayWordOf(chased, today)}`,
@@ -337,7 +347,8 @@ export function ProjectPage({
                     members={forList(line)}
                     onMove={move.liftable(line) ? () => (setEditing(undefined), move.lift(line, "menu")) : undefined}
                     onClose={(saved) => {
-                      closedEditor.current = line.id;
+                      const at = lines.indexOf(line);
+                      focusNext.current = [...lines.slice(at), ...lines.slice(0, at).toReversed()].map((each) => each.id);
                       setEditing(undefined);
                       if (saved) setTouched(line.id);
                     }}
@@ -385,7 +396,7 @@ export function ProjectPage({
                       </button>
                     )}
                     {undo && !lifted && (
-                      <button type="button" className="btn btn-secondary btn-compact" onClick={() => takeBack("Undone.", undo, true)}>
+                      <button type="button" className="btn btn-secondary btn-compact" onClick={() => (focusRow(list.current, line.id), takeBack("Undone.", undo, true))}>
                         Undo
                       </button>
                     )}

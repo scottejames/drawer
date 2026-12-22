@@ -62,6 +62,85 @@ test("on the phone, list items sit one tap apart: each a full 44 px tap, with no
   expect(room.above).toBeGreaterThan(room.below);
 });
 
+/** Adds lines to the open page, then shuts the add box. */
+async function addLines(page: Page, lines: string[]) {
+  await page.getByRole("button", { name: "+ Add a line" }).click();
+  const box = page.getByLabel("Add a line");
+  for (const line of lines) {
+    await box.fill(line);
+    await box.press("Enter");
+  }
+  await page.getByRole("button", { name: "Close" }).click();
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+const apart = (one: Box, other: Box) => one.x + one.width <= other.x || other.x + other.width <= one.x || one.y + one.height <= other.y || other.y + other.height <= one.y;
+
+test("on the phone, a link named 'see' is a full 44 px tap, its row no taller, and it covers nothing else on the row (#99)", async ({ page }) => {
+  await picnicPage(page);
+  await addLines(page, ["-- see https://example.com/tickets 9 Jan 2099", "see https://example.com/map"]);
+
+  const plain = await rowBox(page, "Izzy and Theo");
+  for (const see of [row(page, "Fri 9 Jan 2099"), row(page, "see").last()]) {
+    const link = await see.getByRole("link", { name: "see" }).boundingBox();
+    if (!link) throw new Error("no link see");
+    expect(link.width).toBeGreaterThanOrEqual(44);
+    expect(link.height).toBeGreaterThanOrEqual(44);
+    expect((await see.boundingBox())?.height).toBeLessThanOrEqual(plain.height + 1);
+    for (const other of await see.locator("button, .day").all()) {
+      const beside = await other.boundingBox();
+      if (!beside) throw new Error("nothing beside the link");
+      expect(apart(link, beside), await other.textContent() ?? "").toBe(true);
+    }
+  }
+  await page.screenshot({ path: "test-results/short-link.png" });
+});
+
+test("on the phone, a Save's Undo fits on a Heading's, a link's and a list item's row, none taller for it, with nothing off the edge (#101)", async ({ page }) => {
+  await picnicPage(page);
+  await addLines(page, ["Book the hall https://example.com/hall", "Venue https://example.com/venue:"]);
+
+  for (const [opens, name, words] of [
+    ["Food", "Words only", "Picnic food"],
+    ["Change Book the hall", "Link name, words only", "Book the big hall"],
+    ["Sam and Jo", "Words only", "Sam, and Jo"],
+  ] as const) {
+    const before = await row(page, opens.replace("Change ", "")).boundingBox();
+    await page.getByRole("button", { name: opens, exact: opens === "Food" }).click();
+    await page.getByLabel(name).fill(words);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(row(page, words).getByRole("button", { name: "Undo" })).toBeVisible();
+    expect((await rowBox(page, words)).height).toBeLessThanOrEqual((before?.height ?? 0) + 1);
+  }
+  // Beside the heading's words, not up in the room above them.
+  const heading = await page.getByRole("heading", { name: "Picnic food" }).getByRole("button").boundingBox();
+  const undo = await row(page, "Picnic food").getByRole("button", { name: "Undo" }).boundingBox();
+  expect(undo?.y).toBeCloseTo(heading?.y ?? 0, 0);
+  const venue = await page.getByRole("link", { name: "Venue" }).boundingBox();
+  const change = await page.getByRole("button", { name: "Change Venue" }).boundingBox();
+  expect(change?.y).toBeCloseTo(venue?.y ?? 0, 0);
+  expect(await page.locator("html").evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: "test-results/save-undo.png" });
+});
+
+test("on the phone, a Drop moves the focus to the next line with no scroll, and into no box that would bring up the keyboard (#99)", async ({ page }) => {
+  await picnicPage(page);
+  // Chrome keeps what's below in place as the menu goes, by scrolling; Safari has no such anchoring, so nothing should.
+  await page.addStyleTag({ content: "html { overflow-anchor: none; }" });
+  // So short a screen that the menu's top, where the next line will be, is above it: a scrolling focus would show.
+  await page.setViewportSize({ width: 390, height: 180 });
+  await page.getByRole("button", { name: "Izzy and Theo" }).click();
+  await page.getByRole("button", { name: "Drop" }).evaluate((drop) => drop.scrollIntoView({ block: "center" }));
+  const scrolled = () => page.locator("html").evaluate((html) => html.scrollTop);
+  const before = await scrolled();
+  expect(before).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Drop" }).click();
+  await expect(page.getByRole("button", { name: "Ellie and Kit" })).toBeFocused();
+  // The page got shorter as the menu went, which can only bring its end up: nothing scrolls it to the focus.
+  const longest = await page.locator("html").evaluate((html) => html.scrollHeight - html.clientHeight);
+  expect(await scrolled()).toBe(Math.min(before, longest));
+});
+
 test("on the phone, the page fills the screen's width as before, with nothing off its edge", async ({ page }) => {
   await picnicPage(page);
 

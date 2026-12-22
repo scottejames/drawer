@@ -14,6 +14,12 @@ interface Lifted {
 }
 
 export const rowIn = (list: HTMLElement | null, id: LineId) => list?.querySelector<HTMLElement>(`[data-line="${id}"]`) ?? undefined;
+/** Focuses a line where its menu opens from (its words, or a link's Change), with no scroll. False if it isn't on the page. */
+export function focusRow(list: HTMLElement | null, id: LineId): boolean {
+  const opens = rowIn(list, id)?.querySelector<HTMLElement>("button.words, .words.linked + .btn");
+  opens?.focus({ preventScroll: true });
+  return Boolean(opens);
+}
 /** A row's top from the list's, as laid out: a shift it's been given to open a gap doesn't count. */
 export const topIn = (list: HTMLElement | null, row: HTMLElement) => row.offsetTop - (list?.offsetTop ?? 0);
 
@@ -139,8 +145,7 @@ export function useMove({
 
   useEffect(() => {
     if (lifted || focusAfter.current === undefined) return;
-    // The words, or a link's Change, as the menu was opened from.
-    rowIn(list.current, focusAfter.current)?.querySelector<HTMLElement>("button.words, .words.linked + .btn")?.focus({ preventScroll: true });
+    focusRow(list.current, focusAfter.current);
     focusAfter.current = undefined;
   });
 
