@@ -49,6 +49,7 @@ Sam, Jo and Izzy (sim users) discussed four ways to do it on paper, in character
 ### D7. Undoing an unexpected move *(Scott, 19 Dec: "we need a way to undo an unexpected move"; confirmed the same day)*
 - **The toast names what moved and where:** "Moved Pay deposit to Food · Undo". It stays for **30 seconds**, like a Drop's, not 6.
 - **Ctrl+Z (⌘Z on a Mac)** on a computer undoes your last move on this page while you're still on it, even after the toast has gone. It only undoes moves, never typing (a text box keeps its own Ctrl+Z).
+- **Amended 22 Dec 2026 (Scott, issue #118): Ctrl+Z undoes your newest move or Drop.** A Drop you made on this page counts only while its toast row still offers Undo (30 seconds, or less if it's been taken back already); Ctrl+Z then does exactly what that Undo does, and its row turns to "Undone. Redo" the same way. A Drop past that isn't a candidate at all, so Ctrl+Z goes on to the move before it, as it does past a refused move. A Drop brought back and then Redone counts again while its "Redone." row offers Undo (6 seconds), as a Redone move does (Scott, 22 Dec). Never in a text box, a line's menu or mid-move, as before. Still waiting? No is left out.
 - **Later, from the line:** its menu says "Moved by Jo, Sat" with **Undo that move** while the move is the line's last change, so a move someone else made can be taken back too (anyone may take back anything, decision 33).
 - **A section moved by mistake comes back in one step:** Undo puts every line of it back.
 

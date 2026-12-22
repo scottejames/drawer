@@ -74,6 +74,22 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("button", { name: "Move" })).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  test("Sam drops a line by mistake: Ctrl+Z brings it back, as the toast's Undo would (issue #118)", async ({ page }) => {
+    const errors = watchErrors(page);
+    await partyPage(page);
+    await page.getByRole("button", { name: "Cake" }).click();
+    await page.getByRole("button", { name: "Drop" }).click();
+    await expect(rows(page)).toHaveText(["Pay deposit", "Food", "Crisps"]);
+    // The last Add's row may still show beside it.
+    await expect(page.getByRole("status")).toContainText("Dropped Cake.Undo");
+
+    await page.keyboard.press("Control+z");
+    await expect(rows(page)).toHaveText(["Pay deposit", "Food", "Cake", "Crisps"]);
+    await expect(page.getByRole("status")).toContainText("Undone.Redo");
+    await expect(page.getByRole("status")).not.toContainText("Dropped Cake.");
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("on a laptop, with the add box open under the lines", () => {

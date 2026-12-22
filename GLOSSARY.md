@@ -122,7 +122,7 @@ Removing a line from a project page, for good (Scott, 18 Dec 2026: "deleted mean
 _Avoid_: Delete, Remove, Bring back (for a line)
 
 **Move**:
-Putting a line, or a heading with its section, somewhere else on the same page (ADR 0007, Scott, 19 Dec 2026). On a computer, drag the line itself (a faint ⋮⋮ grip shows on hover); on a phone, or with the keyboard, **Move** in the line's menu, then drag it or use ↑ and ↓, and **Done**. A heading takes its section with it and lands only between sections. The line keeps everything but its place. The toast names it ("Moved Pay deposit to Food") with **Undo** for 30 seconds; on a computer Ctrl+Z undoes your last move on the page; later the line's menu says "Moved by Jo, Sat" with **Undo that move**. In code: `moveLines`, `line.moved`.
+Putting a line, or a heading with its section, somewhere else on the same page (ADR 0007, Scott, 19 Dec 2026). On a computer, drag the line itself (a faint ⋮⋮ grip shows on hover); on a phone, or with the keyboard, **Move** in the line's menu, then drag it or use ↑ and ↓, and **Done**. A heading takes its section with it and lands only between sections. The line keeps everything but its place. The toast names it ("Moved Pay deposit to Food") with **Undo** for 30 seconds; on a computer Ctrl+Z undoes your last move on the page, or your last Drop while its toast still offers Undo (22 Dec); later the line's menu says "Moved by Jo, Sat" with **Undo that move**. In code: `moveLines`, `line.moved`.
 _Avoid_: reorder (in product language), drag (for the action), rearrange
 
 **Nightly clean-up** *(internal)*:

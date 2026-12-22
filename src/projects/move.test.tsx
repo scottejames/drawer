@@ -1,6 +1,6 @@
 // Moving lines (ADR 0007): on a computer, drag the line itself with the mouse; on a phone or with the keyboard, Move
 // in the line's menu, then ↑ and ↓ and Done. A heading takes its section. The toast says what moved and where, with
-// Undo for 30 seconds; Ctrl+Z undoes your last move on the page; later, the line's menu.
+// Undo for 30 seconds; Ctrl+Z undoes your last move on the page, or a Drop while its Undo lasts; later, the line's menu.
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { positionBetween, type ActivityId, type Command, type LineId, type LineKind, type ProjectId } from "../domain";
@@ -481,6 +481,120 @@ test("Ctrl+Z after a move the server refused undoes the move before it, not noth
   await wait(0.1);
   expect(sentTypes(sent)).toEqual(["moveLines", "moveLines", "takeBack"]);
   expect(rows()).toEqual(["Crisps", "Pay deposit", "Food", "Cake"]);
+});
+
+/** Drop in the line's menu. */
+function drop(page: ReturnType<typeof within>, words: string) {
+  fireEvent.click(page.getByRole("button", { name: words }));
+  fireEvent.click(screen.getByRole("button", { name: "Drop" }));
+}
+
+test("Ctrl+Z brings back a line you've just dropped, as the toast's Undo does, and only once", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, sent, projectId } = await samsPage(sam);
+  drop(page, "Cake");
+  await wait(5);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(toast()).toBe("Undone.Redo");
+  expect(await josLines(jo, projectId)).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["dropLine", "takeBack"]);
+});
+
+test("a move, then a Drop: the first Ctrl+Z brings the dropped line back, the second undoes the move", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  moveBy(page, "Pay deposit", 1);
+  await wait(0.1);
+  drop(page, "Cake");
+  await wait(0.1);
+  expect(rows()).toEqual(["Food", "Pay deposit", "Crisps"]);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Food", "Pay deposit", "Cake", "Crisps"]);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sentTypes(sent)).toEqual(["moveLines", "dropLine", "takeBack", "takeBack"]);
+});
+
+test("once a Drop's 30 seconds are up, Ctrl+Z passes it by: the line stays dropped, and the move before it is undone", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  moveBy(page, "Pay deposit", 1);
+  await wait(0.1);
+  drop(page, "Cake");
+  await wait(31);
+  expect(toast()).toBeUndefined();
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Crisps"]);
+  expect(sentTypes(sent)).toEqual(["moveLines", "dropLine", "takeBack"]);
+});
+
+test("a Drop undone and then Redone is still your newest: Ctrl+Z brings the line back, and leaves the move before it", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  moveBy(page, "Pay deposit", 1);
+  await wait(0.1);
+  drop(page, "Cake");
+  await wait(0.1);
+  // The move's row shows too; the Drop's is under it.
+  fireEvent.click(within(screen.getByRole("status")).getAllByRole("button", { name: "Undo" }).at(-1) as HTMLElement);
+  // A row that has just changed ignores a click for a moment, so a double-click on Undo isn't also a Redo.
+  await wait(1);
+  fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
+  await wait(0.1);
+  expect(rows()).toEqual(["Food", "Pay deposit", "Crisps"]);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Food", "Pay deposit", "Cake", "Crisps"]);
+  expect(sentTypes(sent)).toEqual(["moveLines", "dropLine", "takeBack", "takeBack", "takeBack"]);
+});
+
+test("two Drops: Ctrl+Z brings back the newest, then the other", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  drop(page, "Cake");
+  await wait(0.1);
+  drop(page, "Crisps");
+  await wait(0.1);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Crisps"]);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Cake", "Crisps"]);
+  expect(sentTypes(sent)).toEqual(["dropLine", "dropLine", "takeBack", "takeBack"]);
+});
+
+test("a Drop of a line already gone (Jo took back adding it) has no Undo, so Ctrl+Z undoes the move before it", async () => {
+  const { sam, jo } = samAndJo();
+  const { page, sent, added } = await samsPage(sam);
+  moveBy(page, "Pay deposit", 1);
+  await wait(0.1);
+  expect(await jo.api.act({ type: "takeBack", id: freshId(), circleId: fakeHome.id, activityId: added[2]?.addId as ActivityId })).toEqual({ outcome: "accepted" });
+  drop(page, "Cake");
+  await wait(0.1);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(rows()).toEqual(["Pay deposit", "Food", "Crisps"]);
+  expect(sentTypes(sent)).toEqual(["moveLines", "dropLine", "takeBack"]);
+});
+
+test("Ctrl+Z in a text box doesn't bring a dropped line back", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  drop(page, "Cake");
+  await wait(0.1);
+  fireEvent.click(page.getByRole("button", { name: "+ Add a line" }));
+  fireEvent.keyDown(page.getByLabelText("Add a line"), { key: "z", ctrlKey: true });
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["dropLine"]);
+  expect(toast()).toBe("Dropped Cake.Undo");
 });
 
 test("a refused Undo of a tick, where Jo's newest change is a move, says Jo changed it, not moved it", async () => {
