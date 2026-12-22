@@ -5,7 +5,7 @@ export type Row = Pick<Line, "kind" | "listItem" | "words" | "todo" | "date" | "
 
 /**
  * A line's text as the row says it, in one string, for what can only take words (a tick box's name, Where's choice):
- * "Waiting on Dan about the quote", "Pay by · Tue 12 Jan".
+ * "Waiting on Dan about the quote", "Pay · Tue 12 Jan".
  */
 export function lineSays(line: Row & Pick<Line, "link">, today: LocalDate): string {
   const said = [linkName(line), line.date && dayLabel(line.date, today)].filter(Boolean).join(" · ");
@@ -14,7 +14,7 @@ export function lineSays(line: Row & Pick<Line, "link">, today: LocalDate): stri
 
 /**
  * The row's words, the same on the page and in the add box's preview (P19): a list item's bullet, "Waiting on Dan",
- * the text or its link, then a dated line's day ("Pay by · Tue 12 Jan"), and the small print under it. The preview's
+ * the text or its link, then a dated line's day ("Pay · Tue 12 Jan"), and the small print under it. The preview's
  * link isn't one yet (`linked` false), so a tap there never leaves the typing.
  */
 export function LineShown({ line, link, today, meta, linked = true }: { line: Row; link: Link | undefined; today: LocalDate; meta: readonly string[]; linked?: boolean }) {

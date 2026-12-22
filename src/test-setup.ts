@@ -11,6 +11,15 @@ window.ResizeObserver = class {
   disconnect() {}
 };
 
+// Nor can it type into a box by command, as the add box does for a one-line paste. Like Chrome (the e2e tests paste for
+// real), this puts the text over the selection, the cursor after it, and says so with an input event.
+document.execCommand = (_command, _ui, text = "") => {
+  const box = document.activeElement;
+  if (!(box instanceof HTMLInputElement)) return false;
+  box.setRangeText(text, box.selectionStart ?? 0, box.selectionEnd ?? 0, "end");
+  return box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+};
+
 // Words kept on this phone (the add box's) are one test's only.
 afterEach(() => localStorage.clear());
 

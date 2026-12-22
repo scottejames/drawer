@@ -884,8 +884,8 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
     ["Dentist 12 Jan", "Dentist · Tue 12 JanPlain"],
     ["-- Book a van 9 Jan", "Book a van · Sat 9 JanPlain"],
     ["waiting on Dan about the quote", "Waiting on Dan about the quotePlain"],
-    ["-- Sort the bins @Sam", "Sort the bins SamFor youPlain"],
-    ["Ring the garage @Sam", "Ring the garage SamFor youPlain"],
+    ["-- Sort the bins @Sam", "Sort the binsFor youPlain"],
+    ["Ring the garage @Sam", "Ring the garageFor youPlain"],
   ]) {
     await addBox.fill(typed ?? "");
     await expect(preview).toHaveText(shown ?? "");
@@ -903,8 +903,8 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
     "Dentist · Tue 12 Jan",
     "Book a van · Sat 9 Jan",
     "Waiting on Dan about the quotesince today",
-    "Sort the bins SamFor you",
-    "Ring the garage SamFor you",
+    "Sort the binsFor you",
+    "Ring the garageFor you",
   ]);
 
   // The menu changes the date only; the text is never touched (#95).
@@ -939,7 +939,7 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
   // Offline, scrolled down the page (household check, 16 Dec): Try again is still in sight, and once back online the
   // change is saved by itself.
   await page.setViewportSize({ width: 390, height: 360 });
-  const garage = page.getByRole("button", { name: "Tick Ring the garage Sam" });
+  const garage = page.getByRole("button", { name: "Tick Ring the garage" });
   await garage.scrollIntoViewIfNeeded();
   await page.context().setOffline(true);
   await garage.click();
@@ -951,19 +951,67 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
   expect(toastBox && alertBox && toastBox.y >= alertBox.y + alertBox.height).toBe(true);
   await page.context().setOffline(false);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(lines(page).nth(4)).toHaveText("✓Ring the garage SamFor you · done by you, today");
-  await page.getByRole("button", { name: "Untick Ring the garage Sam" }).click();
-  await expect(lines(page).nth(4)).toHaveText("Ring the garage SamFor you");
+  await expect(lines(page).nth(4)).toHaveText("✓Ring the garageFor you · done by you, today");
+  await page.getByRole("button", { name: "Untick Ring the garage" }).click();
+  await expect(lines(page).nth(4)).toHaveText("Ring the garageFor you");
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.getByRole("button", { name: "‹ Projects" }).click();
   await expect(page.getByRole("button", { name: "Winter tyres 2 for you" })).toBeVisible();
   // A Tick ticked is no longer counted for you.
   await page.getByRole("button", { name: "Winter tyres 2 for you" }).click();
-  await page.getByRole("button", { name: "Tick Sort the bins Sam" }).click();
-  await expect(lines(page).nth(3)).toHaveText("✓Sort the bins SamFor you · done by you, today");
+  await page.getByRole("button", { name: "Tick Sort the bins" }).click();
+  await expect(lines(page).nth(3)).toHaveText("✓Sort the binsFor you · done by you, today");
   await page.getByRole("button", { name: "‹ Projects" }).click();
   await expect(page.getByRole("button", { name: "Winter tyres 1 for you" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a real paste of one line, its line break and all, is the box's own typing: previewed, rubbed out, typed over and undone like it (#50)", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.clock.install({ time: new Date("2026-12-16T12:00:00Z") });
+  await page.goto("/");
+  await signIn(page, "sam@example.com");
+  await makeProject(page, "Winter tyres");
+  const addBox = page.getByLabel("Add a line");
+  const preview = page.getByRole("group", { name: "Preview" });
+  const addButton = page.getByRole("button", { name: "Add", exact: true });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const pasteReal = async (copied: string) => {
+    await page.evaluate((text) => (globalThis as unknown as { navigator: { clipboard: { writeText(text: string): Promise<void> } } }).navigator.clipboard.writeText(text), copied);
+    await addBox.press("ControlOrMeta+v");
+  };
+  const rubOut = async () => {
+    await addBox.press("ControlOrMeta+a");
+    await addBox.press("Delete");
+    await expect(addBox).toHaveValue("");
+    await expect(preview).toHaveCount(0);
+    await expect(addButton).toBeDisabled();
+  };
+
+  await pasteReal("Pay by 12 Jan\n");
+  await expect(addBox).toHaveValue("Pay by 12 Jan");
+  await expect(preview).toHaveText("Pay · Tue 12 JanPlain");
+  await rubOut();
+
+  await addBox.pressSequentially("ab");
+  await pasteReal("X\n");
+  await expect(preview).toHaveText("abX");
+  await addBox.press("Backspace");
+  await expect(addBox).toHaveValue("ab");
+  await expect(preview).toHaveText("ab");
+  await rubOut();
+
+  await addBox.pressSequentially("Buy milk");
+  await addBox.press("Shift+ControlOrMeta+ArrowLeft");
+  await pasteReal("oats\n");
+  await expect(addBox).toHaveValue("Buy oats");
+  await expect(preview).toHaveText("Buy oats");
+  await addBox.press("ControlOrMeta+z");
+  await expect(addBox).toHaveValue("Buy milk");
+  await expect(preview).toHaveText("Buy milk");
+  await addBox.press("Enter");
+  await expect(lines(page)).toHaveText(["Buy milk"]);
   expect(errors).toEqual([]);
 });
 

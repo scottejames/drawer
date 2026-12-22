@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ClipboardEvent, type FormEvent, type MouseEvent } from "react";
-import { following, goesAfter, lineProblem, pasteLimit, placedAt, placesFor, readPaste, readTyped, splitPaste, type Command, type Line, type LineId, type LocalDate, type Pasted, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
+import { following, goesAfter, lineProblem, needsTitle, pasteLimit, placedAt, placesFor, readPaste, readTyped, splitPaste, type Command, type Line, type LineId, type LocalDate, type Pasted, type PastedLine, type PersonId, type ProjectId, type Reading, type TypedLine, type Where } from "../domain";
 import { freshId } from "../fresh-id";
 import { scrollToShow, visibleArea } from "./in-view";
 import { LineShown, lineSays } from "./LineShown";
@@ -56,7 +56,6 @@ export function AddBox({
   // Read against the line it goes after, so a list carries on.
   const before = page.find((line) => line.id === goesAfter(page, adding.where, adding.after));
   const shown = readTyped({ typed: adding.text, ...(adding.plain && { plain: adding.plain }) }, reading, before);
-  // Blank as the server finds it: nothing, or only invisible characters after a marker.
   const blank = lineProblem(shown) === "noWords";
   const follows = following(page, adding.where, adding.after);
   const headings = page.filter((line) => line.kind === "heading" && line.dropped === undefined);
@@ -113,7 +112,7 @@ export function AddBox({
   }
   const atNow = () => box.current?.getBoundingClientRect().top;
 
-  const newLine = ({ notRead: _notRead, afterListItem: _afterListItem, ...line }: TypedLine, position: Line["position"]): PastedLine => ({ ...line, lineId: freshId(), position });
+  const newLine = ({ notRead: _notRead, nameKept: _nameKept, afterListItem: _afterListItem, ...line }: TypedLine, position: Line["position"]): PastedLine => ({ ...line, lineId: freshId(), position });
 
   /**
    * Adds these lines one after another, says where, and holds the box under the last, with `next` for what follows.
@@ -142,13 +141,20 @@ export function AddBox({
     addLines([shown], (place) => `Added${place}.`, () => ({}));
   }
 
-  /** A paste of several lines is previewed first, in order; a blank one is left out. */
+  /** A paste of several lines is previewed first, in order, without any that has no words. One alone goes in the box, as if typed. */
   function paste(event: ClipboardEvent<HTMLInputElement>) {
     const text = event.clipboardData.getData("text");
     if (!/[\r\n]/.test(text)) return;
     event.preventDefault();
     const pasted = splitPaste(text, reading);
-    if (pasted.length === 0) return;
+    const [first] = pasted;
+    if (first === undefined) return;
+    if (pasted.length === 1) {
+      // Typed in by the browser, so the box's own change handler sees it, and Backspace and Ctrl+Z work on it.
+      if (document.execCommand("insertText", false, first.typed)) return;
+      const { value, selectionStart, selectionEnd } = event.currentTarget;
+      return onChange({ ...adding, text: value.slice(0, selectionStart ?? 0) + first.typed + value.slice(selectionEnd ?? 0), tooLong: false });
+    }
     if (readPaste(pasted, reading).some((line) => lineProblem(line) === "tooLong")) return onChange({ ...adding, tooLong: true });
     onChange({ ...adding, pasted, tooLong: false });
   }
@@ -250,7 +256,7 @@ const keptAsWords = (why: string) => `${why.charAt(0).toUpperCase()}${why.slice(
 
 /**
  * One line as it will look on the page, before Add: the row itself, with Plain beside it while anything was read
- * from the words (or Plain is pressed), and why any part wasn't read.
+ * from the words (or Plain is pressed), why any part wasn't read, and what will name a bare link.
  */
 function Preview({
   line,
@@ -269,7 +275,14 @@ function Preview({
   plainName?: string;
 }) {
   const read = line.kind !== "plain" || line.listItem === true;
-  const reasons = [...(line.afterListItem ? ["After a list item"] : []), ...line.notRead.map(keptAsWords)];
+  const link = line.url === undefined ? undefined : { url: line.url };
+  const reasons = [
+    ...(line.afterListItem ? ["After a list item"] : []),
+    ...line.notRead.map(keptAsWords),
+    ...(line.nameKept ? [`@${line.nameKept} stays as words on a Date`] : []),
+    // The row shows the site till the server has fetched the title.
+    ...(needsTitle({ words: line.words, link }) ? ["Named by its page title once added"] : []),
+  ];
   // The typing stays in the box, so Enter adds rather than taps Plain again.
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   return (
@@ -277,7 +290,7 @@ function Preview({
       <div className={`line ${line.kind} preview`}>
         {line.kind === "tick" && <span className="tick-box" aria-hidden="true" />}
         <span className="words">
-          <LineShown line={line} link={line.url === undefined ? undefined : { url: line.url }} today={today} meta={line.todo ? [forName(line.todo)] : []} linked={false} />
+          <LineShown line={line} link={link} today={today} meta={line.todo ? [forName(line.todo)] : []} linked={false} />
         </span>
         {(read || plain) && (
           <button type="button" className="btn btn-secondary btn-compact" aria-pressed={plain === true} aria-label={plainName} onMouseDown={keepFocus} onClick={onPlain}>

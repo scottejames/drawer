@@ -34,12 +34,11 @@ afterEach(() => vi.useRealTimers());
 describe("the preview: the row as it will look on the page, before Add (P19, #95)", () => {
   test.each([
     ["Dentist 12 Jan", "Dentist · Tue 12 JanPlain"],
-    // Clumsy but predictable: only the date comes out (rule 3).
-    ["Pay by 12 Jan", "Pay by · Tue 12 JanPlain"],
+    ["Pay by 12 Jan", "Pay · Tue 12 JanPlain"],
     ["Sat 9 Jan", "Sat 9 JanPlain"],
     // A date with no year is the next one coming, said with its year when that's far off (#35).
     ["Party 12 Dec", "Party · Sun 12 Dec 2027Plain"],
-    ["-- Book a van 9 Jan @Jo", "Book a van Jo · Sat 9 JanFor JoPlain"],
+    ["-- Book a van 9 Jan @Jo", "Book a van · Sat 9 JanFor JoPlain"],
     ["Ask @Jo for the key", "Ask Jo for the keyFor JoPlain"],
     ["@Sam sort the bins", "Sam sort the binsFor youPlain"],
     ["waiting on Dan about the quote", "Waiting on Dan about the quotePlain"],
@@ -51,6 +50,11 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     ["Dentist Wed 12 Jan", "Dentist Wed 12 Jan12 Jan is a Tuesday, kept as words"],
     ["Dentist 12 Jan or 14 Jan", "Dentist 12 Jan or 14 JanMore than one date, kept as words"],
     ["Ask @Kit for the key", "Ask @Kit for the keyKit isn't a Member, kept as words"],
+    ["-- Buy a hose 30 Feb", "Buy a hose 30 FebPlain30 Feb isn't a day, kept as words"],
+    ["Bring the ladder @Jo 9 Jan", "Bring the ladder @Jo · Sat 9 JanPlain@Jo stays as words on a Date"],
+    ["https://www.pitchup.com/sites", "pitchup.comNamed by its page title once added"],
+    // Words typed with it are its name, for good.
+    ["Good site https://www.pitchup.com/sites", "Good site"],
   ])("%j shows %j", async (typed, shown) => {
     const { sam } = samAndJo();
     await adding(sam);
@@ -66,19 +70,25 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     expect(screen.queryByRole("group", { name: "Preview" })).toBeNull();
   });
 
-  test.each(["\u200b", "-- \u200b", "\u200b:"])("%j is as blank as the server finds it: no preview, and Add is off", async (typed) => {
+  test.each(["\u200b", "-- \u200b", "\u200b:", "--", "-", "—", "waiting on", "Waiting for "])("%j has no words to add: no preview, and Add is off, by Enter too (#96)", async (typed) => {
     const { sam } = samAndJo();
     await adding(sam);
     type(typed);
     expect(screen.queryByRole("group", { name: "Preview" })).toBeNull();
     expect(screen.getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+    fireEvent.submit(box());
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(sam.stored().lines).toEqual([]);
   });
 
-  test("a paste leaves out a line as blank as the server finds it", async () => {
+  test("Jo pastes 12 lines, one of them '--' alone: it has no row, isn't added, and the button counts the 11 (#96)", async () => {
     const { sam } = samAndJo();
     await adding(sam);
-    fireEvent.paste(box(), { clipboardData: { getData: () => "Milk\n-- \u200b\nEggs" } });
-    expect(pastedShown()).toEqual(["Milk", "Eggs"]);
+    const things = Array.from({ length: 11 }, (_, n) => `Thing ${n + 1}`);
+    fireEvent.paste(box(), { clipboardData: { getData: () => [...things.slice(0, 5), "--", ...things.slice(5)].join("\n") } });
+    expect(pastedShown()).toEqual(things);
+    fireEvent.click(screen.getByRole("button", { name: "Add 11 lines" }));
+    await vi.waitFor(() => expect(storedWords(sam)).toEqual(things));
   });
 
   test("Add saves what the preview shows: the text, the kind and its fields", async () => {
@@ -90,14 +100,14 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     }
     await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(5));
     expect(sam.stored().lines.map(({ kind, words, date, todo, waitOn, listItem, since }) => ({ kind, words, date, todo, waitOn, listItem, since }))).toEqual([
-      { kind: "date", words: "Pay by", date: "2027-01-12" },
+      { kind: "date", words: "Pay", date: "2027-01-12" },
       { kind: "waitingOn", words: "about the quote", waitOn: "Dan", since: "2026-12-16" },
-      { kind: "tick", words: "Book a van Jo", date: "2027-01-09", todo: fakeJo },
+      { kind: "tick", words: "Book a van", date: "2027-01-09", todo: fakeJo },
       { kind: "plain", words: "milk", listItem: true },
       { kind: "heading", words: "Garages" },
     ]);
     // On the page as the preview showed it.
-    expect(lines().slice(0, 3)).toEqual(["Pay by · Tue 12 Jan", "Waiting on Dan about the quotesince today", "Book a van Jo · Sat 9 JanFor Jo"]);
+    expect(lines().slice(0, 3)).toEqual(["Pay · Tue 12 Jan", "Waiting on Dan about the quotesince today", "Book a van · Sat 9 JanFor Jo"]);
   });
 
   test("one tap on Plain keeps every word as typed, while the line is typed, and only for that line", async () => {
@@ -127,7 +137,7 @@ describe("the preview: the row as it will look on the page, before Add (P19, #95
     expect(document.activeElement).toBe(box());
     expect(preview().textContent).toBe("-- Ring @Jo:Plain");
     fireEvent.click(plain());
-    expect(preview().textContent).toBe("Ring Jo:For JoPlain");
+    expect(preview().textContent).toBe("RingFor JoPlain");
   });
 
   test("after a Tick, a line with no marker is Plain: only a list item carries on", async () => {
@@ -339,27 +349,60 @@ test(`a paste of more than ${pasteLimit} lines says so and can't be added; ${pas
   await vi.waitFor(() => expect(sam.stored().lines).toHaveLength(pasteLimit));
 });
 
-test("a paste of one line says so in the singular", async () => {
-  const { sam } = samAndJo();
-  await pageBy(sam, "Packing", []);
-  await open(sam, "Packing");
-  fireEvent.click(screen.getByRole("button", { name: "+ Add a line" }));
+describe("a paste holding one line goes in the box, as if typed, with the same preview (#50)", () => {
+  const paste = (text: string) => fireEvent.paste(box(), { clipboardData: { getData: () => text } });
 
-  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\n" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add 1 line" }));
+  test.each(["-- Book a van 9 Jan @Jo\n", "\r\n-- Book a van 9 Jan @Jo\r\n\r\n", "--\n-- Book a van 9 Jan @Jo"])("%j", async (text) => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    paste(text);
+    expect(screen.queryByRole("list", { name: "Pasted lines" })).toBeNull();
+    expect(box().value).toBe("-- Book a van 9 Jan @Jo");
+    expect(preview().textContent).toBe("Book a van · Sat 9 JanFor JoPlain");
+    add();
+    expect(screen.getByRole("status").textContent).toBe("Added at the top.Undo");
+    await vi.waitFor(() => expect(sam.stored().lines).toMatchObject([{ kind: "tick", words: "Book a van", date: "2027-01-09", todo: fakeJo }]));
+  });
 
-  expect(screen.getByRole("status").textContent).toBe("Added 1 line at the top.Undo");
+  test("into words already typed: where the cursor is, over what's selected", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    type("Buy milk today");
+    box().setSelectionRange(4, 8);
+    paste("oat milk\n");
+    expect(box().value).toBe("Buy oat milk today");
+    expect(box().selectionStart).toBe("Buy oat milk".length);
+  });
+
+  test("a browser that can't type it in: the words still land, over what's selected", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    vi.spyOn(document, "execCommand").mockReturnValue(false);
+    type("Buy milk today");
+    box().setSelectionRange(4, 8);
+    paste("oats\n");
+    expect(box().value).toBe("Buy oats today");
+    expect(preview().textContent).toBe("Buy oats today");
+  });
+
+  test("too long: said on Add, as for typing", async () => {
+    const { sam } = samAndJo();
+    await adding(sam);
+    paste(`${"a".repeat(1001)}\n`);
+    add();
+    expect(screen.getByRole("alert").textContent).toBe("A line can be up to 1,000 characters.");
+    expect(sam.stored().lines).toEqual([]);
+  });
 });
 
-test("a paste's words nobody can see are none: a link shows its title, a Date only its day", async () => {
+test("a paste's words nobody can see are none: a link shows its title", async () => {
   const { sam } = samAndJo();
   await adding(sam);
-  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\n\u200b https://www.eastwickfarm.example.com/camping\n\u200b 12 Jan" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add 3 lines" }));
+  fireEvent.paste(box(), { clipboardData: { getData: () => "Tent\n\u200b https://www.eastwickfarm.example.com/camping" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add 2 lines" }));
 
   expect(await screen.findByRole("link", { name: "Title of eastwickfarm.example.com" })).toBeDefined();
-  expect(storedWords(sam)).toEqual(["Tent", "", ""]);
-  expect(lines()).toContain("Tue 12 Jan");
+  expect(storedWords(sam)).toEqual(["Tent", ""]);
 });
 
 test("a pasted bare link gets its title once the paste is saved, as a typed one does", async () => {
