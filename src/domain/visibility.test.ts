@@ -175,6 +175,15 @@ describe("what a Member sees", () => {
     expect(JSON.stringify(projectPage(jo.personId, samsProject.id, snapshot))).not.toContain(ideaId(1));
   });
 
+  // "was for Izzy" (#101) comes from these actions, so whoever gets them must already be given her name.
+  test("For taken off Izzy, who has left: a current Member's page has the action and her name; anyone else gets neither", () => {
+    const unassigned: PageActivity = { id: commandId(1), circleId: home.id, by: sam.personId, at: now, verb: "line.changed", projectId: samsProject.id, lineId: lineId(1), before: { todo: izzy.personId }, after: {}, reworded: true };
+    const snapshot = { ...page([tick(1)]), activity: [unassigned] };
+
+    expect(projectPage(jo.personId, samsProject.id, snapshot)).toMatchObject({ activity: [unassigned], names: expect.arrayContaining([expect.objectContaining({ personId: izzy.personId, name: izzy.name })]) });
+    for (const person of [izzy.personId, kit]) expect(projectPage(person, samsProject.id, snapshot)).toEqual({ outcome: "refused", reason: "notFound" });
+  });
+
   test.each([
     ["a missing Project", homeWith(), sam.personId],
     ["a hidden Project", homeWith({ projects: [{ ...samsProject, removedAt: now }] }), sam.personId],

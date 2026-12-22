@@ -122,7 +122,7 @@ describe("a kind's own fields, and only those", () => {
     fireEvent.click(screen.getByRole("button", { name: "No date" }));
     expect(field("Date").value).toBe("");
     save();
-    await vi.waitFor(() => expect(rows()[0]).toBe("Book a van"));
+    await vi.waitFor(() => expect(rows()[0]).toBe("Book a vanwas Sun 10 JanUndo"));
     expect(stored(sam)?.date).toBeUndefined();
   });
 
@@ -133,14 +133,14 @@ describe("a kind's own fields, and only those", () => {
     expect([...(field("For") as HTMLSelectElement).options].map((option) => option.textContent)).toEqual(["No one", "You", "Jo"]);
     change("For", fakeJo);
     save();
-    await vi.waitFor(() => expect(rows()[0]).toBe("Ring the garageFor Jo"));
+    await vi.waitFor(() => expect(rows()[0]).toBe("Ring the garageFor JoUndo"));
     expect(stored(sam)?.todo).toBe(fakeJo);
 
     fireEvent.click(page.getByRole("button", { name: /^Ring the garage/u }));
     expect(field("For").value).toBe(fakeJo);
     change("For", "");
     save();
-    await vi.waitFor(() => expect(rows()[0]).toBe("Ring the garage"));
+    await vi.waitFor(() => expect(rows()[0]).toBe("Ring the garagewas for JoUndo"));
     expect(stored(sam)?.todo).toBeUndefined();
   });
 
@@ -534,4 +534,100 @@ test("Save and Close give the focus back to the line (ui test 2, N3)", async () 
   change("Words only", "Ring Smiths Garage");
   save();
   await vi.waitFor(() => expect(document.activeElement).toBe(page.getByRole("button", { name: "Ring Smiths Garage" })));
+});
+
+describe("the focus once a line's menu closes is never the page's (#99)", () => {
+  const three: Seed[] = [["Milk", "plain"], ["about the quote", "waitingOn", { waitOn: "Dan" }], ["Venue", "plain", { url: "https://example.com/venue" }]];
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+
+  test.each<[string, Seed]>([
+    ["a link", ["Venue", "plain", { url: "https://example.com/venue" }]],
+    ["a heading that's a link", ["Venue", "heading", { url: "https://example.com/venue" }]],
+  ])("Close on %s: back on its Change", async (_what, seed) => {
+    const { sam } = samAndJo();
+    await samsPage(sam, seed);
+    press("Change Venue");
+    close();
+    expect(focused()).toBe("Change Venue");
+  });
+
+  test.each<[string, string | RegExp, string, string | RegExp]>([
+    ["Drop: the line that takes its place", "Milk", "Drop", /^Waiting on Dan/u],
+    ["Still waiting? No: the line that takes its place", /^Waiting on Dan/u, "Still waiting? No", "Change Venue"],
+    ["Drop of the last line: the one before it", "Change Venue", "Drop", /^Waiting on Dan/u],
+    ["Undo adding it: the line that takes its place", "Milk", "Undo adding it", /^Waiting on Dan/u],
+  ])("%s", async (_what, line, action, next) => {
+    const { sam } = samAndJo();
+    await samsPage(sam, ...three);
+    press(line);
+    press(action);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: next }));
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: next }));
+  });
+
+  test.each([["with the add box shut", false], ["with the add box open, whose box would bring up the keyboard", true]])("Drop of the page's only line, %s: the page's title", async (_what, adding) => {
+    const { sam } = samAndJo();
+    await samsPage(sam, ["Milk", "plain"]);
+    if (adding) press("+ Add a line");
+    press("Milk");
+    press("Drop");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Winter tyres" }));
+  });
+
+  describe("two Saves refused after being offline: Close on the first menu opens the second by itself", () => {
+    async function secondMenu(second: Seed, opens: RegExp) {
+      const { sam, jo } = samAndJo();
+      const { projectId, added } = await pageBy(sam, "Winter tyres", [["Milk", "plain"], second]);
+      await open(sam, "Winter tyres");
+      const [text, , fields] = second;
+      for (const [n, command] of [{ words: "Oat milk" }, { ...fields, words: `${text}, says Jo` }].entries()) expect(await jo.api.act(changeLine(projectId, added[n]?.lineId as LineId, command))).toEqual({ outcome: "accepted" });
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      onTestFinished(() => online.mockRestore());
+      for (const name of ["Milk", opens]) {
+        press(name);
+        change("Words only", "Sam's words");
+        save();
+      }
+      await screen.findByRole("alert");
+      online.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+      // Both answers are in, and the first menu is open.
+      await vi.waitFor(() => expect(document.querySelector("li[data-line]:first-child form.line-editor")).not.toBeNull());
+      await vi.waitFor(() => expect(rows()[1]).toContain("says Jo"));
+      close();
+      await vi.waitFor(() => expect(document.querySelector("li[data-line]:last-child form.line-editor")).not.toBeNull());
+    }
+
+    test("then Move on the second: the focus is on its Done, not back on the first line", async () => {
+      await secondMenu(["Pegs", "plain"], /^Pegs/u);
+      press("Move");
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Done" }));
+    });
+
+    test.each<[string, Seed, RegExp]>([
+      ["a Waiting on", ["about the quote", "waitingOn", { waitOn: "Dan" }], /^Waiting on Dan/u],
+      ["a Date", ["Dentist", "date", { date: "2027-01-12" as LocalDate }], /^Dentist/u],
+    ])("%s: the focus is on the menu itself, in no box that would bring up the keyboard", async (_what, second, opens) => {
+      await secondMenu(second, opens);
+      expect(document.activeElement).toBe(document.querySelector("form.line-editor"));
+    });
+  });
+
+  test("Close on a line Jo dropped meanwhile: the line that takes its place", async () => {
+    const { sam, jo } = samAndJo();
+    const { projectId, lineId } = await samsPage(sam, ...three);
+    press("Milk");
+    expect(await jo.api.act({ type: "dropLine", id: id<ActivityId>(), circleId: fakeHome.id, projectId, lineId })).toEqual({ outcome: "accepted" });
+    // Sam comes back to the app, and the page is read again: his open menu keeps the line there till it's closed.
+    const read = vi.spyOn(sam.api, "project");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    await act(() => read.mock.results[0]?.value as Promise<unknown>);
+    expect(rows()).toHaveLength(3);
+    close();
+    expect(rows()).toHaveLength(2);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Waiting on Dan/u }));
+  });
 });

@@ -92,12 +92,14 @@ export function LineEditor({
     typing("edit", edited);
     return () => typing("edit", false);
   }, [typing, edited]);
+  const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  // A Date or a Waiting on is usually tapped for its buttons or its day, so the keyboard stays down; any other line
-  // is ready to type.
+  // A Date or a Waiting on is usually tapped for its buttons or its day, so the keyboard stays down and the menu
+  // itself has the focus; any other line is ready to type.
   const forButtons = line.kind === "date" || line.kind === "waitingOn";
   useEffect(() => {
-    if (!forButtons) input.current?.focus();
+    if (forButtons) form.current?.focus({ preventScroll: true });
+    else input.current?.focus();
   }, [forButtons]);
 
   const set = (typed: Partial<Typed>) => (setDraft({ ...draft, ...typed }), setProblem(undefined));
@@ -123,7 +125,7 @@ export function LineEditor({
   const named = line.link !== undefined;
   return (
     // Our own words say what Save needs, not the browser's bubble over the address box.
-    <form className="line-editor" noValidate onSubmit={save}>
+    <form ref={form} tabIndex={-1} className="line-editor" noValidate onSubmit={save}>
       <div className="field-row">
         <label htmlFor="line-words">{named ? "Link name, words only" : "Words only"}</label>
         <input

@@ -97,8 +97,8 @@ function localDate(year: number, month: number, day: number): LocalDate {
 }
 
 /**
- * Whether `today` is still the day of `at` or the day after, in the Circle's time zone: how long "was 12 Jan" and the
- * doer's own Undo on the line show. The one place that window is worked out.
+ * Whether `today` is still the day of `at` or the day after, in the Circle's time zone: how long "was 12 Jan", "was
+ * for Jo" and the doer's own Undo on the line show. The one place that window is worked out.
  */
 export function withinNextDay(at: string, today: LocalDate, timeZone: string): boolean {
   const next = new Date(Date.parse(todayIn(timeZone, Date.parse(at))) + 24 * 60 * 60_000);

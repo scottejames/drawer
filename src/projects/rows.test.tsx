@@ -1,10 +1,10 @@
 // How each kind of line shows on the page (line-model reset, #95): the text, then a dated line's day; a Waiting on's
-// name; who a Tick is for. And the actions on them: "was" after a change of date, I chased them, Still waiting? No
+// name; who a Tick is for. And the actions on them: "was" and Undo after a Save in the menu, I chased them, Still waiting? No
 // (which takes the row off the page: drop.test.tsx), and "2 for you". "Today" is Wed 16 Dec 2026 in London unless a test moves it.
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import type { LineKind, LocalDate, PastedLine } from "../domain";
-import { fakeHome, fakeJo, fakeSam } from "../fake-backend";
+import { fakeBackend, fakeHome, fakeJo, fakeSam } from "../fake-backend";
 import { freshId } from "../fresh-id";
 import { open, pageBy, samAndJo, showTab } from "./test-support";
 
@@ -122,6 +122,69 @@ describe("a change of date", () => {
     at(today);
     await open(sam, "Teeth");
     expect(rows()).toEqual([row]);
+  });
+});
+
+describe("every Save in the menu (#101)", () => {
+  const change = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const openMenu = () => fireEvent.click(document.querySelector("li[data-line] button.words, li[data-line] button[aria-label^='Change']") as HTMLElement);
+  const van: Seed = ["Book a van", "tick", { todo: fakeJo, ...day("2027-01-09") }];
+
+  test.each<[string, Seed, string, string, string]>([
+    ["words", van, "Words only", "Book the van", "Book the van · Sat 9 JanFor JoUndo"],
+    ["a Tick's date removed", van, "Date", "", "Book a vanFor Jo · was Sat 9 JanUndo"],
+    ["For removed", van, "For", "", "Book a van · Sat 9 Janwas for JoUndo"],
+    ["For changed", van, "For", fakeSam, "Book a van · Sat 9 JanFor you · was for JoUndo"],
+    ["a Waiting on's name", dan, "Waiting on", "Dan Smith", "Waiting on Dan Smith about the quotesince todayUndo"],
+    ["a link's address", ["Venue", "plain", { url: "https://example.com/venue" }], "Link address", "https://example.com/hall", "VenueChangeUndo"],
+    ["a heading's words", ["Food", "heading"], "Words only", "Picnic", "PicnicUndo"],
+  ])("%s: Sam's own Undo is on the line, and puts it back", async (_what, seed, name, value, row) => {
+    const { sam } = samAndJo();
+    await pageBy(sam, "Party", [seed]);
+    const page = await open(sam, "Party");
+    const [before] = rows();
+    openMenu();
+    change(name, value);
+    save();
+    await vi.waitFor(() => expect(rows()).toEqual([row]));
+    const undo = page.getByRole("button", { name: "Undo" });
+    undo.focus();
+    fireEvent.click(undo);
+    await vi.waitFor(() => expect(rows()).toEqual([before]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Its button has gone, so the focus goes to the line.
+    expect(document.activeElement?.closest("li[data-line]")).not.toBeNull();
+  });
+
+  test("Jo sees what it was, and that it was for her, with no Undo on the line and nothing of the old words", async () => {
+    const { sam, jo } = samAndJo();
+    await pageBy(sam, "Party", [van]);
+    await open(sam, "Party");
+    openMenu();
+    change("Words only", "Fetch it");
+    change("Date", "");
+    change("For", "");
+    save();
+    await vi.waitFor(() => expect(sam.stored().lines[0]).toMatchObject({ words: "Fetch it" }));
+    cleanup();
+    await open(jo, "Party");
+    expect(rows()).toEqual(["Fetch itwas for you · was Sat 9 Jan · added by Sam, today"]);
+  });
+
+  test("For removed from someone who has left: it says who, with no Undo on the line, as an Undo would be refused", async () => {
+    const server = new Map<string, string>();
+    const sam = fakeBackend({ signedInAs: "sam@example.com", withJo: true }, { getItem: (key) => server.get(key) ?? null, setItem: (key, value) => void server.set(key, value) });
+    await pageBy(sam, "Party", [["Feed the cat", "tick", { todo: fakeJo }]]);
+    // There's no leaving on the phone yet, so the server's record says so.
+    const state = JSON.parse(server.get("drawer-fake") ?? "{}") as { home: { members: { personId: string; leftAt?: string }[] } };
+    state.home.members = state.home.members.map((member) => (member.personId === fakeJo ? { ...member, leftAt: "2026-12-15T09:00:00.000Z" } : member));
+    server.set("drawer-fake", JSON.stringify(state));
+    await open(sam, "Party");
+    openMenu();
+    change("For", "");
+    save();
+    await vi.waitFor(() => expect(rows()).toEqual(["Feed the catwas for Jo"]));
   });
 });
 

@@ -6,9 +6,10 @@ import { applyAccepted } from "./applying";
 import type { LocalDate } from "./dates";
 import { decide, type Accepted, type Command, type Decision } from "./decide";
 import { commandId, home, homeWith, jo, lineId, lineOn, now, nowMs, projectBy, sam } from "./fixtures";
-import { serverTime, type ActivityId } from "./ids";
+import { serverTime, timeOf, type ActivityId, type PersonId } from "./ids";
 import { menuUndo } from "./menu-undo";
-import { dateWas, ownUndo } from "./pages";
+import { fieldWas, ownUndo } from "./pages";
+import { positionBetween } from "./position";
 import type { CircleSnapshot, Line, PageActivity } from "./records";
 
 const samsProject = projectBy(sam, 1, "Dentist");
@@ -22,6 +23,7 @@ const accepted = (decision: Decision): Accepted => {
 };
 const landed = (snapshot: CircleSnapshot, command: Command, by = sam.personId, at = now) => applyAccepted(snapshot, accepted(decide(command, by, snapshot, at)));
 const lineIn = (snapshot: CircleSnapshot, n = 1) => snapshot.lines.find((line) => line.id === lineId(n));
+const pageActions = (snapshot: CircleSnapshot) => snapshot.activity.filter((action): action is PageActivity => "projectId" in action);
 const takeBack = (activityId: ActivityId, id: ActivityId): Command => ({ type: "takeBack", id, circleId: home.id, activityId });
 const on = { circleId: home.id, projectId: samsProject.id, lineId: lineId(1) };
 
@@ -34,36 +36,61 @@ describe("'was 12 Jan' comes from the activity, until the end of the next day (S
   // The Dentist on Sat 2 Jan changed to 9 Jan on 30 Dec.
   const at = Date.UTC(2026, 11, 30, 18, 0);
   const moved = landed(page([dentist]), changeDate("2027-01-09", commandId(2, at)), sam.personId, serverTime(at));
-  const actions = moved.activity.filter((action): action is PageActivity => "projectId" in action);
+  const actions = pageActions(moved);
 
   test.each([
     ["2026-12-30", "2027-01-02"],
     ["2026-12-31", "2027-01-02"],
     ["2027-01-01", undefined],
   ])("on %s it says was %s", (today, was) => {
-    expect(dateWas(lineIn(moved) as Line, actions, day(today), home.timeZone)).toBe(was);
+    expect(fieldWas("date", lineIn(moved) as Line, actions, day(today), home.timeZone)).toBe(was);
   });
 
   test("never after an Undo, nor for a line whose date was never changed", () => {
     const undone = landed(moved, takeBack(commandId(2, at), commandId(3, at)), sam.personId, serverTime(at));
-    expect(dateWas(lineIn(undone) as Line, undone.activity.filter((action): action is PageActivity => "projectId" in action), day("2026-12-30"), home.timeZone)).toBeUndefined();
-    expect(dateWas(dentist, [], day("2026-12-30"), home.timeZone)).toBeUndefined();
+    expect(fieldWas("date", lineIn(undone) as Line, pageActions(undone), day("2026-12-30"), home.timeZone)).toBeUndefined();
+    expect(fieldWas("date", dentist, [], day("2026-12-30"), home.timeZone)).toBeUndefined();
   });
 
   const edited = (line: Line, words: string, date: LocalDate | undefined) => landed(page([line]), { type: "changeLine", id: commandId(2, at), ...on, words, ...(date && { date }) }, sam.personId, serverTime(at));
 
-  test("a change of the words that keeps the date, or a Tick's date taken away or added, says no 'was'", () => {
-    const vanTick = lineOn(samsProject, 1, { kind: "tick", words: "Book a van", date: day("2027-01-09") });
+  test("a change of the words that keeps the date, or a date added to a Tick, says no 'was'", () => {
     const plainTick = lineOn(samsProject, 1, { kind: "tick", words: "Book a van" });
-    for (const snapshot of [edited(dentist, "Dentist check-up, Oakfield", day("2027-01-02")), edited(vanTick, "Book a van", undefined), edited(plainTick, "Book a van", day("2027-01-09"))]) {
-      const its = snapshot.activity.filter((action): action is PageActivity => "projectId" in action);
-      expect(dateWas(lineIn(snapshot) as Line, its, day("2026-12-30"), home.timeZone)).toBeUndefined();
+    for (const snapshot of [edited(dentist, "Dentist check-up, Oakfield", day("2027-01-02")), edited(plainTick, "Book a van", day("2027-01-09"))]) {
+      const its = pageActions(snapshot);
+      expect(fieldWas("date", lineIn(snapshot) as Line, its, day("2026-12-30"), home.timeZone)).toBeUndefined();
     }
   });
 
   test("the date and the words changed in one Save says 'was' (#26)", () => {
     const both = edited(dentist, "Dentist check-up, Oakfield", day("2027-01-09"));
-    expect(dateWas(lineIn(both) as Line, both.activity.filter((action): action is PageActivity => "projectId" in action), day("2026-12-30"), home.timeZone)).toBe("2027-01-02");
+    expect(fieldWas("date", lineIn(both) as Line, pageActions(both), day("2026-12-30"), home.timeZone)).toBe("2027-01-02");
+  });
+
+  describe("a Tick's date and who it's for, changed or removed in the menu (#101)", () => {
+    const van = lineOn(samsProject, 1, { kind: "tick", words: "Book a van", date: day("2027-01-09"), todo: jo.personId });
+    const saved = (fields: { date?: LocalDate; todo?: PersonId }, words = van.words) => landed(page([van]), { type: "changeLine", id: commandId(2, at), ...on, words, ...fields }, sam.personId, serverTime(at));
+    const was = (snapshot: CircleSnapshot, today = "2026-12-31") => (["date", "todo"] as const).map((field) => fieldWas(field, lineIn(snapshot) as Line, pageActions(snapshot), day(today), home.timeZone));
+    const date = day("2027-01-09");
+
+    test.each([
+      ["the date removed", { todo: jo.personId }, ["2027-01-09", undefined]],
+      ["For removed", { date }, [undefined, jo.personId]],
+      ["For changed to Sam", { date, todo: sam.personId }, [undefined, jo.personId]],
+      ["both removed in one Save", {}, ["2027-01-09", jo.personId]],
+    ])("%s says what it was, until the end of the next day", (_what, fields, expected) => {
+      expect(was(saved(fields))).toEqual(expected);
+      expect(was(saved(fields), "2027-01-01")).toEqual([undefined, undefined]);
+    });
+
+    test("a later Save of the words leaves 'was' as it is; an Undo ends it, and its Redo brings it back", () => {
+      const removed = saved({});
+      const reworded = landed(removed, { type: "changeLine", id: commandId(3, at + 1), ...on, words: "Book the van", lastChange: commandId(2, at) }, jo.personId, serverTime(at + 1));
+      expect(was(reworded)).toEqual(["2027-01-09", jo.personId]);
+      const undone = landed(removed, takeBack(commandId(2, at), commandId(3, at + 1)), sam.personId, serverTime(at + 1));
+      expect(was(undone)).toEqual([undefined, undefined]);
+      expect(was(landed(undone, takeBack(commandId(3, at + 1), commandId(4, at + 2)), sam.personId, serverTime(at + 2)))).toEqual(["2027-01-09", jo.personId]);
+    });
   });
 
   // #89 (Scott, 17 Dec): a Redo moves the date again, so it says "was" as the change did, from the Redo's day.
@@ -72,11 +99,10 @@ describe("'was 12 Jan' comes from the activity, until the end of the next day (S
     const undone = landed(changed, takeBack(commandId(2, at), commandId(3, at)), sam.personId, serverTime(at));
     return landed(undone, takeBack(commandId(3, at), commandId(4, later)), by, serverTime(later));
   };
-  const pageActions = (snapshot: CircleSnapshot) => snapshot.activity.filter((action): action is PageActivity => "projectId" in action);
 
   test("after Undo then Redo of a change of date, 'was' shows again until the end of the day after the Redo; an Undo of the Redo ends it", () => {
     const redone = redoneBy(moved);
-    const was = (snapshot: CircleSnapshot, today: string) => dateWas(lineIn(snapshot) as Line, pageActions(snapshot), day(today), home.timeZone);
+    const was = (snapshot: CircleSnapshot, today: string) => fieldWas("date", lineIn(snapshot) as Line, pageActions(snapshot), day(today), home.timeZone);
     expect(was(redone, "2026-12-31")).toBe("2027-01-02");
     expect(was(redone, "2027-01-01")).toBe("2027-01-02");
     expect(was(redone, "2027-01-02")).toBeUndefined();
@@ -102,21 +128,24 @@ describe("'was 12 Jan' comes from the activity, until the end of the next day (S
     const late = Date.UTC(2027, 9, 30, 23, 30);
     const autumn = lineOn(samsProject, 1, { kind: "date", words: "Dentist", date: day("2027-11-05") });
     const changed = landed(homeWith({ projects: [samsProject], lines: [autumn] }), { type: "changeLine", id: commandId(2, late), ...on, words: "Dentist", date: day("2027-11-12") }, sam.personId, serverTime(late));
-    const all = changed.activity.filter((action): action is PageActivity => "projectId" in action);
-    expect(dateWas(lineIn(changed) as Line, all, day("2027-11-01"), home.timeZone)).toBe("2027-11-05");
-    expect(dateWas(lineIn(changed) as Line, all, day("2027-11-02"), home.timeZone)).toBeUndefined();
+    const all = pageActions(changed);
+    expect(fieldWas("date", lineIn(changed) as Line, all, day("2027-11-01"), home.timeZone)).toBe("2027-11-05");
+    expect(fieldWas("date", lineIn(changed) as Line, all, day("2027-11-02"), home.timeZone)).toBeUndefined();
   });
 });
 
-describe("the Undo on the line, only for whoever chased or changed the date, for as long as 'was' shows", () => {
+describe("the Undo on the line, only for whoever chased or Saved in the menu (#101), for as long as 'was' shows", () => {
   const at = Date.UTC(2026, 11, 30, 18, 0);
-  const pageActions = (snapshot: CircleSnapshot) => snapshot.activity.filter((action): action is PageActivity => "projectId" in action);
   const chased = landed(page([waiting]), { type: "chase", id: commandId(2, at), ...on }, sam.personId, serverTime(at));
   const moved = landed(page([dentist]), changeDate("2027-01-09", commandId(2, at)), sam.personId, serverTime(at));
+
+  const saved = (line: Line, fields: Partial<Extract<Command, { type: "changeLine" }>>) => landed(page([line]), { type: "changeLine", id: commandId(2, at), ...on, words: line.words, ...fields }, sam.personId, serverTime(at));
+  const van = lineOn(samsProject, 1, { kind: "tick", words: "Book a van", date: day("2027-01-09"), todo: jo.personId });
 
   test.each([
     ["a chase", chased],
     ["a change of date", moved],
+    ["a change of words", saved(dentist, { words: "Dentist, Oakfield Rd", date: day("2027-01-02") })],
   ])("%s: Sam's, that day and the next; never Jo's; gone the day after", (_what, snapshot) => {
     const undo = (reader = sam.personId, today = "2026-12-31") => ownUndo(lineIn(snapshot) as Line, pageActions(snapshot), reader, day(today), home.timeZone);
     expect(undo(sam.personId, "2026-12-30")).toBe(commandId(2, at));
@@ -125,15 +154,25 @@ describe("the Undo on the line, only for whoever chased or changed the date, for
     expect(undo(jo.personId)).toBeUndefined();
   });
 
+  test("a Save's stays past someone's move, goes with someone else's change since, and is back after Undo then Redo (#101)", () => {
+    const undo = (snapshot: CircleSnapshot) => ownUndo(lineIn(snapshot) as Line, pageActions(snapshot), sam.personId, day("2026-12-31"), home.timeZone);
+    const reworded = saved(van, { words: "Book the van", todo: van.todo, date: van.date });
+    const step = (snapshot: CircleSnapshot, command: Command, by = sam.personId) => landed(snapshot, command, by, serverTime(timeOf(command.id)));
+    const from = van.position;
+    const movedByJo = step(reworded, { type: "moveLines", id: commandId(3, at + 1), circleId: home.id, projectId: samsProject.id, lines: [{ lineId: van.id, from, to: positionBetween(from, undefined) }] }, jo.personId);
+    expect(undo(movedByJo)).toBe(commandId(2, at));
+    expect(undo(step(reworded, { type: "tickLine", id: commandId(3, at + 1), ...on }, jo.personId))).toBeUndefined();
+    const undone = step(reworded, takeBack(commandId(2, at), commandId(3, at + 1)));
+    expect(undo(undone)).toBeUndefined();
+    expect(undo(step(undone, takeBack(commandId(3, at + 1), commandId(4, at + 2))))).toBe(commandId(4, at + 2));
+  });
+
   test("not once something newer happened on the line, nor for a tick", () => {
     const undone = landed(chased, takeBack(commandId(2, at), commandId(3, at)), sam.personId, serverTime(at));
     expect(ownUndo(lineIn(undone) as Line, pageActions(undone), sam.personId, day("2026-12-30"), home.timeZone)).toBeUndefined();
     const tick = lineOn(samsProject, 1, { kind: "tick", words: "Ring" });
     const ticked = landed(page([tick]), { type: "tickLine", id: commandId(2, at), ...on }, sam.personId, serverTime(at));
     expect(ownUndo(lineIn(ticked) as Line, pageActions(ticked), sam.personId, day("2026-12-30"), home.timeZone)).toBeUndefined();
-    // An edit of the words that keeps the date has its Undo in the menu, as before.
-    const wordsOnly = landed(page([dentist]), { type: "changeLine", id: commandId(2, at), ...on, words: "Dentist, Oakfield Rd", date: day("2027-01-02") }, sam.personId, serverTime(at));
-    expect(ownUndo(lineIn(wordsOnly) as Line, pageActions(wordsOnly), sam.personId, day("2026-12-30"), home.timeZone)).toBeUndefined();
   });
 });
 

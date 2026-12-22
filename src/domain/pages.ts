@@ -307,39 +307,35 @@ function waitingOnAction(command: WaitingOnAction, recorded: Recorded, snapshot:
   );
 }
 
-/**
- * A change of a line's date from one day to another, in the menu: the line shows "was" and has its Undo. So does a
- * Redo of one, which moves the date again. An Undo, or a date added or taken away, isn't one.
- */
-function movesDate(action: PageActivity, activity: readonly PageActivity[]): boolean {
-  if (action.before?.date === undefined || action.after.date === undefined) return false;
+/** A Save in a line's menu, or a Redo of one, which makes the change again. An Undo isn't one. */
+function isSave(action: PageActivity, activity: readonly PageActivity[]): boolean {
   if (action.verb === "line.changed") return true;
-  // A Redo takes back an Undo: it moves the date if what that Undo took back did.
+  // A Redo takes back an Undo: it's a Save if what that Undo took back was.
   const undone = action.verb === "takenBack" ? activity.find((each) => each.id === action.undoes) : undefined;
   const original = undone?.verb === "takenBack" ? activity.find((each) => each.id === undone.undoes) : undefined;
-  return original !== undefined && movesDate(original, activity);
+  return original !== undefined && isSave(original, activity);
 }
 
 /**
- * "was 12 Jan": the date a change of date replaced, from its action's `before`, never from the words;
- * shown until the end of the day after the change, in the Circle's time zone. Only while that change is the newest
- * action on the line to touch its date: after an Undo, there's none. After a Redo, it shows again until the end of
- * the day after the Redo, since that's when the date moved again.
+ * "was 12 Jan", "was for Jo": the date, or who it was for, that a Save changed or removed, from its action's `before`,
+ * never from the words; shown until the end of the day after the Save, in the Circle's time zone. Only while that Save is the newest
+ * action on the line to touch the field: after an Undo, there's none. After a Redo, it shows again until the end of
+ * the day after the Redo, since that's when the field changed again. A field that was empty before has no "was".
  */
-export function dateWas(line: Line, activity: readonly PageActivity[], today: LocalDate, timeZone: string): LocalDate | undefined {
-  const changes = activity.filter((action) => linesOf(action).includes(line.id) && (action.before?.date !== undefined || action.after.date !== undefined));
+export function fieldWas<F extends "date" | "todo">(field: F, line: Line, activity: readonly PageActivity[], today: LocalDate, timeZone: string): PageActivity["after"][F] {
+  const changes = activity.filter((action) => linesOf(action).includes(line.id) && (action.before?.[field] !== undefined || action.after[field] !== undefined));
   const newest = lastActionOn([line.id], changes);
-  if (newest === undefined || !movesDate(newest, activity)) return undefined;
-  return withinNextDay(newest.at, today, timeZone) ? newest.before?.date : undefined;
+  if (newest === undefined || !isSave(newest, activity)) return undefined;
+  return withinNextDay(newest.at, today, timeZone) ? newest.before?.[field] : undefined;
 }
 
 /**
- * The Undo shown on the line, only to whoever chased or changed the date, either way, or did a
- * Redo of that change: while it's the line's newest action, for as long as "was" shows. Anyone else's way back is in the line's menu.
+ * The Undo shown on the line, only to whoever chased, or made a Save in its menu, whatever it changed, or did a
+ * Redo of that Save: while it's the line's newest change, for as long as "was" shows. Anyone else's way back is in the line's menu.
  */
 export function ownUndo(line: Line, activity: readonly PageActivity[], reader: PersonId, today: LocalDate, timeZone: string): ActivityId | undefined {
   const newest = lastChangeOn([line.id], activity);
-  const live = newest !== undefined && (newest.verb === "line.chased" || movesDate(newest, activity));
+  const live = newest !== undefined && (newest.verb === "line.chased" || isSave(newest, activity));
   return newest && live && newest.by === reader && withinNextDay(newest.at, today, timeZone) ? newest.id : undefined;
 }
 

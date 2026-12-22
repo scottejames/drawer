@@ -239,7 +239,7 @@ test("Drop, Drop, then another action: both Drops keep their rows, and the newer
   expect(toastRows().map((row) => row.textContent)).toEqual(["Dropped Alpha.Undo", "Dropped Bravo.Undo", "Saved.Undo"]);
   fireEvent.click(within(toastRows()[0] as HTMLElement).getByRole("button", { name: "Undo" }));
   await wait(1);
-  expect(rows()).toEqual(["Alpha", "Charlie box", "Delta"]);
+  expect(rows()).toEqual(["Alpha", "Charlie boxUndo", "Delta"]);
 });
 
 test("a double-click on the older Drop's Undo brings back that line only: the second click, on what's then under it, does nothing", async () => {
