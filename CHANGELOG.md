@@ -10,6 +10,10 @@ Only how a new line is read on Add changes: saved lines are never read again. No
 - **A paste of one line goes in the box** (#50), line break and all, as if typed, with the same preview; it used to show as a list of one.
 - **A bare link's preview says "Named by its page title once added"** (#97), so the row renaming itself is expected.
 
+## Safe to roll back (22 Dec 2026)
+Nothing changes on screen, and no schema change.
+- **Kinds of record this version doesn't know are left out**, not an error: under a Project in the Projects list, and in the activity a page, an Undo and the nightly clean-up read. Without this, going back to it after Notes or an edited Idea had been stored would have broken the Projects list, that Project's page and the clean-up.
+
 ## Slice 3b decided (22 Dec 2026; docs only)
 - **The plan** is [`docs/rounds/slice-3b-proposal.md`](docs/rounds/slice-3b-proposal.md): the line rules tidied, then rows, renaming a Project and editing an Idea, Notes, and the next step. Asking someone to agree a date is parked.
 - **ADR 0005 has one current table of cues**, with exactly what comes out of a line's words (#104). MODEL, the glossary and SPEC say the same.

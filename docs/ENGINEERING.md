@@ -106,6 +106,7 @@ Each one is checked by the slop-hunter agent. Breaking one needs a stated reason
 Production holds real family data ([`rounds/prod-deploy-plan.md`](rounds/prod-deploy-plan.md)). A merge to `main` deploys it, so every PR must be safe to deploy onto what's stored.
 - **Schema changes are additive:** new optional fields and new item kinds only. Nothing already stored is renamed, removed or reshaped by a deploy.
 - **Old items still read:** code that reads an item copes with every shape production has ever stored; a missing field means its old default, and a test shows it.
+- **Newer items don't break older code:** after a rollback the table can hold a later version's items and actions. Reads of a whole page, list or Circle leave out kinds they don't know. A PR that adds a kind says what the version before it does with one.
 - **Changing stored data is a migration:** a script in the repo, idempotent, with a test, run first on a copy (a point-in-time restore into a scratch table), then on production with the owner's word. The PR title says "migration needed", and the PR merges only after the migration has run, or the code copes with both shapes.
 - **Nothing is copied from production to the sandbox or the test site.** Test data stays made up.
 - **Only a merge to `main` deploys production.** No sandbox command, manual upload or console edit touches it.

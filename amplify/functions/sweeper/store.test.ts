@@ -159,4 +159,10 @@ describe("the table's sweep store", () => {
     expect(queries.every((query) => query.ConsistentRead === true && query.ExpressionAttributeValues?.[":pk"] === `C#${home.id}`)).toBe(true);
     expect(stored).toEqual({ activity: [], lines: [lineOn(tyres, 1)], ideas: [] });
   });
+
+  test("after a rollback, a later version's actions are left out, so the Circle is still swept (§8a)", async () => {
+    const later = { ...keys.activity(home.id, commandId(1)), id: commandId(1), circleId: home.id, by: sam.personId, at: serverTime(nowMs), verb: "later.added", after: {} };
+    const { client } = clientAnswering((command) => ({ Items: (command as QueryCommand).input.ExpressionAttributeValues?.[":prefix"] === "ACT#" ? [later] : [] }));
+    expect(await tableSweepStore(client, table).read(home.id)).toEqual({ activity: [], lines: [], ideas: [] });
+  });
 });

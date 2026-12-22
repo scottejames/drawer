@@ -1,7 +1,7 @@
 // The clean-up's reads and writes on the one table (ADR 0003 §7), with its parsers and keys from drawer-api.
 import { ScanCommand, TransactWriteCommand, type DynamoDBDocumentClient, type TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
 import { idFrom, type CircleId, type Erasure, type Stored } from "../../../src/domain";
-import { activityFrom, ideaFrom, isConflict, isLine, keys, lineFrom, queryAll, type Item } from "../drawer-api/table";
+import { activityFrom, ideaFrom, isConflict, isKnownActivity, isLine, keys, lineFrom, queryAll, type Item } from "../drawer-api/table";
 import type { SweepStore } from "./sweep";
 
 /** The most items DynamoDB takes in one transaction. */
@@ -94,7 +94,7 @@ export function tableSweepStore(client: DynamoDBDocumentClient, table: string): 
     },
     read: async (circleId): Promise<Stored> => {
       const pk = `C#${circleId}`;
-      const activity = (await queryAll(client, table, pk, "ACT#")).map(activityFrom);
+      const activity = (await queryAll(client, table, pk, "ACT#")).filter(isKnownActivity).map(activityFrom);
       const lines = (await queryAll(client, table, pk, "PROJECT#")).filter(isLine).map(lineFrom);
       const ideas = (await queryAll(client, table, pk, "IDEA#")).map(ideaFrom);
       return { activity, lines, ideas };
