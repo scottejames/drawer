@@ -1,6 +1,6 @@
 # Slice 3b: the next step, Notes, and tidying the line rules (proposal)
 
-**Status:** Proposed, 18 Dec 2026. For the owner's decision; nothing is built until he says go.
+**Status:** Proposed, 18 Dec 2026. Owner's questions answered 22 Dec 2026 (below); paper review next; nothing is built until the owner says go.
 **Builds on:** [`slice-3-proposal.md`](slice-3-proposal.md) (3b's first plan, 16 Dec), the line-model reset ([`line-model-reset-proposal.md`](line-model-reset-proposal.md), [#95](https://github.com/scottejames/drawer/issues/95)), [`prod-deploy-plan.md`](prod-deploy-plan.md), ENGINEERING §8a, [MODEL](../MODEL.md) §3 and §6, [ADR 0005](../adr/0005-meaning-inferred-at-entry.md) as amended.
 **What's different from 16 Dec:** production now exists and a merge deploys it, so every PR must be whole and safe on stored data. The reset moved asking to agree from a typed "?" to a button on a Date (#95). Hide till tomorrow was withdrawn (#37), so it isn't on the card.
 
@@ -92,6 +92,16 @@ Then household and ui-tester on the test site, and the owner tries it.
 6. **PR size:** ENGINEERING §9 says about 400 lines. Notes and the next step may each run over, and splitting them would merge half a feature into production. Allow a whole feature to go over, or split into invisible plumbing (domain and server) first, then the screen? *Recommend allow it to go over:* plumbing nobody can reach is dead code in production (slop rule 17), and one reviewed feature is simpler to test.
 7. **#101:** "was …" on removing a date too, and the same inline Undo after every menu Save by you? *Recommend yes:* one rule for every change made in the menu.
 8. **The card's words:** the next step card shows only the pinned line (its text, date, For, link) and nothing else from the page? *Recommend yes:* P2 holds only when the line itself carries what's needed (a phone number typed in it), as SPEC §4 says; nothing is guessed from the rest of the page.
+
+## Owner's answers (22 Dec 2026)
+1. **Order:** yes, fixes first.
+2. **The pin:** already decided on 17 Dec, as recommended (#78).
+3. **Notes:** only **Couldn't do it** writes a note; Done just ticks.
+4. **The asked person:** decided on 17 Dec (#79), but parked with question 5.
+5. **Asking to agree:** parked until someone needs it. Part 5 and PR 7 leave 3b.
+6. **PR size:** a whole feature may go over ~400 lines, kept clean; no unreachable plumbing in production.
+7. **#101:** yes, one consistent rule for every Save made in the menu.
+8. **The card:** shows only the pinned line; nothing guessed from the page.
 
 ## Questions for the paper reviewers
 **ux-reviewer**
