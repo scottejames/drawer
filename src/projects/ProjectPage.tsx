@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { dateWas, dayLabel, goesAfter, keepingOpen, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, type Pasted, projectPage, whereAfter, type Line, type LineId, type PersonId, type ProjectId } from "../domain";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { byPosition, dateWas, dayLabel, decide, goesAfter, sectionOf, type CircleSnapshot, type Command, keepingOpen, menuUndo, ownUndo, serverTime, timeOf, todayIn, type ActivityId, linkName, type Pasted, projectPage, whereAfter, type Line, type LineId, type PersonId, type Position, type ProjectId } from "../domain";
 import { freshId } from "../fresh-id";
 import { LoadFailed } from "../notices";
-import { AddBox, type Adding } from "./AddBox";
+import { AddBox, count, type Adding } from "./AddBox";
 import { keepWords, keptWords } from "./kept-words";
 import { LineEditor } from "./LineEditor";
 import { LineShown, LinkTo, lineSays } from "./LineShown";
+import { movedSaid, whereSaid } from "./moving";
 import type { useUndoable } from "./undoable";
+import { MoveButtons, useMove } from "./use-move";
 import type { Projects } from "./use-projects";
 import { addedRuns, dayWord, dayWordOf } from "./who-when";
 
@@ -93,14 +95,20 @@ export function ProjectPage({
   const who = (person: PersonId) => (person === reader ? "you" : projects.nameOf(person));
   const held = Object.values(projects.refusedSaves).flatMap((refused) => (refused?.line.projectId === projectId ? [refused.line] : []));
   const keep = opened !== undefined && opened.id === editing ? [opened, ...held] : held;
-  const lines = page?.outcome === "found" ? keepingOpen(page.lines, keep) : [];
+  const current = page?.outcome === "found" ? keepingOpen(page.lines, keep) : [];
+  // While a line's menu is open or a line is moving, the page keeps the order it had: someone else's move read
+  // meanwhile shows once it's over (ADR 0007 D6, P20). Lines added meanwhile take their own places.
+  const [keptOrder, setKeptOrder] = useState<ReadonlyMap<LineId, Position>>();
+  const inKeptOrder = (line: Line) => ({ ...line, position: keptOrder?.get(line.id) ?? line.position });
+  const inOrderKept = (shown: readonly Line[]) => (keptOrder ? shown.map(inKeptOrder).toSorted(byPosition) : shown);
+  const lines = inOrderKept(current);
   const runs = reader ? addedRuns(lines, reader) : new Map<string, number>();
   /** An archived Project is read-only, with one button, Bring back. */
   const archived = page?.outcome === "found" ? page.project.archived : undefined;
   const editable = status === "ready" && page?.outcome === "found" && archived === undefined;
   const title = page?.outcome === "found" ? page.project.title.trim() : "";
-  // A refusal, or a note, is said where it happened: by its line, or under the title.
-  const notice = projects.notice?.projectId === projectId ? projects.notice : undefined;
+  // A refusal, or a note, is said where it happened: by its line, or under the title; a move's, in the toast.
+  const notice = projects.notice?.projectId === projectId && !projects.notice.inToast ? projects.notice : undefined;
   const byLine = notice?.lineId !== undefined && lines.some((line) => line.id === notice.lineId);
   // Coming back, words kept from last time are back in the add box, open. Set as the page is first shown, so it
   // never shows without them.
@@ -130,6 +138,68 @@ export function ProjectPage({
     if (takenPaste !== undefined) pasteShown(projectId, takenPaste);
   }, [pasteShown, projectId, takenPaste]);
   const said = notice && <p className={notice.quiet ? "quiet" : "problem"} role={notice.quiet ? undefined : "alert"}>{notice.text}</p>;
+
+  const list = useRef<HTMLUListElement>(null);
+  /** The lines just moved here, marked where they landed for a moment (P20). */
+  const [landed, setLanded] = useState<readonly LineId[]>([]);
+  useEffect(() => {
+    if (landed.length === 0) return;
+    const timer = setTimeout(() => setLanded([]), 2000);
+    return () => clearTimeout(timer);
+  }, [landed]);
+  /** Moves made on this page in this visit and not refused, newest last, each with the actions known as it was made. */
+  const moves = useRef<{ id: ActivityId; seen: CircleSnapshot["activity"] }[]>([]);
+  /** What the server would decide of a command sent now, on `snapshot`. */
+  const decided = (command: Command, snapshot: CircleSnapshot) => reader && decide(command, reader, snapshot, serverTime(timeOf(command.id)));
+  /** The Circle as this page shows it, for where a line may land. */
+  const seen = keptOrder ? { ...projects.snapshot, lines: projects.snapshot.lines.map(inKeptOrder) } : projects.snapshot;
+  const move = useMove({
+    page: lines,
+    list,
+    // A heading's section as the server has it: not a dropped line kept open here.
+    carries: (line) => {
+      const known = page?.outcome === "found" ? inOrderKept(page.lines) : [];
+      const heading = line.kind === "heading" ? known.find((each) => each.id === line.id) : undefined;
+      return heading ? sectionOf(heading, known) : [line.id];
+    },
+    canLand: (moved) => decided({ type: "moveLines", id: freshId(), circleId, projectId, lines: moved }, seen)?.outcome === "accepted",
+    onLand: (moving, rest, slot, moved) => {
+      const id = freshId<ActivityId>();
+      moves.current.push({ id, seen: projects.snapshot.activity });
+      setLanded(moving.map((line) => line.id));
+      void perform(movedSaid(rest, moving, slot, today), { type: "moveLines", id, circleId, projectId, lines: moved }).then((saved) => {
+        if (saved.outcome !== "accepted") moves.current = moves.current.filter((each) => each.id !== id);
+      });
+    },
+  });
+  const { moving } = move;
+  const holding = editing !== undefined || moving !== undefined;
+  if (holding && keptOrder === undefined) setKeptOrder(new Map(current.map((line) => [line.id, line.position])));
+  if (!holding && keptOrder !== undefined) setKeptOrder(undefined);
+
+  /** Taken back, and not brought back by a Redo since. */
+  const takenBack = (id: ActivityId): boolean => {
+    const back = projects.snapshot.activity.find((action) => "undoes" in action && action.undoes === id);
+    return back !== undefined && !takenBack(back.id);
+  };
+  // Ctrl+Z (⌘Z) takes back the newest move made here, unless it's been taken back already; if someone has changed it
+  // since, nothing is sent and it says so. A text box keeps its own, and a menu or a move in hand comes first.
+  const undoMove = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || moving || editing !== undefined) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+    const last = moves.current.findLast((each) => !takenBack(each.id));
+    if (last === undefined) return;
+    event.preventDefault();
+    const command: Command = { type: "takeBack", id: freshId(), circleId, activityId: last.id };
+    const decision = decided(command, projects.snapshot);
+    if (decision?.outcome === "refused") return projects.refusedHere(command, decision.reason, last.seen);
+    takeBack("Undone.", last.id, true);
+  });
+  useEffect(() => {
+    const keyed = (event: KeyboardEvent) => undoMove(event);
+    document.addEventListener("keydown", keyed);
+    return () => document.removeEventListener("keydown", keyed);
+  }, []);
   // The box sits under the line the next one goes after, so the new line appears next to it, in sight.
   const anchor = adding && goesAfter(lines, adding.where, adding.after);
   const addBox = adding && (
@@ -153,6 +223,10 @@ export function ProjectPage({
   return (
     // Room below while adding, so the page can scroll to keep the box under the finger.
     <section aria-labelledby="project-title-shown" className={adding ? "adding" : undefined}>
+      {/* For a screen reader, where a moving line would land; fixed, out of the add box's way (app.css). */}
+      <p className="visually-hidden said-aloud" aria-live="polite">
+        {moving && whereSaid(moving.rest, moving.lines, moving.slot, today)}
+      </p>
       <button type="button" className="link back" onClick={onBack}>
         ‹ Projects
       </button>
@@ -177,13 +251,20 @@ export function ProjectPage({
       {/* The box at the top sits in the card too, so the first line doesn't move it; with no lines and no box,
           there's no card. */}
       {status === "ready" && page?.outcome === "found" && (lines.length > 0 || (editable && addBox)) && (
-        <ul className="page" aria-label="Lines">
+        <ul
+          ref={list}
+          className={moving ? "page moving" : "page"}
+          style={moving && { minHeight: moving.height }}
+          aria-label="Lines"
+        >
           {editable && anchor === undefined && addBox && (
             <li key="add-top" className="add-inline">
               {addBox}
             </li>
           )}
-          {lines.map((line) => {
+          {/* Flat, so every row's key is among its siblings': a row that moves is moved, not made again (the add box
+              made again would scroll the page back to where it was last held). */}
+          {lines.flatMap((line) => {
             const run = runs.get(line.id);
             const { chased } = line;
             const was = dateWas(line, page.activity, today, timeZone);
@@ -203,8 +284,16 @@ export function ProjectPage({
             const says = lineSays(line, today);
             const shown = <LineShown line={line} link={line.link} today={today} meta={meta} />;
             const openEditor = () => (setEditing(line.id), setOpened(line));
+            const lifted = moving?.lines[0] === line;
+            // A moving section shows folded, its heading saying how many lines go with it.
+            const folded = lifted && line.kind === "heading" && moving.lines.length > 1 ? ` · ${count(moving.lines.slice(1))}` : "";
             return [
-              <li key={line.id} data-line={line.id} className={`line ${line.kind}`}>
+              <li
+                key={line.id}
+                data-line={line.id}
+                hidden={!lifted && moving?.lines.includes(line)}
+                className={["line", line.kind, lifted && "lifted", landed.includes(line.id) && "landed"].filter(Boolean).join(" ")}
+              >
                 {archived ? (
                   <span className="words">
                     {line.kind === "tick" && <span aria-hidden="true">{line.done ? "✓" : "○"}</span>}
@@ -223,6 +312,7 @@ export function ProjectPage({
                     typing={typed}
                     said={byLine && notice?.lineId === line.id ? said : undefined}
                     members={forList(line)}
+                    onMove={move.liftable(line) ? () => (setEditing(undefined), move.lift(line)) : undefined}
                     onClose={(saved) => {
                       closedEditor.current = line.id;
                       setEditing(undefined);
@@ -245,27 +335,38 @@ export function ProjectPage({
                     {line.link ? (
                       // A link opens its page; Change opens the menu. A heading's stays a heading.
                       <>
-                        <span className="words linked">{line.kind === "heading" ? <h3><LinkTo url={line.link.url} name={name} /></h3> : shown}</span>
+                        <span className="words linked">
+                          {line.kind === "heading" ? (
+                            <h3>
+                              <LinkTo url={line.link.url} name={name} />
+                              {folded}
+                            </h3>
+                          ) : (
+                            shown
+                          )}
+                        </span>
                         <button type="button" className="btn btn-secondary btn-compact" aria-label={`Change ${name}`} onClick={openEditor}>
                           Change
                         </button>
                       </>
                     ) : line.kind === "heading" ? (
                       <h3>
-                        <button type="button" className="words" onClick={openEditor}>
+                        <button type="button" className="words" onClick={moving ? undefined : openEditor}>
                           {line.words}
+                          {folded}
                         </button>
                       </h3>
                     ) : (
-                      <button type="button" className="words" onClick={openEditor}>
+                      <button type="button" className="words" onClick={moving ? undefined : openEditor}>
                         {shown}
                       </button>
                     )}
-                    {undo && (
+                    {undo && !lifted && (
                       <button type="button" className="btn btn-secondary btn-compact" onClick={() => takeBack("Undone.", undo, true)}>
                         Undo
                       </button>
                     )}
+                    {lifted && <MoveButtons moving={moving} onNudge={move.nudge} onCancel={move.cancel} onDone={move.done} />}
                   </>
                 )}
                 {byLine && notice?.lineId === line.id && editing !== line.id && said}

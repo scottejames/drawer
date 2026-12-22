@@ -49,7 +49,7 @@ Sam, Jo and Izzy (sim users) discussed four ways to do it on paper, in character
 ### D7. Undoing an unexpected move *(Scott, 19 Dec: "we need a way to undo an unexpected move"; confirmed the same day)*
 - **The toast names what moved and where:** "Moved Pay deposit to Food · Undo". It stays for **30 seconds**, like a Drop's, not 6.
 - **Ctrl+Z (⌘Z on a Mac)** on a computer undoes your last move on this page while you're still on it, even after the toast has gone. It only undoes moves, never typing (a text box keeps its own Ctrl+Z).
-- **Later, from the line:** its menu says "Moved by Jo, Sat · Undo" while the move is the line's last change, so a move someone else made can be taken back too (anyone may take back anything, decision 33).
+- **Later, from the line:** its menu says "Moved by Jo, Sat" with **Undo that move** while the move is the line's last change, so a move someone else made can be taken back too (anyone may take back anything, decision 33).
 - **A section moved by mistake comes back in one step:** Undo puts every line of it back.
 
 ### Not in this decision

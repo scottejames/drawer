@@ -21,6 +21,7 @@ const trimmed = ({ words, waitOn, url, ...rest }: Typed): Typed => ({ ...rest, w
 const undoes: Partial<Record<PageActivity["verb"], { did: string; button: (action: PageActivity) => string }>> = {
   "line.changed": { did: "Changed", button: () => "Undo that change" },
   "line.chased": { did: "Chased", button: () => "Undo that change" },
+  "line.moved": { did: "Moved", button: () => "Undo that move" },
   "line.added": { did: "Added", button: () => "Undo adding it" },
   "lines.added": { did: "Added", button: (action) => `Undo adding these ${linesOf(action).length} lines` },
 };
@@ -39,7 +40,7 @@ const problems: Record<LineProblem, string> = {
 /**
  * The line's menu edits the line in its own terms: its text, words only (nothing typed here is read), and only the
  * fields its kind has: a Tick's date and who it's for, a Date's day, a Waiting on's name with I chased them and
- * Still waiting? No, a link's name and address. The kind never changes. One Save, "Saved."; Drop; the Undo of its
+ * Still waiting? No, a link's name and address. The kind never changes. One Save, "Saved."; Move; Drop; the Undo of its
  * newest change, or of your own Add or paste; Close. Save closes the menu at once, with or without signal; a refused
  * Save opens it again with what was typed (`held`), which is never kept on the phone.
  */
@@ -55,6 +56,7 @@ export function LineEditor({
   typing,
   said,
   members,
+  onMove,
   onClose,
 }: {
   line: Line;
@@ -75,6 +77,8 @@ export function LineEditor({
   said?: ReactNode;
   /** Who a Tick can be for: the current Members, "You" for the reader, and anyone who has left it's still for. */
   members: readonly { personId: PersonId; name: string }[];
+  /** Closes the menu and lifts the line to move it (ADR 0007 D2); none for a section too big to move at once. */
+  onMove?: () => void;
   onClose: (saved?: boolean) => void;
 }) {
   /** The boxes as the menu opened: Save with nothing changed sends nothing. */
@@ -173,7 +177,7 @@ export function LineEditor({
               I chased them
             </button>
             <span>Still waiting?</span>
-            <button type="button" className="btn btn-secondary" aria-label="Still waiting? No" onClick={() => tap("No longer waiting.", { type: "stopWaiting", ...onLine })}>
+            <button type="button" className="btn btn-secondary" aria-label="Still waiting? No" onClick={() => tap(line.waitOn ? `No longer waiting on ${line.waitOn}.` : "No longer waiting.", { type: "stopWaiting", ...onLine })}>
               No
             </button>
           </div>
@@ -193,7 +197,12 @@ export function LineEditor({
         <button type="submit" className="btn btn-primary">
           Save
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => tap("Dropped.", { type: "dropLine", id: freshId(), ...ids, lineId: line.id })}>
+        {onMove && (
+          <button type="button" className="btn btn-secondary" onClick={onMove}>
+            Move
+          </button>
+        )}
+        <button type="button" className="btn btn-secondary" onClick={() => tap(`Dropped ${linkName(line)}.`, { type: "dropLine", id: freshId(), ...ids, lineId: line.id })}>
           Drop
         </button>
         <button type="button" className="link" onClick={() => onClose()}>

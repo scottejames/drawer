@@ -53,7 +53,8 @@ test("a move through the fake: Jo reads the new order and the move's keys, and S
   expect(await jo.api.act({ type: "moveLines", id: freshId<ActivityId>(), ...at, lines: [{ lineId: tent, from: "i" as Position, to: "k" as Position }] })).toEqual({ outcome: "accepted" });
   const page = await sam.api.project(fakeHome.id, at.projectId);
   expect(page).toMatchObject({ lines: [{ words: "Stove" }, { words: "Tent" }] });
-  expect(page.outcome === "found" && page.activity[0]).toMatchObject({ verb: "line.moved", by: fakeJo, lineIds: [tent], moved: [{ from: "i", to: "k" }] });
+  // Found by its verb: the add and the move can share a millisecond, so which is newest isn't fixed.
+  expect(page.outcome === "found" && page.activity.find((action) => action.verb === "line.moved")).toMatchObject({ verb: "line.moved", by: fakeJo, lineIds: [tent], moved: [{ from: "i", to: "k" }] });
   expect(await sam.api.act({ type: "moveLines", id: freshId<ActivityId>(), ...at, lines: [{ lineId: tent, from: "i" as Position, to: "a" as Position }] })).toEqual({ outcome: "refused", reason: "changedSince" });
 });
 

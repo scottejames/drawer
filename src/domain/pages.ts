@@ -406,7 +406,7 @@ function moveProblem(page: readonly Line[], lines: readonly MovedLine[]): "chang
 }
 
 /** A heading's section: the heading, and the lines under it down to the next heading, as ids in page order. */
-function sectionOf(heading: Line, page: readonly Line[]): LineId[] {
+export function sectionOf(heading: Line, page: readonly Line[]): LineId[] {
   const rest = page.slice(page.indexOf(heading) + 1);
   const end = rest.findIndex((line) => line.kind === "heading");
   return [heading, ...(end < 0 ? rest : rest.slice(0, end))].map((line) => line.id);

@@ -158,7 +158,8 @@ describe("Waiting on", () => {
     fireEvent.click(await page.findByRole("button", { name: /^Waiting on Dan/u }));
     fireEvent.click(page.getByRole("button", { name: "Still waiting? No" }));
     await vi.waitFor(() => expect(sam.stored().lines[0]?.ended).toBeDefined());
-    fireEvent.click(toast().getByRole("button", { name: "Undo" }));
+    // Its own row, below the chase's.
+    fireEvent.click(toast().getAllByRole("button", { name: "Undo" }).at(-1) as HTMLElement);
     await vi.waitFor(() => expect(sam.stored().lines[0]?.ended).toBeUndefined());
     cleanup();
     const hers = await open(jo, "Kitchen");

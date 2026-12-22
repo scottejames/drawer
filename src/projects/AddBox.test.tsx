@@ -4,7 +4,7 @@ import type { ActAnswer } from "../backend";
 import { pasteLimit, type Command, type LineId } from "../domain";
 import { freshId } from "../fresh-id";
 import { fakeHome, fakeJo, type FakeBackend } from "../fake-backend";
-import { open, pageBy, samAndJo } from "./test-support";
+import { halfASecond, open, pageBy, samAndJo } from "./test-support";
 
 afterEach(() => (cleanup(), vi.restoreAllMocks()));
 
@@ -296,6 +296,7 @@ test("a paste of 11 lines previews each read alone, an empty one left out, each 
 
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
   await vi.waitFor(() => expect(live()).toEqual(["Already here"]));
+  await halfASecond();
   fireEvent.click(await within(screen.getByRole("status")).findByRole("button", { name: "Redo" }));
   await vi.waitFor(() => expect(live()).toEqual(expected));
   expect(sent.map((command) => command.type)).toEqual(["addLines", "takeBack", "takeBack"]);

@@ -23,7 +23,7 @@ export interface Adding {
 const unpressed = ({ plain: _plain, ...each }: Pasted): Pasted => each;
 
 /** "1 line", "3 lines". */
-const count = (lines: readonly unknown[]) => `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+export const count = (lines: readonly unknown[]) => `${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
 
 /**
  * "+ Add a line": one box, and under it the line as it will look on the page (P19), with Plain to keep every word

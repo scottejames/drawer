@@ -118,11 +118,11 @@ Not used for Ideas or Projects, which are **Archived** (Scott, 16 Dec). On a pro
 _Avoid_: Dismiss (the old word)
 
 **Drop**:
-Removing a line from a project page, for good (Scott, 18 Dec 2026: "deleted means deleted"). The line leaves everyone's page at once, and the toast says "Dropped." with **Undo** for 30 seconds. Then the **nightly clean-up** erases it: its words, its earlier words, every action about it, and any copy of its words kept on an Idea. Till then it's stored with the mark `dropped` and shown to nobody. **Still waiting? No** does the same to a Waiting on. Anyone who can change the page can drop any line on it. In code: `dropLine`.
+Removing a line from a project page, for good (Scott, 18 Dec 2026: "deleted means deleted"). The line leaves everyone's page at once, and the toast says "Dropped Cake." with **Undo** for 30 seconds, on a row of its own: a newer toast stacks above it (below it, when the toast is at the top of the screen), never over it. Then the **nightly clean-up** erases it: its words, its earlier words, every action about it, and any copy of its words kept on an Idea. Till then it's stored with the mark `dropped` and shown to nobody. **Still waiting? No** does the same to a Waiting on. Anyone who can change the page can drop any line on it. In code: `dropLine`.
 _Avoid_: Delete, Remove, Bring back (for a line)
 
 **Move**:
-Putting a line, or a heading with its section, somewhere else on the same page (ADR 0007, Scott, 19 Dec 2026). On a computer, drag the line itself (a faint ⋮⋮ grip shows on hover); on a phone, or with the keyboard, **Move** in the line's menu, then drag it or use ↑ and ↓, and **Done**. A heading takes its section with it and lands only between sections. The line keeps everything but its place. The toast names it ("Moved Pay deposit to Food") with **Undo** for 30 seconds; on a computer Ctrl+Z undoes your last move on the page; later the line's menu offers "Moved by Jo, Sat · Undo". In code: `moveLines`, `line.moved`.
+Putting a line, or a heading with its section, somewhere else on the same page (ADR 0007, Scott, 19 Dec 2026). On a computer, drag the line itself (a faint ⋮⋮ grip shows on hover); on a phone, or with the keyboard, **Move** in the line's menu, then drag it or use ↑ and ↓, and **Done**. A heading takes its section with it and lands only between sections. The line keeps everything but its place. The toast names it ("Moved Pay deposit to Food") with **Undo** for 30 seconds; on a computer Ctrl+Z undoes your last move on the page; later the line's menu says "Moved by Jo, Sat" with **Undo that move**. In code: `moveLines`, `line.moved`.
 _Avoid_: reorder (in product language), drag (for the action), rearrange
 
 **Nightly clean-up** *(internal)*:

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { DrawerApi, IdeaShown } from "./backend";
 import type { ActivityId, CircleId, IdeaId, ProjectId } from "./domain";
 import { freshId } from "./fresh-id";
 import { IdeasTab } from "./ideas/IdeasTab";
-import { RetryAlert, Toast, useTapsWatched } from "./notices";
+import { RetryAlert, Toasts, useTapsWatched } from "./notices";
 import { useRefresh } from "./projects/refresh";
 import { ProjectsTab, type OpenPage } from "./projects/ProjectsTab";
-import { untilSaved, useUndoable } from "./projects/undoable";
+import { untilSaved, useUndoable, type Undoable } from "./projects/undoable";
 import { useProjects } from "./projects/use-projects";
 
 export type Tab = "ideas" | "projects";
@@ -141,11 +141,11 @@ export function CircleTabs({
    * Redo opens the page again, unless Sam has moved on meanwhile, as for a slow Make. Any Undo or Redo may
    * change an Idea (a Redo of a Make sorts it again), so Ideas, once shown, is read again.
    */
-  function undo(activityId: ActivityId) {
-    const { made, undone: redoing } = undoable.toast ?? {};
+  function undo(of: Undoable) {
+    const { made, undone: redoing } = of;
     const typedBefore = typedCount.current;
     const before = shownNow.current;
-    const answered = undoable.undo(activityId);
+    const answered = undoable.undo(of);
     void answered?.then((saved) => {
       if (saved.outcome !== "accepted") return;
       if (made !== undefined && !redoing) return (closePage(true), show("ideas"));
@@ -158,7 +158,12 @@ export function CircleTabs({
   }
 
   const { notice } = projects;
-  const { toast } = undoable;
+  // A move's refusal is said in the toast, where the move happened, however far down the page Sam has scrolled.
+  const toldInToast = useEffectEvent((text: string) => undoable.offer({ text, undo: freshId(), withoutUndo: true }));
+  useEffect(() => {
+    if (notice?.inToast) toldInToast(notice.text);
+  }, [notice]);
+  const { rows } = undoable;
   // Ideas being made into a Project here: they leave the Ideas list at once, and come back if it's undone.
   const making = new Set<IdeaId>(projects.snapshot.ideas.filter((idea) => idea.state === "promoted").map((idea) => idea.id));
   return (
@@ -172,7 +177,7 @@ export function CircleTabs({
       </div>
       {/* On either tab, unless the page it's on is open, which says it by the line (an Undo of making a Project is
           refused once Sam is back on Ideas). */}
-      {notice && notice.projectId !== open?.projectId && <p role={notice.quiet ? undefined : "alert"}>{notice.text}</p>}
+      {notice && !notice.inToast && notice.projectId !== open?.projectId && <p role={notice.quiet ? undefined : "alert"}>{notice.text}</p>}
       {[...waiting].map(([ideaId, words]) => (
         <p key={ideaId} className="quiet">
           Making {words} a project…
@@ -194,12 +199,15 @@ export function CircleTabs({
         </div>
       )}
       {/* On either tab, so a Make that lands once Sam has moved on can offer its page. */}
-      {toast && (
-        <Toast
-          text={projects.failing && undoable.unsaved ? untilSaved(toast.text) : toast.text}
-          undoLabel={toast.undone ? "Redo" : "Undo"}
-          onUndo={toast.withoutUndo ? undefined : () => undo(toast.undo)}
-          onOpen={toast.open && (() => toast.open && openFromIdeas({ projectId: toast.open }))}
+      {rows.length > 0 && (
+        <Toasts
+          rows={rows.map((row) => ({
+            key: row.undo,
+            text: projects.failing && undoable.unsaved(row) ? untilSaved(row.text) : row.text,
+            undoLabel: row.undone ? "Redo" : "Undo",
+            ...(!row.withoutUndo && { onUndo: () => undo(row) }),
+            ...(row.open && { onOpen: () => row.open && openFromIdeas({ projectId: row.open }) }),
+          }))}
         />
       )}
     </>

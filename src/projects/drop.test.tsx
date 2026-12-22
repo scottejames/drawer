@@ -56,7 +56,7 @@ test("the Drop's Undo lasts 30 seconds, not the usual 6, and puts the line back 
   const { page, sent, projectId } = await samsPage(sam);
   drop(page, "Check the tyres");
   await wait(25);
-  expect(toast()).toBe("Dropped.Undo");
+  expect(toast()).toBe("Dropped Check the tyres.Undo");
   undo();
   await wait(0.1);
   expect(sentTypes(sent)).toEqual(["dropLine", "takeBack"]);
@@ -83,22 +83,22 @@ test("Still waiting? No: the row goes at once, with the same 30 seconds of Undo"
   expect(rows()).toEqual(["Check the tyres"]);
   expect(await josLines(jo, projectId)).toEqual(["Check the tyres"]);
   await wait(25);
-  expect(toast()).toBe("No longer waiting.Undo");
+  expect(toast()).toBe("No longer waiting on Dan.Undo");
   undo();
   await wait(0.1);
   expect(rows()).toEqual(["Check the tyres", "Waiting on Dan about the quotesince today"]);
 });
 
-test("I chased them straight after a Drop has its own toast, then the Drop's Undo comes back for the rest of its 30 seconds", async () => {
+test("I chased them straight after a Drop shows beside it, never over it, and the Drop's Undo lasts its 30 seconds", async () => {
   const { sam } = samAndJo();
   const { page, sent } = await samsPage(sam);
   drop(page, "Check the tyres");
   await wait(5);
   fireEvent.click(page.getByRole("button", { name: /^Waiting on Dan/u }));
   fireEvent.click(screen.getByRole("button", { name: "I chased them" }));
-  expect(toast()).toBe("Chased.Undo");
+  expect(toast()).toBe("Dropped Check the tyres.UndoChased.Undo");
   await wait(7);
-  expect(toast()).toBe("Dropped.Undo");
+  expect(toast()).toBe("Dropped Check the tyres.Undo");
   undo();
   await wait(0.1);
   expect(sentTypes(sent)).toEqual(["dropLine", "chase", "takeBack"]);
@@ -116,13 +116,13 @@ test("once the Drop's 30 seconds are over, a later toast going leaves nothing be
   expect(toast()).toBeUndefined();
 });
 
-test("a Drop of a line already gone from the server (Jo took back adding it) is done: 'Dropped.' with no Undo, and no error", async () => {
+test("a Drop of a line already gone from the server (Jo took back adding it) is done: 'Dropped …' with no Undo, and no error", async () => {
   const { sam, jo } = samAndJo();
   const { page, added } = await samsPage(sam);
   expect(await jo.api.act({ type: "takeBack", id: freshId(), circleId: fakeHome.id, activityId: added[0]?.addId as ActivityId })).toEqual({ outcome: "accepted" });
   drop(page, "Check the tyres");
   await wait(0.1);
-  expect(toast()).toBe("Dropped.");
+  expect(toast()).toBe("Dropped Check the tyres.");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(rows()).toEqual(["Waiting on Dan about the quotesince today"]);
 });
@@ -159,7 +159,7 @@ test("offline: the line is off the page at once, and the Drop is saved once back
   drop(page, "Check the tyres");
   await wait(0.1);
   expect(rows()).toEqual(["Waiting on Dan about the quotesince today"]);
-  expect(toast()).toBe("Dropped. It'll save when you're back online.Undo");
+  expect(toast()).toBe("Dropped Check the tyres. It'll save when you're back online.Undo");
   expect(sam.stored().lines[0]?.dropped).toBeUndefined();
 
   online.mockReturnValue(true);
@@ -188,4 +188,90 @@ test("the add box sitting under a line that's dropped stays in sight, and the ne
   await wait(0.1);
   expect(rows()).toEqual(["Tyres", "Pump"]);
   expect(sam.stored().lines.filter((line) => line.dropped === undefined).map((line) => line.words)).toEqual(["Tyres", "Pump"]);
+});
+
+/** Each row of the toast, as it stands on screen, oldest first. */
+const toastRows = () => [...document.querySelectorAll(".toast-row")];
+/** The Undo (or Redo) on the toast's row `n`, oldest first. */
+const rowButton = (n: number) => toastRows()[n]?.querySelector("button") as HTMLElement;
+
+async function samsThreeLines(sam: FakeBackend) {
+  const made = await pageBy(sam, "Clear the loft", [
+    ["Alpha", "plain"],
+    ["Bravo", "plain"],
+    ["Charlie", "plain"],
+    ["Delta", "plain"],
+  ]);
+  const page = await open(sam, "Clear the loft");
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
+  const sent = vi.spyOn(sam.api, "act");
+  return { ...made, page, sent };
+}
+
+test("three Drops each keep their own row with Undo for their 30 seconds: every one can come back", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsThreeLines(sam);
+  for (const name of ["Alpha", "Bravo", "Charlie"]) {
+    drop(page, name);
+    await wait(1);
+  }
+  expect(toastRows().map((row) => row.textContent)).toEqual(["Dropped Alpha.Undo", "Dropped Bravo.Undo", "Dropped Charlie.Undo"]);
+  for (const name of ["Alpha", "Bravo", "Charlie"]) {
+    const row = toastRows().find((each) => each.textContent?.startsWith(`Dropped ${name}.`)) as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Undo" }));
+    await wait(1);
+  }
+  expect(sentTypes(sent)).toEqual(["dropLine", "dropLine", "dropLine", "takeBack", "takeBack", "takeBack"]);
+  expect(rows()).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+});
+
+test("Drop, Drop, then another action: both Drops keep their rows, and the newer action shows as one more", async () => {
+  const { sam } = samAndJo();
+  const { page } = await samsThreeLines(sam);
+  drop(page, "Alpha");
+  await wait(1);
+  drop(page, "Bravo");
+  await wait(1);
+  fireEvent.click(page.getByRole("button", { name: "Charlie" }));
+  fireEvent.change(screen.getByLabelText("Words only"), { target: { value: "Charlie box" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await wait(1);
+  expect(toastRows().map((row) => row.textContent)).toEqual(["Dropped Alpha.Undo", "Dropped Bravo.Undo", "Saved.Undo"]);
+  fireEvent.click(within(toastRows()[0] as HTMLElement).getByRole("button", { name: "Undo" }));
+  await wait(1);
+  expect(rows()).toEqual(["Alpha", "Charlie box", "Delta"]);
+});
+
+test("a double-click on the older Drop's Undo brings back that line only: the second click, on what's then under it, does nothing", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsThreeLines(sam);
+  drop(page, "Alpha");
+  await wait(1);
+  drop(page, "Bravo");
+  await wait(1);
+  fireEvent.click(rowButton(0));
+  await wait(0.1);
+  fireEvent.click(rowButton(0));
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["dropLine", "dropLine", "takeBack"]);
+  expect(rows()).toEqual(["Alpha", "Charlie", "Delta"]);
+});
+
+test("a double-click on Undo doesn't land on the Redo that takes its place (#115)", async () => {
+  const { sam } = samAndJo();
+  const { page, sent } = await samsPage(sam);
+  fireEvent.click(page.getByRole("button", { name: "Tick Check the tyres" }));
+  await wait(1);
+  fireEvent.click(rowButton(0));
+  await wait(0.1);
+  expect(toast()).toBe("Undone.Redo");
+  fireEvent.click(rowButton(0));
+  await wait(0.1);
+  expect(sentTypes(sent)).toEqual(["tickLine", "takeBack"]);
+  expect(toast()).toBe("Undone.Redo");
+  // Later, a click on Redo is a click.
+  await wait(1);
+  fireEvent.click(rowButton(0));
+  await wait(0.1);
+  expect(toast()).toBe("Redone.Undo");
 });
