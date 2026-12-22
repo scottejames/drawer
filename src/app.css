@@ -30,6 +30,9 @@ main { max-width: 480px; margin: 0 auto; padding: 0 16px 80px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #9fb8ae; outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Where a moving line would land, said aloud. Fixed: absolute, inside the page, it shifted where the add box holds
+   itself as lines are added. */
+.visually-hidden.said-aloud { position: fixed; }
 .quiet { color: var(--muted); }
 [role="alert"] { color: #8a2c1d; }
 
@@ -62,9 +65,13 @@ input:focus { border-color: var(--spruce); outline: none; }
 .side-heading { font-size: 15px; color: var(--muted); margin: 12px 4px 4px; }
 .side-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px 4px 18px; color: var(--muted); }
 
-.toast { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+.toast { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-width: 448px; margin: 0 auto; display: flex; flex-direction: column-reverse; padding: 6px 6px 6px 18px; border-radius: 14px; background: var(--ink); color: #fff; }
+/* Two stacked, the newer nearest the page: above the older at the bottom, below it at the top. */
+.toast-row { display: flex; justify-content: space-between; align-items: center; }
+.toast-row + .toast-row { border-bottom: 1px solid rgb(255 255 255 / 0.25); }
 /* Under the sticky tabs, clear of an open form or the line just tapped low on the screen. */
-.toast.toast-top { top: 60px; bottom: auto; }
+.toast.toast-top { top: 60px; bottom: auto; flex-direction: column; }
+.toast.toast-top .toast-row + .toast-row { border-bottom: 0; border-top: 1px solid rgb(255 255 255 / 0.25); }
 .toast-undo { background: none; border: 0; color: #f3e3ae; font-weight: 700; min-height: var(--tap); padding: 0 12px; }
 
 .sign-in form { display: grid; gap: 10px; }
@@ -127,6 +134,33 @@ select { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 12px; bor
 /* Each box in a line's menu says what it takes: "Words only", Date, For. */
 .line-editor label { flex-basis: 100%; color: var(--muted); font-size: 14px; }
 .line-editor input[type="date"] { flex: 1; min-width: 10em; min-height: var(--tap); border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); padding: 0 8px; }
+/* Moving lines (ADR 0007). With a mouse, a faint grip at a line's left on hover, and a hand. A lifted line sits above
+   the rest with its grip, and can't be scrolled by a finger; the others slide to open the gap where it will land.
+   Where it landed is marked for a moment. */
+.line::before { position: absolute; left: -3px; top: calc((var(--row-tap) - 1.5em) / 2); font-size: 15px; line-height: 1.5rem; letter-spacing: -4px; color: var(--muted); }
+.line.lifted::before { content: "⋮⋮"; }
+/* A moving section's lines, folded under its heading. */
+.line[hidden] { display: none; }
+/* ↑ and ↓ as wide as they're tall: a finger's 44 px on a phone. */
+.move-step { min-width: var(--row-tap); }
+@media (hover: hover) and (pointer: fine) {
+  .page.movable .line { position: relative; cursor: grab; }
+  .page.movable .line .words { cursor: grab; }
+  .page.movable .line:hover::before { content: "⋮⋮"; }
+}
+.page.moving { user-select: none; }
+.page.moving .line { transition: transform 150ms ease; }
+.line.lifted { position: relative; z-index: 2; background: var(--card); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); touch-action: none; cursor: grabbing; }
+/* Dragged, it keeps up with the pointer: no slide. */
+.page.dragging .line.lifted { transition: none; }
+.line.landed { background: #f6edcc; }
+@media (prefers-reduced-motion: no-preference) {
+  .line.landed { animation: landed 2s ease-out forwards; }
+}
+@keyframes landed { to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .page.moving .line { transition: none; }
+}
 /* A save that's waiting: kept in sight under the sticky tabs. */
 [role="alert"].stays { position: sticky; top: 49px; z-index: 4; background: var(--paper); margin: 0 -16px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 

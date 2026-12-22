@@ -181,6 +181,11 @@ test("a paste's action in the API names every line it added, for its Undo and Re
   expect(schemaText).toMatch(/type PageActivity\b[^{]*\{[^}]*\blineIds: \[ID\]\n/);
 });
 
+test("a move's action in the API holds each line's keys, so the app can offer its Undo and say where it went", () => {
+  expect(schemaText).toMatch(/type PageActivity\b[^{]*\{[^}]*\bmoved: \[Moved!\]\n/);
+  expect(schemaText).toMatch(/type Moved\b[^{]*\{\s*from: String!\n\s*to: String!\n/);
+});
+
 test("the Projects list and a page name their reader and every Member, for who added or did what", () => {
   for (const view of ["ProjectsView", "PageView"]) {
     expect(schemaText).toMatch(new RegExp(`type ${view}\\b[^{]*\\{[^}]*\\breader: ID\\n[^}]*\\bnames: \\[MemberName!\\]\\n`));

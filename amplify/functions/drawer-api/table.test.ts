@@ -1,7 +1,7 @@
 import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, test, vi } from "vitest";
-import { decide, decideJoin, pasteLimit, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type LocalDate, type PageActivity, type Position } from "../../../src/domain";
+import { decide, decideJoin, moveLimit, pasteLimit, positionBetween, serverTime, type Accepted, type ActivityId, type CircleSnapshot, type Command, type Decision, type Joining, type Line, type LocalDate, type PageActivity, type Position } from "../../../src/domain";
 import { captureOf, commandId, archiveOf, home, homeWith, ideaBy, ideaId, inviteFor, jo, kit, lineId, lineOn, minutes, now, nowMs, nowSeconds, personId, positions, projectBy, projectId, sam, tokenHash, uuidv7At } from "../../../src/domain/fixtures";
 import { joinTransaction, keys, tableRepository, transactionFor } from "./table";
 
@@ -626,6 +626,37 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     expect(written.slice(0, pasteLimit).map((item) => [item.Put?.Item?.["SK"], item.Put?.ConditionExpression])).toEqual(lines.map((line) => [`${projectSK}#LINE#${line.lineId}`, "attribute_not_exists(PK)"]));
     expect(written[pasteLimit]).toEqual(touch(commandId(1)));
     expect(written[pasteLimit + 1]?.Put?.Item).toMatchObject({ SK: `ACT#${commandId(1)}`, verb: "lines.added", lineIds: lines.map((line) => line.lineId) });
+  });
+
+  test(`a move of ${moveLimit} lines is one transaction inside DynamoDB's 100 items: each line's key only while it's still where it was, the Project once, the action, and the Member check`, () => {
+    const keysBefore = (high: Position, n: number) => Array.from({ length: n }).reduce<Position[]>((made) => [...made, positionBetween(made.at(-1), high)], []);
+    const section = Array.from({ length: moveLimit - 1 }).reduce<Line[]>((made, _, n) => [...made, tick(n + 1, { position: positionBetween(made.at(-1)?.position ?? positions[1], undefined) })], [tick(0, { kind: "heading", words: "Packing", position: positions[1] as Position })]);
+    const to = keysBefore(positions[1] as Position, moveLimit);
+    const move: Command = { type: "moveLines", id: commandId(1), ...on, lines: section.map((line, n) => ({ lineId: line.id, from: line.position, to: to[n] as Position })) };
+    const written = items(decide(move, sam.personId, page(section), now));
+
+    expect(written).toHaveLength(moveLimit + 3);
+    expect(written.length).toBeLessThanOrEqual(100);
+    expect(written[1]).toEqual({
+      Update: {
+        TableName: table,
+        Key: { PK: pk, SK: lineSK(1) },
+        UpdateExpression: "SET #f0 = :after0",
+        ConditionExpression: "attribute_exists(PK) AND #f0 = :before0",
+        ExpressionAttributeNames: { "#f0": "position" },
+        ExpressionAttributeValues: { ":after0": to[1], ":before0": section[1]?.position },
+      },
+    });
+    expect(written[moveLimit]).toEqual(touch(commandId(1)));
+    expect(written[moveLimit + 1]?.Put?.Item).toMatchObject({ SK: `ACT#${commandId(1)}`, verb: "line.moved", lineIds: section.map((line) => line.id), moved: section.map((line, n) => ({ from: line.position, to: to[n] })), before: {}, after: {} });
+  });
+
+  test("a move's action reads back with each line's keys; one whose keys aren't keys is refused", async () => {
+    const moving: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.moved", projectId: project.id, lineIds: [lineId(1), lineId(2)], before: {}, after: {}, moved: [{ from: positions[1] as Position, to: positions[3] as Position }, { from: positions[2] as Position, to: positions[4] as Position }] };
+    const read = (stored: object) => tableRepository(clientAnswering(() => ({ Item: { PK: pk, SK: `ACT#${commandId(8)}`, ...stored } })).client, table).activity(home.id, [commandId(8)]);
+
+    expect(await read(moving)).toEqual([moving]);
+    await expect(read({ ...moving, moved: [{ from: positions[1], to: "A" }] })).rejects.toThrow(/Stored ACT#.* moved/);
   });
 
   test("no item written holds an undefined value, which the document client would refuse", () => {

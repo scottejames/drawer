@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { IdeaId } from "./domain";
 import { fakeHome, type FakeBackend } from "./fake-backend";
 import { freshId } from "./fresh-id";
-import { pageBy, samAndJo, showTab } from "./projects/test-support";
+import { halfASecond, pageBy, samAndJo, showTab } from "./projects/test-support";
 
 afterEach(cleanup);
 
@@ -80,19 +80,24 @@ test("Redo of Make it a project opens the page again, unless Sam has moved on; t
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
   await vi.waitFor(() => expect(ideaRows()).toContain("Fix the gate"));
 
+  await halfASecond();
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
 
   expect(await screen.findByRole("heading", { name: "Fix the gate" })).toBeDefined();
   expect(selected()).toBe("Projects");
   // Its Undo goes back to Ideas again.
+  await halfASecond();
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
   await vi.waitFor(() => expect(ideaRows()).toContain("Fix the gate"));
 
   // Redo, then typing a new Idea before it's answered: Sam stays where he is, and the toast offers Open.
+  await halfASecond();
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
   fireEvent.input(screen.getByLabelText("New idea"), { target: { value: "Ring the" } });
   await vi.waitFor(() => expect(ideaRows()).not.toContain("Fix the gate"));
   expect(selected()).toBe("Ideas");
+  await within(screen.getByRole("status")).findByRole("button", { name: "Open" });
+  await halfASecond();
   fireEvent.click(await within(screen.getByRole("status")).findByRole("button", { name: "Open" }));
   expect(await screen.findByRole("heading", { name: "Fix the gate" })).toBeDefined();
 });

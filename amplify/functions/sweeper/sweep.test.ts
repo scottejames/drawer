@@ -106,6 +106,19 @@ describe("a night's clean-up", () => {
     expect(repository.stored(home.id).lines.map((line) => [line.words, line.removedAt !== undefined])).toEqual([["Pasted 1", true], ["Pasted 3", true]]);
   });
 
+  test("Jo drops a line of the section Sam moved: once it's erased, Sam's Undo of the move puts the rest back", async () => {
+    const { repository, store } = family();
+    await act(repository, "sub-sam", add(1, "Packing:", { kind: "heading" }));
+    await act(repository, "sub-sam", paste(2, 3));
+    const move = (id: ActivityId): Command => ({ type: "moveLines", id, ...onTyres, lines: [1, 2, 3].map((n) => ({ lineId: lineId(n), from: place(n), to: place(n + 10) })) });
+    const moved = await act(repository, "sub-sam", move);
+    await act(repository, "sub-jo", on("dropLine", 2));
+
+    expect(await run(store)).toEqual({ ...nothing, lines: 1, actions: 1, unnamed: 2 });
+    await act(repository, "sub-sam", takeBack(moved), night);
+    expect(repository.stored(home.id).lines.map((line) => [line.words, line.position])).toEqual([["Packing:", place(1)], ["Pasted 3", place(3)]]);
+  });
+
   test("running again finds nothing to do, and a second run at once is harmless", async () => {
     const { repository, store } = family();
     await act(repository, "sub-sam", paste(1, 2));

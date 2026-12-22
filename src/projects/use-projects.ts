@@ -8,6 +8,8 @@ import {
   linesOf,
   lastActionOnPage,
   needsTitle,
+  projectPage,
+  sectionOf,
   serverTime,
   todayIn,
   withinClockWindow,
@@ -36,6 +38,8 @@ export interface Notice {
   quiet?: true;
   projectId?: ProjectId;
   lineId?: LineId;
+  /** Said in the toast, where it happened, wherever the page is scrolled: a move's. */
+  inToast?: true;
 }
 
 /** A Save the server refused: what was typed, and the line as it was, kept on its page till its menu opens again. */
@@ -162,7 +166,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
 
   /** The page and lines a command acts on, directly or through the action it takes back: several for a paste. */
   function actedOn(command: Command): { projectId?: ProjectId; lines: readonly LineId[] } {
-    if (command.type === "addLines") return { projectId: command.projectId, lines: command.lines.map((line) => line.lineId) };
+    if (command.type === "addLines" || command.type === "moveLines") return { projectId: command.projectId, lines: command.lines.map((line) => line.lineId) };
     if (command.type !== "takeBack") return { ...("projectId" in command && { projectId: command.projectId }), lines: "lineId" in command ? [command.lineId] : [] };
     const target = held.snapshot.activity.find((action) => action.id === command.activityId);
     return target && "projectId" in target ? { projectId: target.projectId, lines: linesOf(target) } : { lines: [] };
@@ -170,6 +174,19 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
 
   function nameOf(person: PersonId): string {
     return held.names.find((name) => name.personId === person)?.name ?? "Someone";
+  }
+
+  /** A move, or a take-back of one. */
+  function moving(command: Command): boolean {
+    const target = command.type === "takeBack" ? held.snapshot.activity.find((action) => action.id === command.activityId) : undefined;
+    return command.type === "moveLines" || target?.verb === "line.moved";
+  }
+
+  /** Where a refusal is said: a move's in the toast; others by the line, or under the title for several (a paste's are gone). */
+  function noticeAt(command: Command): Omit<Notice, "text"> {
+    const { projectId, lines: [lineId, ...more] } = actedOn(command);
+    if (moving(command)) return { ...(projectId && { projectId }), inToast: true };
+    return { ...(projectId && { projectId }), ...(lineId && more.length === 0 && { lineId }) };
   }
 
   /** Why a refused command didn't happen, said once the page is as the server has it. */
@@ -182,12 +199,17 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     if (archived) return archived.by === reader ? "You archived this project on another device, so nothing was changed." : `${nameOf(archived.by)} archived this project, so nothing was changed.`;
     // Only what this phone hadn't seen when the command was made counts.
     const knew = command.type === "changeLine" || command.type === "renameProject" ? { change: command.lastChange } : undefined;
-    const since = changedSinceBy({ projectId: on.projectId, lines: on.lines }, snapshot.activity, reader, seen, knew);
+    // A section's move, or its Undo, is refused for a line new to it too, so it's asked of the section as it is now.
+    const heading = moving(command) ? snapshot.lines.find((each) => each.id === on.lines[0] && each.kind === "heading") : undefined;
+    const page = heading && projectPage(reader, on.projectId, snapshot);
+    const lines = heading && page?.outcome === "found" ? sectionOf(heading, page.lines) : on.lines;
+    const since = changedSinceBy({ projectId: on.projectId, lines }, snapshot.activity, reader, seen, knew);
     // A refused Save says what the row now shows, so the words it would have replaced are on screen (Scott, 18 Dec, G).
     const line = command.type === "changeLine" && since?.verb !== "line.dropped" ? snapshot.lines.find((each) => each.id === command.lineId) : undefined;
     const to = line ? ` to "${lineSays(line, todayIn(snapshot.circle.timeZone, Date.now()))}"` : "";
     if (since === undefined) return `You've changed this${to} since, on another device, so nothing was changed.`;
-    const what = since.verb === "line.dropped" ? "dropped this line" : `changed this${to}`;
+    // "moved" only where a move was asked for or taken back: a move since says nothing of why a tick's Undo was refused.
+    const what = since.verb === "line.dropped" ? "dropped this line" : since.verb === "line.moved" && moving(command) ? "moved this" : `changed this${to}`;
     return `${nameOf(since.by)} has ${what} since, so nothing was changed.`;
   }
 
@@ -263,8 +285,7 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
     // wasn't made goes off the list.
     if (saved.outcome !== "accepted") change(({ snapshot, ...now }) => ({ ...now, snapshot: { ...snapshot, ideas: before.ideas, ...(command.type === "makeProject" && { projects: snapshot.projects.filter((project) => project.id !== command.projectId) }) } }));
     // A refusal is said by its line; a paste's, under the title, as its lines are gone.
-    const [lineId, ...more] = lines;
-    const at = { ...(projectId && { projectId }), ...(lineId && more.length === 0 && { lineId }) };
+    const at = noticeAt(command);
     if (saved.outcome === "unchanged" && reached) change((now) => ({ ...now, notice: alreadyDone(command, at) }));
     if (saved.outcome !== "refused") return saved;
     // Only a page read just now can say who changed it since, or that it's already as asked.
@@ -317,6 +338,10 @@ function projectsStore(api: DrawerApi, circleId: CircleId, onUnsaved: (unsaved: 
       report();
     },
     clearProblem: () => change((now) => ({ ...now, notice: undefined })),
+    /** Says why something asked for here can't be done, before anything is sent. */
+    tell: (notice: Notice) => change((now) => ({ ...now, notice })),
+    /** Says why a command this phone has decided the server would refuse isn't sent, as the server's refusal would. */
+    refusedHere: (command: Command, reason: Reason, seen: CircleSnapshot["activity"]) => change((now) => ({ ...now, notice: { text: why(command, reason, seen), ...noticeAt(command) } })),
     pasteRefused: (projectId: ProjectId, lines: readonly Pasted[]) => change((now) => ({ ...now, refusedPastes: { ...now.refusedPastes, [projectId]: lines } })),
     /** Only that paste: one refused since is still to be shown. */
     pasteShown: (projectId: ProjectId, lines: readonly Pasted[]) =>

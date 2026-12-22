@@ -54,3 +54,6 @@ export async function open(backend: FakeBackend, title: string) {
   await vi.waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
   return within(screen.getByRole("region", { name: title }));
 }
+
+/** Half a second on: a second press on the toast is a press of its own, not a double-click's second (notices.tsx). */
+export const halfASecond = () => new Promise((resolve) => setTimeout(resolve, 510));

@@ -11,21 +11,21 @@ type TransactItem = NonNullable<TransactWriteCommandInput["TransactItems"]>[numb
 
 /**
  * An erasure's writes, in turns of at most 100 items. The line comes first, with what holds it there: the marks it
- * was read with. Then each paste losing it, held to naming it at that place, and each hidden Idea, held to being gone
- * or still hidden. Then the actions, with no condition, so writing a turn again is harmless. A turn is all or nothing;
+ * was read with. Then each paste or move losing it (a move its keys too), held to naming it at that place, and each
+ * hidden Idea, held to being gone or still hidden. Then the actions, with no condition, so writing a turn again is harmless. A turn is all or nothing;
  * if one after the first fails, what's left names a line no longer stored, and the next run's orphan pass finishes it.
  * The Ideas go before the actions, as an Idea is found only through its action.
  */
 export function erasureTurns(table: string, circleId: CircleId, { line, unname, ideas, actions }: Erasure): TransactWriteCommandInput[] {
   const items: TransactItem[] = [
     ...(line === undefined ? [] : [lineDelete(table, circleId, line)]),
-    ...unname.map(({ activityId, lineId, index }) => ({
+    ...unname.map(({ activityId, lineId, index, moved }) => ({
       Update: {
         TableName: table,
         Key: keys.activity(circleId, activityId),
-        UpdateExpression: `REMOVE #lineIds[${index}]`,
+        UpdateExpression: moved ? `REMOVE #lineIds[${index}], #moved[${index}]` : `REMOVE #lineIds[${index}]`,
         ConditionExpression: `#lineIds[${index}] = :line`,
-        ExpressionAttributeNames: { "#lineIds": "lineIds" },
+        ExpressionAttributeNames: { "#lineIds": "lineIds", ...(moved && { "#moved": "moved" }) },
         ExpressionAttributeValues: { ":line": lineId },
       },
     })),

@@ -66,6 +66,15 @@ describe("an erasure's writes", () => {
     ]);
   });
 
+  test("a move losing a line loses its keys at the same place, in the same update", () => {
+    const [first] = erasureTurns(table, home.id, { ...erasure, unname: [{ activityId: commandId(1), lineId: lineId(2), index: 1, moved: true }] });
+    expect(first?.TransactItems?.[1]?.Update).toMatchObject({
+      UpdateExpression: "REMOVE #lineIds[1], #moved[1]",
+      ConditionExpression: "#lineIds[1] = :line",
+      ExpressionAttributeNames: { "#lineIds": "lineIds", "#moved": "moved" },
+    });
+  });
+
   test("an ended Waiting on is held to its end's time, and one both dropped and ended to both", () => {
     const ended = { by: sam.personId, at: serverTime(nowMs - 90 * 60_000) };
     const [first] = erasureTurns(table, home.id, { ...erasure, line: { projectId: tyres.id, lineId: lineId(2), dropped, ended } });

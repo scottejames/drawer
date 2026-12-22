@@ -112,8 +112,12 @@ test("Sam makes a Project, adds lines with a preview of each, ticks, changes, dr
   // Drop takes it off the page at once, with Undo on the toast for 30 seconds.
   await page.getByRole("button", { name: "Drop" }).click();
   await expect(page.getByRole("button", { name: "locking wheel nut" })).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveText("Dropped.Undo");
-  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  // Its own row, under the Save's while that lasts.
+  const dropped = page.locator(".toast-row").last();
+  await expect(dropped).toHaveText("Dropped locking wheel nut.Undo");
+  // Half a second on: sooner, a second press on a toast that has just changed is a double-click's, and ignored.
+  await page.waitForTimeout(500);
+  await dropped.getByRole("button", { name: "Undo" }).click();
   await expect(lines(page).nth(2)).toHaveText("• locking wheel nut");
 
   await page.getByRole("button", { name: "‹ Projects" }).click();
@@ -361,6 +365,8 @@ test("Ideas to a Project and back out: capture, make, add and paste, Undo and Re
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("status")).toHaveText("Undone.Redo");
   await expect(lines(page)).toHaveCount(5);
+  // Half a second on: sooner, a second press on a toast that has just changed is a double-click's, and ignored.
+  await page.waitForTimeout(500);
   await page.getByRole("status").getByRole("button", { name: "Redo" }).click();
   await expect(page.getByRole("status")).toHaveText("Redone.Undo");
   await expect(lines(page)).toHaveCount(8);
@@ -534,6 +540,8 @@ test("Undo of a Make on Ideas shows Undone. with Redo, which works (ui test 2, N
 
   const redo = page.getByRole("status").getByRole("button", { name: "Redo" });
   await expect(redo).toBeVisible();
+  // Half a second on: sooner, a second press on a toast that has just changed is a double-click's, and ignored.
+  await page.waitForTimeout(500);
   await redo.click();
 
   await expect(page.getByRole("status")).toHaveText("Redone.Undo");
@@ -920,10 +928,11 @@ test("dates, Waiting on and For you on the phone: the preview before Add, the ro
   await page.getByRole("button", { name: /^Waiting on Dan/ }).click();
   await page.getByRole("button", { name: "Still waiting? No" }).click();
   await expect(page.getByRole("button", { name: /^Waiting on Dan/ })).toHaveCount(0);
-  await expect(page.getByRole("status")).toHaveText("No longer waiting. It'll save when you're back online.Undo");
+  const ended = page.locator(".toast-row").last();
+  await expect(ended).toHaveText("No longer waiting on Dan. It'll save when you're back online.Undo");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("status")).toHaveText("No longer waiting.Undo");
-  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(ended).toHaveText("No longer waiting on Dan.Undo");
+  await ended.getByRole("button", { name: "Undo" }).click();
   // The chase's own Undo has gone: it's no longer the line's newest action (the menu still has it).
   await expect(lines(page).nth(2)).toHaveText("Waiting on Dan about the quotesince today · chased today");
 

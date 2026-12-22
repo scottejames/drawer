@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /** Long enough to reach Undo, short enough not to linger. */
 const toastMs = 6000;
@@ -55,8 +55,29 @@ function place(toast: HTMLOutputElement | null) {
   toast.style.top = top && waiting !== undefined ? `${waiting + 8}px` : "";
 }
 
-export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: string; onUndo?: () => void; undoLabel?: "Undo" | "Redo"; onOpen?: () => void }) {
+/** A row of a toast: what was done, and its buttons. */
+export interface ToastRow {
+  /** The action it's about: a row keeps its place on screen while it shows. */
+  key: string;
+  text: string;
+  onUndo?: () => void;
+  undoLabel?: "Undo" | "Redo";
+  onOpen?: () => void;
+}
+
+/** A second click this soon, on a row that appeared or changed since the first, is the first's double-click. */
+const doubleClickMs = 500;
+
+/** One toast, of one row. */
+export function Toast(row: Omit<ToastRow, "key">) {
+  return <Toasts rows={[{ key: "toast", ...row }]} />;
+}
+
+/** The toast's rows, stacked oldest first: at the bottom of the screen the newer is above, at the top below. */
+export function Toasts({ rows }: { rows: readonly ToastRow[] }) {
   const shown = useRef<HTMLOutputElement>(null);
+  /** When a toast button was last pressed. */
+  const pressed = useRef(-Infinity);
   // On every render, as a new toast follows a new tap; and as the page scrolls.
   useLayoutEffect(() => {
     const scrolled = () => place(shown.current);
@@ -66,18 +87,41 @@ export function Toast({ text, onUndo, undoLabel = "Undo", onOpen }: { text: stri
   });
   return (
     <output className="toast" ref={shown}>
+      {rows.map(({ key, ...row }) => (
+        <Row key={key} {...row} pressed={pressed} />
+      ))}
+    </output>
+  );
+}
+
+function Row({ text, onUndo, undoLabel = "Undo", onOpen, pressed }: Omit<ToastRow, "key"> & { pressed: RefObject<number> }) {
+  /** What the row says, and since when: a row that changes is a new row to the pointer. */
+  const said = useRef<{ words: string; since: number }>(undefined);
+  useLayoutEffect(() => {
+    const words = `${text} ${undoLabel}`;
+    if (said.current?.words !== words) said.current = { words, since: Date.now() };
+  });
+  /** A press, unless it's the second of a double-click whose first changed this row: never what the first press meant. */
+  const press = (action: () => void) => () => {
+    const now = Date.now();
+    if (now - pressed.current < doubleClickMs && (said.current?.since ?? now) >= pressed.current) return;
+    pressed.current = now;
+    action();
+  };
+  return (
+    <span className="toast-row">
       {text}
       {onOpen && (
-        <button type="button" className="toast-undo" onClick={onOpen}>
+        <button type="button" className="toast-undo" onClick={press(onOpen)}>
           Open
         </button>
       )}
       {onUndo && (
-        <button type="button" className="toast-undo" onClick={onUndo}>
+        <button type="button" className="toast-undo" onClick={press(onUndo)}>
           {undoLabel}
         </button>
       )}
-    </output>
+    </span>
   );
 }
 

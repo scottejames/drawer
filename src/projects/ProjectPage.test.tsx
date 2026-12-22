@@ -4,7 +4,7 @@ import type { ActAnswer } from "../backend";
 import type { LineId, LineKind, ProjectId } from "../domain";
 import { fakeHome } from "../fake-backend";
 import { freshId as id } from "../fresh-id";
-import { open, pageBy, samAndJo } from "./test-support";
+import { halfASecond, open, pageBy, samAndJo } from "./test-support";
 
 afterEach(cleanup);
 
@@ -45,6 +45,7 @@ test("a tick is one tap, says who and when, and the toast's Undo takes it back",
 
   // Taking back is itself an action: Redo ticks it again (decisions 29 and 31).
   expect(screen.getByRole("status").textContent).toBe("Undone.Redo");
+  await halfASecond();
   fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Redo" }));
   expect(page.getByRole("button", { name: "Untick Ring Smiths Garage" })).toBeDefined();
   await vi.waitFor(() => expect(sam.stored().lines[0]?.done).toBeDefined());

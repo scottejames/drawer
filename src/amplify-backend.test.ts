@@ -292,7 +292,7 @@ describe("drawer-api through AppSync", () => {
         names,
       });
       expect(graphql.mock.calls[0]?.[0].variables).toEqual({ circleId, projectId: project.id });
-      for (const field of ["listItem", "dropped", "reworded", "undoes", "lineIds", "position", "earlier { words waitOn link { url title } activityId }", "link { url title }", "todo date waitOn since chased ended { by at }", "todo date since chased ended { by at }", "names { personId name leftAt } timeZone"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
+      for (const field of ["listItem", "dropped", "reworded", "undoes", "lineIds", "moved { from to }", "position", "earlier { words waitOn link { url title } activityId }", "link { url title }", "todo date waitOn since chased ended { by at }", "todo date since chased ended { by at }", "names { personId name leftAt } timeZone"]) expect(graphql.mock.calls[0]?.[0].query).toContain(field);
       // A date is only a field (#95): the schema has no date as typed, and asking for one would fail every page.
       expect(graphql.mock.calls[0]?.[0].query).not.toContain("dateText");
       // On the Project, and in an archive's before and after, so its Undo can be offered.

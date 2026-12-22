@@ -3,6 +3,7 @@ import {
   inviteHashFrom,
   lineKinds,
   localDateFrom,
+  moveLimit,
   pasteLimit,
   present,
   positionFrom,
@@ -11,6 +12,7 @@ import {
   type Command,
   type IdeaId,
   type LineId,
+  type MovedLine,
   type PageCommand,
   type PastedLine,
   type PersonId,
@@ -68,11 +70,12 @@ function pageCommandFrom(envelope: { id: ActivityId; circleId: CircleId }, sent:
       return line && { type: "addLine", ...page, ...line };
     }
     case "addLines": {
-      const sentLines: unknown = sent["lines"];
-      // Refused before any read: each line costs one.
-      if (!Array.isArray(sentLines) || sentLines.length === 0 || sentLines.length > pasteLimit) return undefined;
-      const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? pastedLineFrom(each as Sent) : undefined));
-      return lines.every((line) => line !== undefined) ? { type: "addLines", ...page, lines } : undefined;
+      const lines = linesFrom(sent, pasteLimit, pastedLineFrom);
+      return lines && { type: "addLines", ...page, lines };
+    }
+    case "moveLines": {
+      const lines = linesFrom(sent, moveLimit, movedLineFrom);
+      return lines && { type: "moveLines", ...page, lines };
     }
     case "changeLine": {
       // The menu's one Save: never the kind.
@@ -108,6 +111,22 @@ function pastedLineFrom(sent: Sent): PastedLine | undefined {
   const fields = fieldsFrom(sent);
   if (!lineId || !position || kind === undefined || (listItem !== undefined && listItem !== true) || !fields) return undefined;
   return { lineId, position, kind, ...(listItem === true && { listItem: true as const }), ...fields };
+}
+
+/** A paste's or a move's lines: 1 to `limit`, each one that reads. Refused before any read, as each line costs one. */
+function linesFrom<L>(sent: Sent, limit: number, read: (line: Sent) => L | undefined): L[] | undefined {
+  const sentLines: unknown = sent["lines"];
+  if (!Array.isArray(sentLines) || sentLines.length === 0 || sentLines.length > limit) return undefined;
+  const lines = sentLines.map((each: unknown) => (typeof each === "object" && each !== null ? read(each as Sent) : undefined));
+  return lines.every((line) => line !== undefined) ? lines : undefined;
+}
+
+/** One line of a move: its id, the key it has now and its new one. */
+function movedLineFrom(sent: Sent): MovedLine | undefined {
+  const lineId = idFrom<LineId>(sent["lineId"]);
+  const from = positionFrom(sent["from"]);
+  const to = positionFrom(sent["to"]);
+  return lineId && from && to && { lineId, from, to };
 }
 
 /**
