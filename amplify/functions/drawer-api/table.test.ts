@@ -738,6 +738,28 @@ describe("Project pages in the table (ADR 0003 §7, ADR 0006 D9)", () => {
     await expect(tableRepository(client, table).lines(home.id, project.id, [lineId(1)])).rejects.toThrow(/Stored PROJECT#/);
   });
 
+  test("after a rollback, a later version's items and actions are left out, and the Projects list and page still read (§8a)", async () => {
+    const ticking: PageActivity = { id: commandId(8), circleId: home.id, by: jo.personId, at: now, verb: "line.ticked", projectId: project.id, lineId: lineId(1), before: {}, after: { done: marked } };
+    const stored = [
+      { PK: pk, SK: projectSK, ...project },
+      { PK: pk, SK: lineSK(1), ...tick(1) },
+      { PK: pk, SK: `${projectSK}#LATER#1`, id: "1", text: "Kept by a later version" },
+      { PK: pk, SK: `ACT#${ticking.id}`, ...ticking },
+      { PK: pk, SK: `ACT#${commandId(9)}`, ...ticking, id: commandId(9), verb: "later.added" },
+      { PK: pk, SK: `ACT#${commandId(10)}`, ...ticking, id: commandId(10), verb: "takenBack", lineId: undefined, noteId: "1" },
+    ];
+    const { client } = clientAnswering((command) =>
+      command instanceof QueryCommand
+        ? { Items: stored.filter(({ SK }) => SK.startsWith(`${command.input.ExpressionAttributeValues?.[":prefix"]}`)) }
+        : { Item: stored.find(({ SK }) => SK === (command as GetCommand).input.Key?.["SK"]) },
+    );
+    const repository = tableRepository(client, table);
+    expect(await repository.projectList(home.id)).toEqual({ projects: [project], lines: [tick(1)] });
+    expect(await repository.activityOn(home.id, project.id)).toEqual([ticking]);
+    // An Undo naming one finds nothing.
+    expect(await repository.activity(home.id, [ticking.id, commandId(9), commandId(10)])).toEqual([ticking]);
+  });
+
   test("one stored line that can't be read leaves the rest of the Projects list, and is logged (review, 16 Dec)", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const stored = [

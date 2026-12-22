@@ -54,6 +54,9 @@ export type Item = Record<string, unknown>;
 /** A line's item, under its Project's key. */
 export const isLine = (item: Item) => `${item["SK"]}`.includes("#LINE#");
 
+/** A Project's own item, not one under it: a later version may keep more there than lines. */
+const isProject = (item: Item) => /^PROJECT#[^#]+$/u.test(`${item["SK"]}`);
+
 /** The table's keys (ADR 0003 §7). A Circle is one partition; lookups have their own. */
 export const keys = {
   circle: (circleId: CircleId) => ({ PK: `C#${circleId}`, SK: "CIRCLE" }),
@@ -127,7 +130,7 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
         ? await query(`C#${circleId}`, "IDEA#")
         : await getEach(ids.map((id) => keys.idea(circleId, id)))
       ).map(ideaFrom),
-    activity: async (circleId, ids) => (await getEach(ids.map((id) => keys.activity(circleId, id)))).map(activityFrom),
+    activity: async (circleId, ids) => (await getEach(ids.map((id) => keys.activity(circleId, id)))).filter(isKnownActivity).map(activityFrom),
     projects: async (circleId, ids) => (await getEach(ids.map((id) => keys.project(circleId, id)))).map(projectFrom),
     // "PROJECT#" finds every line too, which "for you" counts. A measured slow list is the first index (MODEL §8).
     projectList: async (circleId) => {
@@ -142,7 +145,7 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
           return [];
         }
       };
-      return { projects: items.filter((item) => !isLine(item)).map(projectFrom), lines: items.filter(isLine).flatMap(readable) };
+      return { projects: items.filter(isProject).map(projectFrom), lines: items.filter(isLine).flatMap(readable) };
     },
     lines: async (circleId, projectId, ids) =>
       (ids === "all"
@@ -151,7 +154,7 @@ export function tableRepository(client: DynamoDBDocumentClient, table: string): 
       ).map(lineFrom),
     // No index: every activity in the Circle is read and the page's kept (ADR 0003 §7 names this the first to index).
     activityOn: async (circleId, projectId) =>
-      (await query(`C#${circleId}`, "ACT#")).filter((item) => item["projectId"] === projectId).map(activityFrom),
+      (await query(`C#${circleId}`, "ACT#")).filter((item) => item["projectId"] === projectId && isKnownActivity(item)).map(activityFrom),
     write: (accepted) => transact(transactionFor(table, accepted)),
     // A name typed meanwhile, a title already there, or the page or person gone: nothing is written.
     nameLink: async (by, line, change) => void (await transact(linkNamed(table, by, line, change))),
@@ -388,6 +391,13 @@ export function ideaFrom(item: Item): Idea {
   };
   return archive === undefined ? idea : { ...idea, archivedIn: archive };
 }
+
+/**
+ * Whether this version knows what an action did. After a rollback, the table can hold a later version's actions:
+ * they're left out, rather than failing the read for everyone (ENGINEERING §8a). One on a Note (slice 3b) can have a
+ * verb this version knows, `takenBack`, and would pass for one on its Project.
+ */
+export const isKnownActivity = (item: Item) => oneOf([...verbs, ...pageVerbs])(item["verb"]) !== undefined && item["noteId"] === undefined;
 
 export function activityFrom(item: Item): Activity {
   const recorded = {
