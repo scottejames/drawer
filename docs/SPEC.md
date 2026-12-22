@@ -38,8 +38,8 @@ Built for this family first, but each family is a separate Circle from day one. 
 **Three tabs: Ideas | Projects | Ask.** The app opens on Projects. (Scott chose tabs after round 3, in place of a home screen of "Your jobs" and context chips.)
 
 1. **Ideas**: capture an Idea (type or dictate one sentence) and see your own Ideas, which only you can see until they're sorted. Make one a Project, put it off with Later, or archive it.
-2. **Projects**: the list of the Circle's Projects, each showing its next step. A Project with open Ticks that are yours carries a **"for you"** count ("2 for you"; Dates never count). Open one to see its **project page**, top to bottom:
-   - **the next step**, if one is pinned (from a Tick's menu; light and optional, never automatic), as a card with the line's words and **Done**, which just ticks. **Couldn't do it** offers an optional one-line **"What happened?"**, kept in Notes; with AI (St3) the Drawer may offer tick-to-accept suggestions from it, and nothing is added unless ticked;
+2. **Projects**: the list of the Circle's Projects, each showing its next step's words in full. A Project with open Ticks that are yours carries a **"for you"** count ("2 for you"; Dates never count). Open one to see its **project page**, top to bottom:
+   - **the next step**, if one is pinned (from a Tick's menu; light and optional, never automatic), as a card with the line's words, date, For and link, and **Done**, which just ticks. **Couldn't do it** leaves it open and offers an optional one-line **"What happened?"**, kept in Notes; with AI (St3) the Drawer may offer tick-to-accept suggestions from it, and nothing is added unless ticked;
    - **the page**: its lines and sections, with **+ Add a line**. The empty box hints *"Start with - for a list, -- for a tick, end with : for a heading"* until the page has one;
    - **Add a note**, a small link under Notes (words; photos later, St4);
    - **Notes**, newest first. Notes also record what the page can no longer show (P21).

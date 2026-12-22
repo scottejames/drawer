@@ -64,8 +64,8 @@ _Avoid_: Restore, Undelete, Undo (in the Archived row)
 
 **Step**:
 The older word for a piece of work in a Project. Since ADRs 0004 and 0006 it is a **Tick** line on the page; there is no `Step` type. The **next step** is the one Tick someone has pinned (code: `pinnedLineId` on the Project). It's light and optional (Scott, 16 Dec, slice 3b):
-- pinned from the line's menu, **Make this the next step**; nothing shows until someone pins one, and nothing is ever pinned automatically;
-- shown as a card with the line's words, **Done** (just ticks, no questions) and **Couldn't do it**; no section is shown on the card;
+- pinned from the line's menu, **Do this next**, and unpinned with **Not next**; a new pin replaces the old one; nothing shows until someone pins one, and nothing is ever pinned automatically;
+- shown as a card with the line's words, its date, For and link, **Done** (just ticks, no questions; the card then says "Done by you · Undo" until the page is next opened) and **Couldn't do it**; no section is shown on the card; the line itself stays where it is, with a small grey "Next";
 - the line stays where it is on the page (P20);
 - if the pinned line is dropped while someone has the card open, their card says "That step was dropped", with nothing to tap, and there's no card next time.
 _Avoid_: Job (UX review 1's word), Plan, Task, subtask, action
@@ -87,14 +87,14 @@ Unticking a done Tick, at any time. The button says **Undo**, the same word as t
 _Avoid_: Reopening a job, "Not done after all" (older words)
 
 **Couldn't do it**:
-Tried the next step, but it isn't done (slice 3b, on the next step card). It offers an optional one-line "What happened?"; whatever is written goes into the Project's Notes. Done, beside it, just ticks and asks nothing (Scott, 16 Dec).
+Tried the next step, but it isn't done (slice 3b, on the next step card). It offers an optional one-line "What happened?"; whatever is written goes into the Project's Notes, and with nothing written nothing is saved. The line stays open and is still the next step (22 Dec). Done, beside it, just ticks and asks nothing (Scott, 16 Dec).
 _Avoid_: Not yet (retired 16 Dec: unclear whether "not done" or "not ready"), Failed, missed
 
 **Briefing** *(internal)*:
 *Retired (ADR 0004).* What you need to do a Tick is now written on the page around it.
 
 **Notes**:
-What's been said and done on a Project, newest first, including whatever is written under "What happened?" (slice 3b). **Add a note** is a small link under the Notes heading. A note can't be edited: remove it and add it again. Notes about actions are grey, and in slice 3 only **Done** and **Couldn't do it** on the next step card write one (P21). No replies; photos come later (St4). One entry is a **note**. The AI builds Suggestions from them. In code one entry is a `Note` (keys `NOTE#`); the captured sentence is an `Idea`, never a `Note`.
+What's been said and done on a Project, newest first, including whatever is written under "What happened?" (slice 3b). **Add a note** is a small link there; the heading shows once there's a note, and so does "2 notes" near the top of the page, which goes to them. A note can't be edited: **Remove** it and add it again. A removed note is struck through, with **Bring back** (never "Drop", which erases a line for good). **Couldn't do it** saves what's written as an ordinary note, shown with the step's words; Done writes none (Scott, 22 Dec). Grey notes about actions come with taking someone off a page (slice 4, P21). No replies; photos come later (St4). One entry is a **note**. The AI builds Suggestions from them. In code one entry is a `Note` (keys `NOTE#`); the captured sentence is an `Idea`, never a `Note`.
 _Avoid_: Updates (UX review 1's word), Log (the original word), comments, history
 
 **Context chip** *(internal name)*:
@@ -102,7 +102,7 @@ A filter showing only the Ticks that fit the moment you're in, such as "📞 Cal
 _Avoid_: What fits now (the old section)
 
 **Date**:
-A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with one date in a plain format ("Dentist 12 Jan", "Sat 9 Jan", "9 Jan 2027") and no marker at the start. The date comes out of the words and is stored as the line's date; the rest is its text, untidied ("Pay by 12 Jan" is "Pay by", Tue 12 Jan) (line-model reset, Scott, 17 Dec, #95). The row shows the text, then the day ("Pay by · Tue 12 Jan"; the year only for a date more than six months away). A date with no year is the next one coming, today counting as today; a past date (typed with its year), a wrong weekday or two dates on one line give no date, and the preview says why (#35). Loose dates ("2 may", "12-14 Jan", "next Tuesday") wait for AI and stay words. A time ("3pm") stays in the text. "Today" is the Circle's own (Europe/London for Home). *Later:* everyone who can see the page gets a heads-up the day before. In code it's a line of kind `date` (never JavaScript's `Date`).
+A time-sensitive moment inside a Project, such as an appointment or a deadline. On a page it is a **Date** line, typed as a line with one date in a plain format ("Dentist 12 Jan", "Sat 9 Jan", "9 Jan 2027") and no marker at the start. The date comes out of the words and is stored as the line's date; the rest is its text. "by", "on", "due" or "for" just before the date goes with it ("Pay by 12 Jan" is "Pay", Tue 12 Jan); "before", "after", "until" and "from" stay (slice 3b, #104). The row shows the text, then the day ("Pay · Tue 12 Jan"; the year only for a date more than six months away). A date with no year is the next one coming, today counting as today; a past date (typed with its year), a wrong weekday or two dates on one line give no date, and the preview says why (#35). Loose dates ("2 may", "12-14 Jan", "next Tuesday") wait for AI and stay words. A time ("3pm") stays in the text. "Today" is the Circle's own (Europe/London for Home). *Later:* everyone who can see the page gets a heads-up the day before. In code it's a line of kind `date` (never JavaScript's `Date`).
 _Avoid_: Event (the old word), due date, reminder
 
 **Busy block**:
@@ -144,7 +144,7 @@ One row on a Project's page. A line is its **kind**, its **text** and its fields
 _Avoid_: item, row (in product language), block
 
 **text**:
-The words a line keeps once its **markers**, its date and any "@" have come out ("-- Book a van 9 Jan @Theo" has the text "Book a van Theo"). The menu edits it as words only: nothing typed there is read. In code: `Line.words`.
+The words a line keeps once its **markers**, its date and an "@Name" at the start or end have come out ("-- Book a van 9 Jan @Theo" has the text "Book a van"); in the middle only the "@" does (slice 3b, #104; the exact rule is [ADR 0005](docs/adr/0005-meaning-inferred-at-entry.md#the-cues-now-22-dec-2026)'s). The menu edits it as words only: nothing typed there is read. In code: `Line.words`.
 _Avoid_: content, body, description
 
 **marker**:
@@ -164,7 +164,7 @@ A Plain line shown with a bullet. Typed by starting the line with "- " (line-mod
 _Avoid_: bullet (in product language), point
 
 **Tick**:
-A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—" (line-model reset, Scott, 17 Dec, #95). Inside a Tick a date becomes its date and "@Jo" its For Jo ("-- Book a van 9 Jan @Theo": text "Book a van Theo", Sat 9 Jan, for Theo; only the "@" comes out). Ticking records who and when ("done by Jo, Tue"). In the menu a Tick's date and who it's for can be added, changed or removed: they're its own fields.
+A line with a box to tick when done. Typed by starting the line with "-- " or a long dash "—" (line-model reset, Scott, 17 Dec, #95). Inside a Tick a date becomes its date and "@Jo" its For Jo ("-- Book a van 9 Jan @Theo": text "Book a van", Sat 9 Jan, for Theo). Ticking records who and when ("done by Jo, Tue"). In the menu a Tick's date and who it's for can be added, changed or removed: they're its own fields.
 _Avoid_: checkbox, task, to-do
 
 **Waiting on**:
@@ -196,11 +196,11 @@ A web address on a line, shown as a name you can tap. The name is the line's oth
 _Avoid_: URL (on screen), bookmark
 
 **Date to agree**:
-A Date line one other Member has to agree to (slice 3b). Asked with a button on a Date line, **Ask … to agree**, picking who; no longer typed with "?" (line-model reset, Scott, 17 Dec, #95) (AI may suggest it later). One person per ask. That person sees **Fine by me**, with **Undo**; others see "Jo hasn't said yet". Changing the date to another future day asks again; changing it into the past clears the ask. Taking Jo off the page clears it too, with a note.
+*Parked until someone needs it (Scott, 22 Dec 2026).* A Date line one other Member has to agree to. Asked with a button on a Date line, **Ask … to agree**, picking who; no longer typed with "?" (line-model reset, Scott, 17 Dec, #95) (AI may suggest it later). One person per ask. That person sees **Fine by me**, with **Undo**; others see "Jo hasn't said yet". Changing the date to another future day asks again; changing it into the past clears the ask. Taking Jo off the page clears it too, with a note.
 _Avoid_: Take back, proposal, invite, RSVP
 
 **For Jo**:
-How a line shows that it's someone's to do; **For you** when it's yours. Typed as "@Jo" anywhere in a line, for a Member who can see the page (whole names only: "@Jo" isn't Joe). Only the "@" comes out: "Ask @Jo for the key" is "Ask Jo for the key", for Jo (line-model reset, Scott, 17 Dec, #95). An unknown name stays as words, and the preview says it isn't a Member. "Jo to …" waits for AI. Changed in the menu with a pick of Members; a Tick still for someone who has left shows them there as "Izzy (left)", and keeps them through a Save until someone else is picked. Taking Jo off the page clears it, with a note. In code: `todo`.
+How a line shows that it's someone's to do; **For you** when it's yours. Typed as "@Jo" anywhere in a line, for a Member who can see the page (whole names only: "@Jo" isn't Joe). At the start or end the name comes out whole ("Get the van @Jo" is "Get the van"); in the middle only the "@" does: "Ask @Jo for the key" is "Ask Jo for the key", for Jo (slice 3b, #104). An unknown name stays as words, and the preview says it isn't a Member. "Jo to …" waits for AI. Changed in the menu with a pick of Members; a Tick still for someone who has left shows them there as "Izzy (left)", and keeps them through a Save until someone else is picked. Taking Jo off the page clears it, with a note. In code: `todo`.
 _Avoid_: Jo to do, You to do (the slice 3 draft), Jo's job, jobs, assigned to Jo
 
 **Position** *(internal)*:
