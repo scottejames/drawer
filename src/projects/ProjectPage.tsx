@@ -148,8 +148,11 @@ export function ProjectPage({
     const timer = setTimeout(() => setLanded([]), 2000);
     return () => clearTimeout(timer);
   }, [landed]);
-  /** Moves made on this page in this visit and not refused, newest last, each with the actions known as it was made. */
-  const moves = useRef<{ id: ActivityId; seen: CircleSnapshot["activity"] }[]>([]);
+  /**
+   * What Ctrl+Z can take back, newest last: moves made on this page in this visit and not refused, each with the
+   * actions known as it was made, and Drops made here.
+   */
+  const mine = useRef<Array<{ id: ActivityId; seen: CircleSnapshot["activity"] } | { id: ActivityId; dropped: true }>>([]);
   /** What the server would decide of a command sent now, on `snapshot`. */
   const decided = (command: Command, snapshot: CircleSnapshot) => reader && decide(command, reader, snapshot, serverTime(timeOf(command.id)));
   /** The Circle as this page shows it, for where a line may land. */
@@ -166,10 +169,10 @@ export function ProjectPage({
     canLand: (moved) => decided({ type: "moveLines", id: freshId(), circleId, projectId, lines: moved }, seen)?.outcome === "accepted",
     onLand: (moving, rest, slot, moved) => {
       const id = freshId<ActivityId>();
-      moves.current.push({ id, seen: projects.snapshot.activity });
+      mine.current.push({ id, seen: projects.snapshot.activity });
       setLanded(moving.map((line) => line.id));
       void perform(movedSaid(rest, moving, slot, today), { type: "moveLines", id, circleId, projectId, lines: moved }).then((saved) => {
-        if (saved.outcome !== "accepted") moves.current = moves.current.filter((each) => each.id !== id);
+        if (saved.outcome !== "accepted") mine.current = mine.current.filter((each) => each.id !== id);
       });
     },
   });
@@ -179,26 +182,40 @@ export function ProjectPage({
   if (holding && keptOrder === undefined) setKeptOrder(new Map(current.map((line) => [line.id, line.position])));
   if (!holding && keptOrder !== undefined) setKeptOrder(undefined);
 
+  /** The action that took this one back, if any. */
+  const undoOf = (id: ActivityId) => projects.snapshot.activity.find((action) => "undoes" in action && action.undoes === id);
   /** Taken back, and not brought back by a Redo since. */
   const takenBack = (id: ActivityId): boolean => {
-    const back = projects.snapshot.activity.find((action) => "undoes" in action && action.undoes === id);
+    const back = undoOf(id);
     return back !== undefined && !takenBack(back.id);
   };
-  // Ctrl+Z (⌘Z) takes back the newest move made here, unless it's been taken back already; if someone has changed it
-  // since, nothing is sent and it says so. A text box keeps its own, and a menu or a move in hand comes first.
-  const undoMove = useEffectEvent((event: KeyboardEvent) => {
+  /** The toast's row for a Drop, or for its newest Redo, while that row still offers Undo. */
+  const dropRow = (id: ActivityId): (typeof undoable.rows)[number] | undefined => {
+    const back = undoOf(id);
+    const redo = back && undoOf(back.id);
+    return redo ? dropRow(redo.id) : undoable.rows.find((row) => row.undo === id && !row.withoutUndo);
+  };
+  // Ctrl+Z (⌘Z) takes back the newest move made here, unless it's been taken back already, or the newest Drop made
+  // here while its toast still offers Undo (ADR 0007 D7): a Drop past that isn't a candidate, so Ctrl+Z goes
+  // on to the move before it. A Drop comes back as its toast's Undo brings it. If someone has changed a move since,
+  // nothing is sent and it says so. A text box keeps its own, and a menu or a move in hand comes first.
+  const undoMine = useEffectEvent((event: KeyboardEvent) => {
     if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || moving || editing !== undefined) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
-    const last = moves.current.findLast((each) => !takenBack(each.id));
+    const last = mine.current.findLast((each) => ("dropped" in each ? dropRow(each.id) !== undefined : !takenBack(each.id)));
     if (last === undefined) return;
     event.preventDefault();
+    if ("dropped" in last) {
+      const row = dropRow(last.id);
+      return void (row && undoable.undo(row));
+    }
     const command: Command = { type: "takeBack", id: freshId(), circleId, activityId: last.id };
     const decision = decided(command, projects.snapshot);
     if (decision?.outcome === "refused") return projects.refusedHere(command, decision.reason, last.seen);
     takeBack("Undone.", last.id, true);
   });
   useEffect(() => {
-    const keyed = (event: KeyboardEvent) => undoMove(event);
+    const keyed = (event: KeyboardEvent) => undoMine(event);
     document.addEventListener("keydown", keyed);
     return () => document.removeEventListener("keydown", keyed);
   }, []);
@@ -309,7 +326,10 @@ export function ProjectPage({
                     ids={{ circleId, projectId }}
                     who={who}
                     when={(at) => dayWord(at, now)}
-                    perform={perform}
+                    perform={(text, command, undoing) => {
+                      if (command.type === "dropLine") mine.current.push({ id: command.id, dropped: true });
+                      return perform(text, command, undoing);
+                    }}
                     onRefused={(draft) => projects.saveRefused(line, draft)}
                     held={projects.refusedSaves[line.id]?.typed}
                     typing={typed}
