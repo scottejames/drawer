@@ -144,7 +144,7 @@ One row on a Project's page. A line is its **kind**, its **text** and its fields
 _Avoid_: item, row (in product language), block
 
 **text**:
-The words a line keeps once its **markers**, its date and an "@Name" at the start or end have come out ("-- Book a van 9 Jan @Theo" has the text "Book a van"); in the middle only the "@" does (slice 3b, #104; the exact rule is [ADR 0005](docs/adr/0005-meaning-inferred-at-entry.md#the-cues-now-22-dec-2026)'s). The menu edits it as words only: nothing typed there is read. In code: `Line.words`.
+The words a line keeps once its **markers**, its date and an "@Name" at the end have come out ("-- Book a van 9 Jan @Theo" has the text "Book a van"); anywhere else only the "@" does (slice 3b, #104; the exact rule is [ADR 0005](docs/adr/0005-meaning-inferred-at-entry.md#the-cues-now-22-dec-2026)'s). The menu edits it as words only: nothing typed there is read. In code: `Line.words`.
 _Avoid_: content, body, description
 
 **marker**:
@@ -200,7 +200,7 @@ _Avoid_: URL (on screen), bookmark
 _Avoid_: Take back, proposal, invite, RSVP
 
 **For Jo**:
-How a line shows that it's someone's to do; **For you** when it's yours. Typed as "@Jo" anywhere in a line, for a Member who can see the page (whole names only: "@Jo" isn't Joe). At the start or end the name comes out whole ("Get the van @Jo" is "Get the van"); in the middle only the "@" does: "Ask @Jo for the key" is "Ask Jo for the key", for Jo (slice 3b, #104). An unknown name stays as words, and the preview says it isn't a Member. "Jo to …" waits for AI. Changed in the menu with a pick of Members; a Tick still for someone who has left shows them there as "Izzy (left)", and keeps them through a Save until someone else is picked. Taking Jo off the page clears it, with a note. In code: `todo`.
+How a line shows that it's someone's to do; **For you** when it's yours. Typed as "@Jo" anywhere in a line, for a Member who can see the page (whole names only: "@Jo" isn't Joe). At the end the name comes out whole ("Get the van @Jo" is "Get the van"); anywhere else only the "@" does: "Ask @Jo for the key" is "Ask Jo for the key", for Jo (slice 3b, #104). An unknown name stays as words, and the preview says it isn't a Member. "Jo to …" waits for AI. Changed in the menu with a pick of Members; a Tick still for someone who has left shows them there as "Izzy (left)", and keeps them through a Save until someone else is picked. Taking Jo off the page clears it, with a note. In code: `todo`.
 _Avoid_: Jo to do, You to do (the slice 3 draft), Jo's job, jobs, assigned to Jo
 
 **Position** *(internal)*:

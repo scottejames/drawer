@@ -23,10 +23,12 @@
 **#104's rule** (plain code, P19):
 1. **A date that's read comes out wherever it is**, as now, with one linking word just before it if that word only says "this date": **by, on, due, for**. "Ring the garage on 9 Jan about the MOT" is "Ring the garage about the MOT", Sat 9 Jan.
 2. **"before", "after", "until" and "from" stay**, because they change the meaning. The row shows the day after the text, so it still reads right: "Don't book before · Sat 9 Jan".
-3. **An @Name that's read comes out whole at the start or end** of what's left once the date is out. In the middle only the "@" comes out ("Ask Jo for the key"). No linking word goes with a name: "Get the keys for @Jo" is "Get the keys for", For Jo.
+3. **An @Name that's read comes out whole at the end** of what's left once the date is out, a web address after it aside. Anywhere else, the start included, only the "@" comes out ("Ask Jo for the key"). No linking word goes with a name: "Get the keys for @Jo" is "Get the keys for", For Jo.
 4. **Only what was read comes out.** A past date, a wrong weekday, an "@Jo" on a Date line, and anything in a Waiting on or a Heading keep every character.
-5. **A full stop, comma or "!" left at the end** by a date or name coming out goes with it.
-6. If nothing is left ("-- by 12 Jan"), the words stay as typed.
+5. **A full stop, comma or "!" left at the start or end** by a date or name coming out goes with it.
+6. If nothing is left ("-- by 12 Jan"), the words stay as typed; a Date that is only its date shows just the day.
+
+*Points 3, 5 and 6 as changed by the owner on 22 Dec, once the first build showed what they did: a name at the start used to come out whole, which left "and @Kit bring the tent".*
 
 ### Part 2: small ones
 - **Rename a Project**: "Rename" in the page's menu. The server and domain already do it (with `earlier`, Undo and the "changed since" check); this adds the phone. Whoever renamed it gets the same inline Undo as a menu Save (#101).
