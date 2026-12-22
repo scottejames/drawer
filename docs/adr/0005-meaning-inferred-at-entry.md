@@ -1,5 +1,7 @@
 # 0005: A line's meaning is inferred at entry, then stored
 
+> **Amended 22 Dec 2026 (slice 3b, Scott, [#104](https://github.com/scottejames/drawer/issues/104)).** What comes out of the words is now exact, and the current rules are one table: **["The cues now"](#the-cues-now-22-dec-2026)**. It wins where anything else here disagrees; the older lists and tables are kept for the record. Details: [`rounds/slice-3b-proposal.md`](../rounds/slice-3b-proposal.md).
+>
 > **Amended 18 Dec 2026 (a list carries on, Scott; an amendment to R1 of the reset).** A line that would otherwise be Plain (no marker, no ":" at the end, no date read, no "@Name" of a Member), added straight after a list item that isn't dropped, is a list item too; only a list item carries on, and in a paste a blank line ends the list (never after a Tick, Date, Heading or Waiting on). It's read once, on Add, with the rest: the preview says "After a list item", and Plain keeps it plain. A paste reads each line against the one before it. Details: [`rounds/line-model-reset-proposal.md`](../rounds/line-model-reset-proposal.md), "Amendment to R1".
 >
 > **Amended 17 Dec 2026 (line-model reset, Scott, [#95](https://github.com/scottejames/drawer/issues/95)); this amendment wins where the text below disagrees.** The typed words are read once, on Add, into the line's kind, text and fields, then disregarded: a line no longer keeps its words as typed. Code reads only explicit cues, in this order: a marker at the start (`-- ` Tick, `- ` list item, `waiting on` Waiting on); else `:` at the end, Heading; else one plain-format date, Date; else `@Name`, Tick for that Member; else Plain. Inside a Tick the date and `@Name` are its fields; only the `@` comes out of the text. Removed: "like the line above", the blank line, a date ending `?` (asking to agree becomes a button), "Jo to …", label taps after saving, and re-reading words in the menu. Judgement (leftover-word tidying, loose dates, natural phrasing) waits for AI, which will suggest in the same preview (P6). The preview shows the line as it will look, with one tap to Plain. The menu edits the text and that kind's fields, never the kind. Details: [`rounds/line-model-reset-proposal.md`](../rounds/line-model-reset-proposal.md).
@@ -48,7 +50,37 @@ A label under the box says what will be saved. Tapping the label offers Plain or
 - **The editor** shows the line's marker in its words and reads them again under these rules on Save.
 - **A one-way door, again:** saved lines are never read again; only lines typed after 16 Dec follow these rules.
 
+### The cues now (22 Dec 2026)
+Plain code, never AI (P14), run once, on Add. **The first row that applies sets the kind.** The preview shows the line as it will be saved, with a short reason for anything not read, and one tap makes it Plain with every word kept. What comes out of the words is new in slice 3b; the kinds and their order are the line-model reset's (17 Dec) and the list rule of 18 Dec.
+
+| # | What's typed | Kind and fields |
+|---|---|---|
+| 1 | "-- " or "—" at the start | **Tick**. A date read is its `date`; an "@Name" read makes it For them. |
+| 2 | "- " at the start | **List item**. No date or name is read. |
+| 3 | "waiting on" or "waiting for" at the start, then a name | **Waiting on**. A date stays words. |
+| 4 | Ends in ":" | **Heading**, the ":" removed. Nothing else is read. |
+| 5 | One date, in a plain format, today or later | **Date**. An "@Name" stays words, and the preview says so (#98). |
+| 6 | "@Name" of a Member who can see the page | **Tick** for them. |
+| 7 | Anything else | **Plain**; straight after a list item, a **list item**. |
+
+A marker with nothing after it ("--", "-", "waiting on") can't be added (#96). A web address comes out last, as the line's link.
+
+**What comes out of the words** (#104):
+1. **A date that's read, wherever it is**, with one linking word just before it if that word only says "this date": **by, on, due, for**. "Ring the garage on 9 Jan about the MOT" is "Ring the garage about the MOT".
+2. **"before", "after", "until" and "from" stay:** they change the meaning. The row shows the day after the text ("Don't book before · Sat 9 Jan").
+3. **An "@Name" that's read, whole, at the end** of what's left once the date is out (a web address after it doesn't count: "Book a pitch @Jo https://…" is "Book a pitch"); anywhere else, the start included, only the "@" ("Ask Jo for the key", "Jo and @Kit bring the tent"). A name out of the start left half a sentence ("and @Kit bring the tent"; Scott, 22 Dec). No linking word goes with it: "Get the keys for @Jo" is "Get the keys for", For Jo.
+4. **Only what was read.** Anything the preview says stays as words keeps every character.
+5. **What's left round a date or name goes with it** (Scott, 22 Dec):
+   - a full stop, comma or "!" typed after it ("-- By 12 Jan, pay the deposit" is "pay the deposit"); typed before it, only a comma goes ("etc. @Jo" keeps "etc.");
+   - a dash or colon left at the start or end ("-- Van - 9 Jan" is "Van");
+   - a pair of brackets left empty, a linking word inside them included ("-- Party (9 Jan)" is "Party", "-- Pay the deposit (by 12 Jan)" is "Pay the deposit").
+6. **If nothing would be left** ("-- by 12 Jan"), the words stay as typed. A **Date** that is only its date is the exception: it has no text, and the row shows just the day.
+
+A date in the middle isn't kept in the words, because changing the date later would leave the old day there: words and fields out of step is the fault the line-model reset removed. Lines already saved are never read again.
+
 ### The cues from 16 Dec 2026 (slice 3): one table
+*Replaced by "The cues now", above; kept for the record. The date rules in the notes under it (no year, a wrong weekday, "today") still hold.*
+
 Scott, 16 Dec ([`rounds/slice-3-proposal.md`](../rounds/slice-3-proposal.md)). Plain code, never AI. Checked top to bottom; **the first row that applies sets the kind.** A row's fields can still come from later rows only where it says so.
 
 | # | What's typed | Kind and fields | Label (before saving) | Tap on the label |

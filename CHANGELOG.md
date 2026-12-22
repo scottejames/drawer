@@ -2,6 +2,10 @@
 
 What changed in Drawer, newest first. Each prototype round has a report in [`docs/rounds/`](docs/rounds/); decisions are in [`docs/adr/`](docs/adr/). Nothing is released yet. The prototype (stage 1) is frozen; the real build (stage 2) has started with slice 1.
 
+## Slice 3b decided (22 Dec 2026; docs only, nothing built yet)
+- **The plan** is [`docs/rounds/slice-3b-proposal.md`](docs/rounds/slice-3b-proposal.md): the line rules tidied, then rows, renaming a Project and editing an Idea, Notes, and the next step. Asking someone to agree a date is parked.
+- **ADR 0005 has one current table of cues**, with exactly what comes out of a line's words (#104). MODEL, the glossary and SPEC say the same.
+
 ## Ctrl+Z brings back a Drop (22 Dec 2026)
 Scott's decision (issue #118), amending ADR 0007 D7.
 - **On a computer, Ctrl+Z (⌘Z) undoes your newest move or Drop on the page.** A Drop counts while its toast row still offers Undo (30 seconds); Ctrl+Z does what that Undo does, and the row turns to "Undone. Redo". A Drop you Redo counts again while its "Redone." row offers Undo. After that it's passed by, and Ctrl+Z undoes the move before it. Still never in a text box, a line's menu or mid-move. Still waiting? No isn't included. No new dependency, no schema change.
